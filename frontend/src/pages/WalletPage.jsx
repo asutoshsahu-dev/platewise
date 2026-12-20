@@ -1,0 +1,274 @@
+import { useCallback, useEffect, useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
+import { Plus, RefreshCw, Ticket, Wallet as WalletIcon } from 'lucide-react';
+import { api } from '../api';
+import { GuestPassModal } from '../components/GuestPassModal';
+import { LedgerPill } from '../components/StatusPill';
+import {
+  TX_LABELS,
+  formatMealType,
+  formatRupeesFromPaise,
+  formatShortDate,
+  formatTimestamp,
+} from '../format';
+
+export function WalletPage({ token, onBalanceChange }) {
+  const [wallet, setWallet] = useState(null);
+  const [passes, setPasses] = useState([]);
+  const [meals, setMeals] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState(null);
+  const [showModal, setShowModal] = useState(false);
+  const [cancellingId, setCancellingId] = useState(null);
+
+  const loadData = useCallback(async () => {
+    setError('');
+    try {
+      const [walletData, passData, upcomingMeals] = await Promise.all([
+        api.getWallet(token),
+        api.getGuestPasses(token),
+        api.getUpcomingMeals(token),
+      ]);
+      setWallet(walletData);
+      setPasses(passData);
+      setMeals(upcomingMeals);
+      onBalanceChange?.(walletData.balance_paise);
+    } catch (err) {
+      setError(err.message || 'Failed to load wallet ledger.');
+    } finally {
+      setLoading(false);
+    }
+  }, [token, onBalanceChange]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const handleCreatePass = async (mealId, guestName) => {
+    const created = await api.createGuestPass(token, mealId, guestName);
+    setNotice({
+      tone: 'emerald',
+      text: `Guest pass issued for ${created.guest_name} (${created.pass_code}).`,
+    });
+    await loadData();
+  };
+
+  const handleCancelPass = async (passId) => {
+    setNotice(null);
+    setCancellingId(passId);
+    try {
+      const res = await api.cancelGuestPass(token, passId);
+      setNotice({
+        tone: 'emerald',
+        text: `Guest pass cancelled. ${formatRupeesFromPaise(res.refunded_paise, { showSign: true })} refunded.`,
+      });
+      await loadData();
+    } catch (err) {
+      setNotice({ tone: 'rose', text: err.message || 'Could not cancel guest pass.' });
+    } finally {
+      setCancellingId(null);
+    }
+  };
+
+  const mealsById = new Map(meals.map((m) => [m.id, m]));
+
+  return (
+    <div className="mx-auto max-w-3xl px-4 py-6 pb-24 md:pb-10">
+      <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
+        Wallet &amp; Guest Passes
+      </h1>
+      <p className="mt-0.5 text-sm text-stone-600">
+        Immutable append-only credit ledger stored in integer paise.
+      </p>
+
+      {notice && (
+        <div
+          role={notice.tone === 'rose' ? 'alert' : 'status'}
+          className={`mt-4 rounded-xl border px-4 py-3 text-sm font-medium ${
+            notice.tone === 'emerald'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+              : 'border-rose-200 bg-rose-50 text-rose-700'
+          }`}
+        >
+          {notice.text}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="mt-6 space-y-4" role="status" aria-busy="true" aria-label="Loading wallet">
+          <div className="h-36 animate-pulse rounded-2xl border border-stone-200 bg-white" />
+          <div className="h-60 animate-pulse rounded-2xl border border-stone-200 bg-white" />
+        </div>
+      ) : error ? (
+        <div
+          role="alert"
+          className="mt-6 rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center"
+        >
+          <p className="text-sm font-medium text-rose-700">{error}</p>
+          <button
+            type="button"
+            onClick={loadData}
+            className="mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-stone-200 bg-white px-4 text-sm font-medium text-stone-900"
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            Retry
+          </button>
+        </div>
+      ) : (
+        <>
+          <section className="mt-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-stone-500">
+                  <WalletIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                  Current Credit Balance
+                </p>
+                <p className="pw-heading mt-1 text-4xl font-extrabold tabular-nums text-stone-900">
+                  {formatRupeesFromPaise(wallet.balance_paise)}
+                </p>
+                <p className="mt-1 text-sm text-stone-600">
+                  <span className="font-semibold tabular-nums text-stone-900">
+                    {wallet.skipped_meals_this_month}
+                  </span>{' '}
+                  {wallet.skipped_meals_this_month === 1 ? 'meal' : 'meals'} skipped this month
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowModal(true)}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-emerald-700"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Issue Guest Pass
+              </button>
+            </div>
+          </section>
+
+          <section className="mt-6">
+            <h2 className="text-lg font-semibold text-stone-900">Guest Passes</h2>
+            {passes.length === 0 ? (
+              <div className="mt-3 rounded-2xl border border-stone-200 bg-white p-6 text-center text-sm text-stone-600">
+                <Ticket className="mx-auto h-7 w-7 text-stone-400" aria-hidden="true" />
+                <p className="mt-2">No guest passes issued yet. Spend rebate credits to invite a friend.</p>
+              </div>
+            ) : (
+              <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {passes.map((gp) => {
+                  const meal = mealsById.get(gp.meal_id);
+                  const canCancel = gp.status === 'active' && meal && !meal.is_locked;
+                  return (
+                    <article
+                      key={gp.id}
+                      className="flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-5 shadow-xs"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="font-semibold text-stone-900">{gp.guest_name}</p>
+                          <p className="text-xs text-stone-600">
+                            {meal
+                              ? `${formatShortDate(meal.meal_date)} · ${formatMealType(meal.meal_type)}`
+                              : `Meal #${gp.meal_id}`}
+                          </p>
+                          <p className="mt-2 font-mono text-xs text-stone-600">{gp.pass_code}</p>
+                        </div>
+                        <span
+                          className={`rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize ${
+                            gp.status === 'active'
+                              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                              : gp.status === 'used'
+                                ? 'border-amber-200 bg-amber-50 text-amber-800'
+                                : 'border-stone-200 bg-stone-100 text-stone-600'
+                          }`}
+                        >
+                          {gp.status}
+                        </span>
+                      </div>
+
+                      {gp.status === 'active' && (
+                        <div className="mt-4 flex justify-center rounded-xl border border-stone-100 bg-stone-50 p-3">
+                          <QRCodeSVG value={gp.pass_code} size={112} level="M" fgColor="#1c1917" />
+                        </div>
+                      )}
+
+                      {canCancel && (
+                        <button
+                          type="button"
+                          disabled={cancellingId === gp.id}
+                          onClick={() => handleCancelPass(gp.id)}
+                          className="mt-3 min-h-[44px] w-full rounded-xl border border-rose-200 bg-rose-50 text-sm font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-60"
+                        >
+                          {cancellingId === gp.id ? 'Cancelling...' : 'Cancel & Refund'}
+                        </button>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          <section className="mt-6">
+            <h2 className="text-lg font-semibold text-stone-900">Credit Ledger</h2>
+            <div className="mt-3 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xs">
+              {wallet.transactions.length === 0 ? (
+                <p className="p-6 text-center text-sm text-stone-600">
+                  No ledger transactions yet. Skip an upcoming meal to earn your first credit.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-stone-200 bg-stone-50 text-xs font-medium uppercase tracking-wider text-stone-500">
+                      <tr>
+                        <th className="px-4 py-3">Transaction</th>
+                        <th className="px-4 py-3">Timestamp</th>
+                        <th className="px-4 py-3 text-right">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-stone-100">
+                      {wallet.transactions.map((tx) => {
+                        const meta = TX_LABELS[tx.tx_type] || {
+                          label: tx.tx_type,
+                          tone: tx.delta_paise >= 0 ? 'emerald' : 'rose',
+                        };
+                        return (
+                          <tr key={tx.id}>
+                            <td className="px-4 py-3">
+                              <LedgerPill txType={tx.tx_type} meta={meta} />
+                              {tx.note && (
+                                <p className="mt-1 text-xs text-stone-500">{tx.note}</p>
+                              )}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-stone-600">
+                              {formatTimestamp(tx.created_at)}
+                            </td>
+                            <td
+                              className={`whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums ${
+                                tx.delta_paise >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                              }`}
+                            >
+                              {formatRupeesFromPaise(tx.delta_paise, { showSign: true })}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </section>
+        </>
+      )}
+
+      {showModal && wallet && (
+        <GuestPassModal
+          meals={meals}
+          balancePaise={wallet.balance_paise}
+          onClose={() => setShowModal(false)}
+          onSubmit={handleCreatePass}
+        />
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+:root {
+  --pw-bg: #fafaf9;
+  --pw-surface: #ffffff;
+  --pw-border: #e7e5e4;
+  --pw-text: #1c1917;
+  --pw-text-muted: #57534e;
+
+  --pw-primary: #059669;
+  --pw-primary-hover: #047857;
+  --pw-accent: #d97706;
+
+  --pw-success: #10b981;
+  --pw-danger: #e11d48;
+  --pw-warning: #f59e0b;
+}
+
+@theme {
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  html {
+    background-color: var(--pw-bg);
+    color: var(--pw-text);
+    font-family: var(--font-sans);
+  }
+
+  button,
+  a,
+  select,
+  input,
+  textarea {
+    &:focus-visible {
+      outline: 2px solid var(--pw-primary);
+      outline-offset: 2px;
+    }
+  }
+}
+
+.pw-heading {
+  font-family: var(--font-display);
+}

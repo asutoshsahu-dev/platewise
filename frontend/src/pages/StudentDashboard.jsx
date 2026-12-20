@@ -1,0 +1,155 @@
+import { useCallback, useEffect, useState } from 'react';
+import { CalendarDays, QrCode, RefreshCw } from 'lucide-react';
+import { api } from '../api';
+import { MealCard } from '../components/MealCard';
+import { formatRupeesFromPaise } from '../format';
+
+export function StudentDashboard({ token, onShowQr, onBalanceChange }) {
+  const [meals, setMeals] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState(null);
+  const [updatingId, setUpdatingId] = useState(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const loadMeals = useCallback(async () => {
+    setError('');
+    try {
+      const [upcoming, wallet] = await Promise.all([
+        api.getUpcomingMeals(token),
+        api.getWallet(token),
+      ]);
+      setMeals(upcoming);
+      onBalanceChange?.(wallet.balance_paise);
+    } catch (err) {
+      setError(err.message || 'Failed to load upcoming meals.');
+    } finally {
+      setLoading(false);
+    }
+  }, [token, onBalanceChange]);
+
+  useEffect(() => {
+    loadMeals();
+  }, [loadMeals]);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const handleToggle = async (mealId, nextStatus) => {
+    setNotice(null);
+    setUpdatingId(mealId);
+    try {
+      const res = await api.setPreference(token, mealId, nextStatus);
+      setMeals((prev) =>
+        prev.map((m) => (m.id === mealId ? { ...m, status: res.status } : m)),
+      );
+      onBalanceChange?.(res.balance_paise);
+      if (res.changed) {
+        setNotice({
+          tone: res.delta_paise > 0 ? 'emerald' : 'stone',
+          text:
+            res.delta_paise > 0
+              ? `Meal skipped. ${formatRupeesFromPaise(res.delta_paise, { showSign: true })} credited to your wallet.`
+              : `Back to eating. ${formatRupeesFromPaise(res.delta_paise, { showSign: true })} reversed from your wallet.`,
+        });
+      }
+    } catch (err) {
+      setNotice({ tone: 'rose', text: err.message || 'Could not update meal status.' });
+      await loadMeals();
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const nextMeal = meals[0] ?? null;
+
+  return (
+    <div className="mx-auto max-w-3xl px-4 py-6 pb-24 md:pb-10">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
+            Today&apos;s Meals
+          </h1>
+          <p className="mt-0.5 text-sm text-stone-600">
+            Toggle before cutoff to earn meal rebate credits in your ledger.
+          </p>
+        </div>
+
+        {nextMeal && (
+          <button
+            type="button"
+            onClick={() => onShowQr(nextMeal)}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-emerald-700"
+          >
+            <QrCode className="h-4 w-4" aria-hidden="true" />
+            My Meal QR
+          </button>
+        )}
+      </div>
+
+      {notice && (
+        <div
+          role={notice.tone === 'rose' ? 'alert' : 'status'}
+          className={`mt-4 rounded-xl border px-4 py-3 text-sm font-medium ${
+            notice.tone === 'emerald'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+              : notice.tone === 'rose'
+                ? 'border-rose-200 bg-rose-50 text-rose-700'
+                : 'border-stone-200 bg-white text-stone-700'
+          }`}
+        >
+          {notice.text}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="mt-6 space-y-4" role="status" aria-busy="true" aria-label="Loading meals">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="h-40 animate-pulse rounded-2xl border border-stone-200 bg-white" />
+          ))}
+        </div>
+      ) : error ? (
+        <div
+          role="alert"
+          className="mt-6 rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center"
+        >
+          <p className="text-sm font-medium text-rose-700">{error}</p>
+          <button
+            type="button"
+            onClick={loadMeals}
+            className="mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white px-4 text-sm font-medium text-stone-900 border border-stone-200 hover:bg-stone-50"
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            Retry
+          </button>
+        </div>
+      ) : meals.length === 0 ? (
+        <div
+          role="status"
+          className="mt-6 rounded-2xl border border-stone-200 bg-white p-10 text-center"
+        >
+          <CalendarDays className="mx-auto h-10 w-10 text-stone-400" aria-hidden="true" />
+          <h2 className="mt-3 text-base font-semibold text-stone-900">No upcoming meals scheduled</h2>
+          <p className="mt-1 text-sm text-stone-600">
+            Check back once your mess manager publishes the menu.
+          </p>
+        </div>
+      ) : (
+        <div className="mt-6 space-y-4">
+          {meals.map((meal) => (
+            <MealCard
+              key={meal.id}
+              meal={meal}
+              nowMs={nowMs}
+              isUpdating={updatingId === meal.id}
+              onToggle={handleToggle}
+              onShowQr={onShowQr}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

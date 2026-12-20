@@ -1,0 +1,306 @@
+"""Counter QR check-in verification, duplicate-scan guard, and emergency walk-in."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timezone
+
+import jwt
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from ..auth import decode_typed_token
+from ..database import ensure_utc
+from ..models import CreditLedger, GuestPass, Meal, MealCheckin, MealPreference
+from .ledger import (
+    InsufficientCreditsError,
+    InvalidStateError,
+    NotFoundError,
+    acquire_user_write_lock,
+    get_net_meal_opt_out_credit_paise,
+    get_user_balance_paise,
+)
+
+
+class InvalidQRError(Exception):
+    """Raised when a QR payload is malformed, tampered, cancelled, or for another meal."""
+
+
+class DuplicateCheckinError(Exception):
+    """Raised when attempting an emergency walk-in for an already checked-in student."""
+
+
+@dataclass(frozen=True)
+class CheckinResult:
+    outcome: str
+    allowed: bool
+    message: str
+    checkin_type: str | None = None
+    subject_name: str | None = None
+    user_id: int | None = None
+    guest_pass_id: int | None = None
+    checked_in_at: datetime | None = None
+    opted_out_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class EmergencyWalkinResult:
+    checkin: MealCheckin
+    penalty_paise: int
+    balance_paise: int
+
+
+def _verify_guest_pass_scan(
+    db: Session, meal_id: int, pass_code: str, effective_now: datetime
+) -> CheckinResult:
+    stmt = select(GuestPass).where(GuestPass.pass_code == pass_code)
+    bind = db.get_bind()
+    if bind is not None and bind.dialect.name == "postgresql":
+        stmt = stmt.with_for_update()
+    guest_pass = db.execute(stmt).scalar_one_or_none()
+    if guest_pass is None:
+        raise InvalidQRError("INVALID_QR: Guest pass code not found.")
+
+    if guest_pass.meal_id != meal_id:
+        raise InvalidQRError("INVALID_QR: Guest pass is for a different meal.")
+
+    if guest_pass.status == "cancelled":
+        raise InvalidQRError("INVALID_QR: Guest pass was cancelled.")
+
+    if guest_pass.status == "used":
+        used_at = ensure_utc(guest_pass.used_at) if guest_pass.used_at else None
+        return CheckinResult(
+            outcome="DUPLICATE_SCAN",
+            allowed=False,
+            message="Guest pass was already scanned.",
+            checkin_type="guest",
+            subject_name=guest_pass.guest_name,
+            guest_pass_id=guest_pass.id,
+            checked_in_at=used_at,
+        )
+
+    guest_pass.status = "used"
+    guest_pass.used_at = effective_now
+    checkin = MealCheckin(
+        meal_id=meal_id,
+        user_id=None,
+        guest_pass_id=guest_pass.id,
+        checkin_type="guest",
+        checked_in_at=effective_now,
+    )
+    db.add(checkin)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        existing = db.execute(
+            select(MealCheckin).where(MealCheckin.guest_pass_id == guest_pass.id)
+        ).scalar_one_or_none()
+        return CheckinResult(
+            outcome="DUPLICATE_SCAN",
+            allowed=False,
+            message="Guest pass was already scanned.",
+            checkin_type="guest",
+            subject_name=guest_pass.guest_name,
+            guest_pass_id=guest_pass.id,
+            checked_in_at=ensure_utc(existing.checked_in_at) if existing else None,
+        )
+
+    return CheckinResult(
+        outcome="VERIFIED",
+        allowed=True,
+        message=f"Guest pass verified for {guest_pass.guest_name}.",
+        checkin_type="guest",
+        subject_name=guest_pass.guest_name,
+        guest_pass_id=guest_pass.id,
+        checked_in_at=effective_now,
+    )
+
+
+def verify_checkin_qr(
+    db: Session,
+    meal_id: int,
+    qr_payload: str,
+    now_utc: datetime | None = None,
+) -> CheckinResult:
+    """Validate a student meal QR token or guest pass code and record check-in."""
+    payload_str = qr_payload.strip()
+    if not payload_str:
+        raise InvalidQRError("INVALID_QR: QR payload cannot be empty.")
+
+    effective_now = ensure_utc(now_utc or datetime.now(timezone.utc))
+
+    meal = db.get(Meal, meal_id)
+    if meal is None:
+        raise NotFoundError("Meal not found.")
+
+    if payload_str.startswith("GP-"):
+        return _verify_guest_pass_scan(db, meal_id, payload_str, effective_now)
+
+    try:
+        decoded = decode_typed_token(payload_str, "meal_qr")
+        token_user_id = int(decoded["sub"])
+        token_meal_id = int(decoded["meal_id"])
+    except (jwt.InvalidTokenError, KeyError, ValueError):
+        raise InvalidQRError("INVALID_QR: Invalid or forged meal QR token.") from None
+
+    if token_meal_id != meal_id:
+        raise InvalidQRError("INVALID_QR: QR token does not match this meal.")
+
+    try:
+        user = acquire_user_write_lock(db, token_user_id)
+    except NotFoundError:
+        raise InvalidQRError("INVALID_QR: Student account not found.") from None
+
+    if user.role != "student":
+        raise InvalidQRError("INVALID_QR: Meal QR belongs to a non-student account.")
+
+    existing_checkin = db.execute(
+        select(MealCheckin).where(
+            MealCheckin.meal_id == meal_id,
+            MealCheckin.user_id == token_user_id,
+        )
+    ).scalar_one_or_none()
+    if existing_checkin is not None:
+        checked_at = ensure_utc(existing_checkin.checked_in_at)
+        db.commit()
+        return CheckinResult(
+            outcome="DUPLICATE_SCAN",
+            allowed=False,
+            message=f"Already checked in at {checked_at.isoformat()}.",
+            checkin_type=existing_checkin.checkin_type,
+            subject_name=user.name,
+            user_id=token_user_id,
+            checked_in_at=checked_at,
+        )
+
+    pref = db.execute(
+        select(MealPreference).where(
+            MealPreference.meal_id == meal_id,
+            MealPreference.user_id == token_user_id,
+        )
+    ).scalar_one_or_none()
+    if pref is not None and pref.status == "skipped":
+        opted_out_at = ensure_utc(pref.updated_at)
+        db.commit()
+        return CheckinResult(
+            outcome="OPTED_OUT_BLOCK",
+            allowed=False,
+            message=f"Opted out at {opted_out_at.isoformat()} — cannot check in.",
+            subject_name=user.name,
+            user_id=token_user_id,
+            opted_out_at=opted_out_at,
+        )
+
+    checkin = MealCheckin(
+        meal_id=meal_id,
+        user_id=token_user_id,
+        guest_pass_id=None,
+        checkin_type="student",
+        checked_in_at=effective_now,
+    )
+    db.add(checkin)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        existing = db.execute(
+            select(MealCheckin).where(
+                MealCheckin.meal_id == meal_id,
+                MealCheckin.user_id == token_user_id,
+            )
+        ).scalar_one_or_none()
+        return CheckinResult(
+            outcome="DUPLICATE_SCAN",
+            allowed=False,
+            message="Already checked in for this meal.",
+            checkin_type=existing.checkin_type if existing else "student",
+            subject_name=user.name,
+            user_id=token_user_id,
+            checked_in_at=ensure_utc(existing.checked_in_at) if existing else None,
+        )
+
+    return CheckinResult(
+        outcome="VERIFIED",
+        allowed=True,
+        message=f"Check-in verified for {user.name}.",
+        checkin_type="student",
+        subject_name=user.name,
+        user_id=token_user_id,
+        checked_in_at=effective_now,
+    )
+
+
+def allow_emergency_walkin(
+    db: Session,
+    meal_id: int,
+    user_id: int,
+    now_utc: datetime | None = None,
+) -> EmergencyWalkinResult:
+    """Allow an opted-out student to eat by appending a walkin_penalty debit."""
+    effective_now = ensure_utc(now_utc or datetime.now(timezone.utc))
+
+    try:
+        user = acquire_user_write_lock(db, user_id)
+        if user.role != "student":
+            raise InvalidStateError("Emergency walk-in applies only to student accounts.")
+
+        meal = db.get(Meal, meal_id)
+        if meal is None:
+            raise NotFoundError("Meal not found.")
+
+        existing = db.execute(
+            select(MealCheckin).where(
+                MealCheckin.meal_id == meal_id,
+                MealCheckin.user_id == user_id,
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            raise DuplicateCheckinError("Student is already checked in for this meal.")
+
+        pref = db.execute(
+            select(MealPreference).where(
+                MealPreference.meal_id == meal_id,
+                MealPreference.user_id == user_id,
+            )
+        ).scalar_one_or_none()
+        if pref is None or pref.status != "skipped":
+            raise InvalidStateError("Student is not opted out for this meal.")
+
+        net_credit = get_net_meal_opt_out_credit_paise(db, user_id, meal_id)
+        penalty_paise = net_credit if net_credit > 0 else meal.credit_value_paise
+        balance = get_user_balance_paise(db, user_id)
+        if balance < penalty_paise:
+            raise InsufficientCreditsError("Insufficient Credits")
+
+        db.add(
+            CreditLedger(
+                user_id=user_id,
+                meal_id=meal_id,
+                delta_paise=-penalty_paise,
+                tx_type="walkin_penalty",
+                note=f"Emergency walk-in for {meal.meal_date} {meal.meal_type}",
+                created_at=effective_now,
+            )
+        )
+        checkin = MealCheckin(
+            meal_id=meal_id,
+            user_id=user_id,
+            guest_pass_id=None,
+            checkin_type="emergency_walkin",
+            checked_in_at=effective_now,
+        )
+        db.add(checkin)
+        db.flush()
+        new_balance = get_user_balance_paise(db, user_id)
+        db.commit()
+        db.refresh(checkin)
+        return EmergencyWalkinResult(
+            checkin=checkin,
+            penalty_paise=penalty_paise,
+            balance_paise=new_balance,
+        )
+    except Exception:
+        db.rollback()
+        raise
