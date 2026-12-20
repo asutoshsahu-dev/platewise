@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { ShieldCheck, Sparkles, UtensilsCrossed } from 'lucide-react';
-import { GlassSegmented } from '../components/GlassControls';
+import { Collapsible } from '../components/Collapsible';
+import {
+  GLASS_NEUTRAL_BTN_CLS,
+  GlassSegmented,
+  SEMANTIC_GREEN_BTN_CLS,
+  SEMANTIC_GREEN_SUBMIT_CLS,
+} from '../components/GlassControls';
 import { PasswordInput } from '../components/PasswordInput';
 import { useAuth } from '../context/AuthContext';
 
@@ -116,8 +122,8 @@ export function LoginPage() {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-stone-50 px-4 py-10">
       <div className="w-full max-w-md">
-        <div className="mb-6 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-xs">
+        <div className="group mb-6 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-stone-900 text-white shadow-xs transition-colors duration-200 group-hover:bg-emerald-600">
             <UtensilsCrossed className="h-6 w-6" aria-hidden="true" />
           </div>
           <h1 className="pw-heading mt-3 text-2xl font-bold tracking-tight text-stone-900">
@@ -128,7 +134,7 @@ export function LoginPage() {
           </p>
         </div>
 
-        <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-xs">
+        <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-xs transition-colors duration-200 hover:border-stone-300">
           <div className="mb-5">
             <GlassSegmented
               ariaLabel="Authentication mode"
@@ -145,57 +151,58 @@ export function LoginPage() {
           {authNotice && !error && (
             <p
               role="status"
-              className="mb-4 rounded-2xl border border-amber-500/25 bg-amber-500/12 px-3.5 py-2.5 text-xs font-semibold text-amber-800 backdrop-blur-sm"
+              className="animate-fade-in-up mb-4 rounded-2xl border border-amber-500/25 bg-amber-500/12 px-3.5 py-2.5 text-xs font-semibold text-amber-800 backdrop-blur-sm"
             >
               {authNotice}
             </p>
           )}
 
           <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
-            {mode === 'register' && (
-              <>
+            <Collapsible open={mode === 'register'} innerClassName="space-y-3.5">
+              <div>
+                <label htmlFor="auth-name" className="block text-sm font-medium text-stone-700">
+                  Full Name
+                </label>
+                <input
+                  id="auth-name"
+                  type="text"
+                  required={mode === 'register'}
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    setFieldErrors((p) => ({ ...p, name: '' }));
+                  }}
+                  placeholder="Aarav Sharma"
+                  aria-invalid={Boolean(fieldErrors.name)}
+                  className={`mt-1 min-h-[44px] w-full rounded-xl border bg-white px-3 text-sm text-stone-900 transition-colors duration-150 ${
+                    fieldErrors.name
+                      ? 'border-rose-300 bg-rose-50/30'
+                      : 'border-stone-200 hover:border-stone-300'
+                  }`}
+                />
+                {fieldErrors.name && (
+                  <p role="alert" className="animate-fade-in-up mt-1 text-xs font-medium text-rose-700">
+                    {fieldErrors.name}
+                  </p>
+                )}
+              </div>
+              <div className="space-y-2.5">
                 <div>
-                  <label htmlFor="auth-name" className="block text-sm font-medium text-stone-700">
-                    Full Name
-                  </label>
-                  <input
-                    id="auth-name"
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => {
-                      setName(e.target.value);
-                      setFieldErrors((p) => ({ ...p, name: '' }));
-                    }}
-                    placeholder="Aarav Sharma"
-                    aria-invalid={Boolean(fieldErrors.name)}
-                    className={`mt-1 min-h-[44px] w-full rounded-xl border bg-white px-3 text-sm text-stone-900 ${
-                      fieldErrors.name ? 'border-rose-300 bg-rose-50/30' : 'border-stone-200'
-                    }`}
+                  <p className="block text-sm font-medium text-stone-700">Role</p>
+                  <GlassSegmented
+                    ariaLabel="Select account role"
+                    value={role}
+                    onChange={setRole}
+                    size="sm"
+                    fullWidth
+                    options={[
+                      { value: 'student', label: 'Student' },
+                      { value: 'manager', label: 'Manager' },
+                    ]}
+                    className="mt-1"
                   />
-                  {fieldErrors.name && (
-                    <p role="alert" className="mt-1 text-xs font-medium text-rose-700">
-                      {fieldErrors.name}
-                    </p>
-                  )}
                 </div>
-                <div className="space-y-2.5">
-                  <div>
-                    <p className="block text-sm font-medium text-stone-700">Role</p>
-                    <GlassSegmented
-                      ariaLabel="Select account role"
-                      value={role}
-                      onChange={setRole}
-                      size="sm"
-                      fullWidth
-                      options={[
-                        { value: 'student', label: 'Student' },
-                        { value: 'manager', label: 'Manager' },
-                      ]}
-                      className="mt-1"
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label htmlFor="auth-block" className="block text-sm font-medium text-stone-700">
                       Block
@@ -206,7 +213,7 @@ export function LoginPage() {
                       value={hostelBlock}
                       onChange={(e) => setHostelBlock(e.target.value)}
                       placeholder="Block A"
-                      className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900"
+                      className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900 transition-colors duration-150 hover:border-stone-300"
                     />
                   </div>
                   <div>
@@ -219,13 +226,12 @@ export function LoginPage() {
                       value={roomNo}
                       onChange={(e) => setRoomNo(e.target.value)}
                       placeholder="204"
-                      className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900"
+                      className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900 transition-colors duration-150 hover:border-stone-300"
                     />
                   </div>
-                  </div>
                 </div>
-              </>
-            )}
+              </div>
+            </Collapsible>
 
             <div>
               <label htmlFor="auth-email" className="block text-sm font-medium text-stone-700">
@@ -243,12 +249,14 @@ export function LoginPage() {
                 }}
                 placeholder="you@hostel.edu"
                 aria-invalid={Boolean(fieldErrors.email)}
-                className={`mt-1 min-h-[44px] w-full rounded-xl border bg-white px-3 text-sm text-stone-900 ${
-                  fieldErrors.email ? 'border-rose-300 bg-rose-50/30' : 'border-stone-200'
+                className={`mt-1 min-h-[44px] w-full rounded-xl border bg-white px-3 text-sm text-stone-900 transition-colors duration-150 ${
+                  fieldErrors.email
+                    ? 'border-rose-300 bg-rose-50/30'
+                    : 'border-stone-200 hover:border-stone-300'
                 }`}
               />
               {fieldErrors.email && (
-                <p role="alert" className="mt-1 text-xs font-medium text-rose-700">
+                <p role="alert" className="animate-fade-in-up mt-1 text-xs font-medium text-rose-700">
                   {fieldErrors.email}
                 </p>
               )}
@@ -267,10 +275,11 @@ export function LoginPage() {
               error={fieldErrors.password}
             />
 
-            {mode === 'register' && (
+            <Collapsible open={mode === 'register'}>
               <PasswordInput
                 id="auth-confirm-password"
                 label="Confirm Password"
+                required={mode === 'register'}
                 value={confirmPassword}
                 onChange={(e) => {
                   setConfirmPassword(e.target.value);
@@ -281,12 +290,12 @@ export function LoginPage() {
                 error={confirmError}
                 success={confirmSuccess}
               />
-            )}
+            </Collapsible>
 
             {error && (
               <p
                 role="alert"
-                className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700"
+                className="animate-fade-in-up rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700"
               >
                 {error}
               </p>
@@ -295,7 +304,7 @@ export function LoginPage() {
             <button
               type="submit"
               disabled={loading !== ''}
-              className="min-h-[44px] w-full rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+              className={`min-h-[44px] w-full px-4 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
             >
               {loading === 'form'
                 ? 'Please wait...'
@@ -308,10 +317,13 @@ export function LoginPage() {
 
         <section
           aria-label="Instant Recruiter Demo"
-          className="mt-4 rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.08] p-5 backdrop-blur-sm"
+          className="group mt-4 rounded-2xl border border-stone-200/90 bg-white/80 p-5 backdrop-blur-sm transition-colors duration-200 hover:border-emerald-500/30 hover:bg-emerald-500/[0.04]"
         >
-          <div className="flex items-center gap-2 text-sm font-semibold text-emerald-900">
-            <Sparkles className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+          <div className="flex items-center gap-2 text-sm font-semibold text-stone-900">
+            <Sparkles
+              className="h-4 w-4 text-stone-500 transition-colors duration-200 group-hover:text-emerald-700"
+              aria-hidden="true"
+            />
             Instant Recruiter Demo
           </div>
           <p className="mt-1 text-xs text-stone-600">
@@ -323,7 +335,7 @@ export function LoginPage() {
               type="button"
               disabled={loading !== ''}
               onClick={() => handleDemo('student')}
-              className="min-h-[42px] rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-sm font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25 disabled:opacity-60"
+              className={`min-h-[42px] px-4 text-sm font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
             >
               {loading === 'student' ? 'Opening...' : 'Try Demo Student'}
             </button>
@@ -331,13 +343,16 @@ export function LoginPage() {
               type="button"
               disabled={loading !== ''}
               onClick={() => handleDemo('manager')}
-              className="min-h-[42px] rounded-full border border-stone-200/80 bg-stone-900/[0.04] px-4 text-sm font-semibold text-stone-700 backdrop-blur-md transition hover:bg-white disabled:opacity-60"
+              className={`min-h-[42px] px-4 text-sm font-semibold ${GLASS_NEUTRAL_BTN_CLS} hover:border-stone-900 hover:bg-stone-900 hover:text-white`}
             >
               {loading === 'manager' ? 'Opening...' : 'Try Demo Manager'}
             </button>
           </div>
           <p className="mt-3 flex items-center gap-1.5 text-[11px] text-stone-600">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+            <ShieldCheck
+              className="h-3.5 w-3.5 text-stone-500 transition-colors duration-200 group-hover:text-emerald-700"
+              aria-hidden="true"
+            />
             All wallet balances are stored in integer paise using an append-only ledger.
           </p>
         </section>

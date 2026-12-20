@@ -11,14 +11,20 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import {
+  GLASS_NEUTRAL_BTN_CLS,
   GlassChips,
   GlassSegmented,
   GlassSelect,
   InfoModal,
   SEMANTIC_EXPIRED_BTN_CLS,
   SEMANTIC_EXPIRED_CLS,
+  SEMANTIC_GREEN_BTN_CLS,
+  SEMANTIC_GREEN_SUBMIT_CLS,
+  SEMANTIC_RED_BTN_CLS,
 } from '../components/GlassControls';
 import { MealSlotBadge } from '../components/MealCard';
+import { PollsSkeleton } from '../components/Skeletons';
+import { useToast } from '../context/ToastContext';
 import {
   FALLBACK_STANDARD_SCHEDULES,
   addDaysToDateStr,
@@ -38,12 +44,12 @@ const SLOT_CHIPS = [
 ];
 
 export function PollsPage({ token, user, onNotificationsChange }) {
+  const { showToast } = useToast();
   const isManager = user.role === 'manager';
   const [polls, setPolls] = useState([]);
   const [scope, setScope] = useState('today');
   const [schedules, setSchedules] = useState(FALLBACK_STANDARD_SCHEDULES);
   const [loading, setLoading] = useState(true);
-  const [notice, setNotice] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const [tieChoices, setTieChoices] = useState({});
   const clockOffsetRef = useRef(0);
@@ -87,11 +93,11 @@ export function PollsPage({ token, user, onNotificationsChange }) {
       }
       if (newlyAutoClosed) onNotificationsChange?.();
     } catch (err) {
-      setNotice({ tone: 'rose', text: err.message || 'Failed to load polls.' });
+      showToast({ tone: 'rose', text: err.message || 'Failed to load polls.' });
     } finally {
       setLoading(false);
     }
-  }, [token, isManager, scope, onNotificationsChange]);
+  }, [token, isManager, scope, onNotificationsChange, showToast]);
 
   useEffect(() => {
     loadPolls();
@@ -139,10 +145,9 @@ export function PollsPage({ token, user, onNotificationsChange }) {
 
   const handleCreatePoll = async (event) => {
     event.preventDefault();
-    setNotice(null);
     const cleanedOptions = form.options.map((o) => o.trim()).filter(Boolean);
     if (cleanedOptions.length < 2) {
-      setNotice({ tone: 'rose', text: 'Add at least 2 distinct options.' });
+      showToast({ tone: 'rose', text: 'Add at least 2 distinct options.' });
       return;
     }
     setCreating(true);
@@ -156,41 +161,39 @@ export function PollsPage({ token, user, onNotificationsChange }) {
         options: cleanedOptions,
       });
       setForm((prev) => ({ ...prev, title: '', options: ['', ''] }));
-      setNotice({ tone: 'emerald', text: 'Poll published! Students notified.' });
+      showToast({ tone: 'emerald', text: 'Poll published! Students notified.' });
       await loadPolls();
       onNotificationsChange?.();
     } catch (err) {
-      setNotice({ tone: 'rose', text: err.message || 'Could not create poll.' });
+      showToast({ tone: 'rose', text: err.message || 'Could not create poll.' });
     } finally {
       setCreating(false);
     }
   };
 
   const handleVote = async (pollId, optionId) => {
-    setNotice(null);
     setBusyId(pollId);
     try {
       const updated = await api.votePoll(token, pollId, optionId);
       setPolls((prev) => prev.map((p) => (p.id === pollId ? updated : p)));
-      setNotice({ tone: 'emerald', text: 'Vote recorded.' });
+      showToast({ tone: 'emerald', text: 'Vote recorded.' });
     } catch (err) {
-      setNotice({ tone: 'rose', text: err.message || 'Could not submit vote.' });
+      showToast({ tone: 'rose', text: err.message || 'Could not submit vote.' });
     } finally {
       setBusyId(null);
     }
   };
 
   const handleClosePoll = async (poll) => {
-    setNotice(null);
     setBusyId(poll.id);
     try {
       const picked = tieChoices[poll.id] ? Number(tieChoices[poll.id]) : null;
       const updated = await api.closePoll(token, poll.id, picked);
       setPolls((prev) => prev.map((p) => (p.id === poll.id ? updated : p)));
-      setNotice({ tone: 'emerald', text: `Winner applied: ${updated.winning_label}.` });
+      showToast({ tone: 'emerald', text: `Winner applied: ${updated.winning_label}.` });
       onNotificationsChange?.();
     } catch (err) {
-      setNotice({ tone: 'rose', text: err.message || 'Could not close poll.' });
+      showToast({ tone: 'rose', text: err.message || 'Could not close poll.' });
     } finally {
       setBusyId(null);
     }
@@ -273,19 +276,6 @@ export function PollsPage({ token, user, onNotificationsChange }) {
         </div>
       </div>
 
-      {notice && (
-        <p
-          role={notice.tone === 'rose' ? 'alert' : 'status'}
-          className={`mt-4 rounded-2xl border px-4 py-3 text-sm font-medium backdrop-blur-sm ${
-            notice.tone === 'emerald'
-              ? 'border-emerald-200 bg-emerald-50/80 text-emerald-800'
-              : 'border-rose-200 bg-rose-50/80 text-rose-700'
-          }`}
-        >
-          {notice.text}
-        </p>
-      )}
-
       {isManager && (
         <div className="mt-5">
           <GlassSegmented
@@ -303,11 +293,7 @@ export function PollsPage({ token, user, onNotificationsChange }) {
 
       {/* Primary Poll Cards placed right at the top above the fold */}
       {loading ? (
-        <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
-          {[0, 1].map((i) => (
-            <div key={i} className="h-52 animate-pulse rounded-2xl border border-stone-200 bg-white" />
-          ))}
-        </div>
+        <PollsSkeleton />
       ) : polls.length === 0 ? (
         <div className="mt-5 rounded-2xl border border-stone-200 bg-white p-10 text-center">
           <Vote className="mx-auto h-10 w-10 text-stone-400" aria-hidden="true" />
@@ -349,9 +335,9 @@ export function PollsPage({ token, user, onNotificationsChange }) {
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-1.5">
-                    <MealSlotBadge mealType={poll.meal_type} muted={isClosedOrFinalized} />
+                    <MealSlotBadge mealType={poll.meal_type} muted={isClosedOrFinalized} compact />
                     <span
-                      className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider backdrop-blur-sm ${
+                      className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider backdrop-blur-sm ${
                         isClosedOrFinalized
                           ? SEMANTIC_EXPIRED_CLS
                           : isUpcoming
@@ -365,25 +351,25 @@ export function PollsPage({ token, user, onNotificationsChange }) {
 
                   {isFinalized ? (
                     <span
-                      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${SEMANTIC_EXPIRED_CLS}`}
+                      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${SEMANTIC_EXPIRED_CLS}`}
                     >
                       <Lock className="h-3 w-3" aria-hidden="true" />
                       {poll.auto_closed ? 'Auto-approved' : 'Finalized'}
                     </span>
                   ) : isTieClosed ? (
-                    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-amber-500/25 bg-amber-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 backdrop-blur-sm">
+                    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-amber-500/25 bg-amber-500/12 px-2.5 py-0.5 text-[10px] font-semibold text-amber-800 backdrop-blur-sm">
                       Tie · Manager Pick
                     </span>
                   ) : isClosedTime ? (
                     <span
-                      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider ${SEMANTIC_EXPIRED_CLS}`}
+                      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${SEMANTIC_EXPIRED_CLS}`}
                     >
                       <Lock className="h-3 w-3" aria-hidden="true" />
                       Expired
                     </span>
                   ) : (
                     <span
-                      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider tabular-nums ${
+                      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[10px] font-semibold tabular-nums ${
                         isUpcoming
                           ? 'border-stone-200/70 bg-stone-900/[0.04] text-stone-600'
                           : 'border-amber-500/25 bg-amber-500/12 text-amber-800'
@@ -479,13 +465,17 @@ export function PollsPage({ token, user, onNotificationsChange }) {
                         disabled={votingDisabled}
                         onClick={() => !isManager && handleVote(poll.id, opt.id)}
                         className={`relative w-full overflow-hidden rounded-2xl border p-3 text-left transition ${optionSurfaceCls} ${
+                          votingDisabled ? '' : 'pw-press'
+                        } ${
                           isManager && !isClosedOrFinalized ? 'cursor-not-allowed' : ''
                         }`}
                       >
                         <div
                           aria-hidden="true"
-                          className={`absolute inset-y-0 left-0 transition-all ${barFillCls}`}
-                          style={{ width: `${opt.percentage}%` }}
+                          className={`pw-bar-fill absolute inset-0 ${barFillCls}`}
+                          style={{
+                            transform: `translate3d(-${Math.max(0, 100 - Math.min(100, opt.percentage))}%, 0, 0)`,
+                          }}
                         />
                         <div className="relative flex flex-col gap-1.5">
                           <div className="flex items-start justify-between gap-2">
@@ -608,7 +598,7 @@ export function PollsPage({ token, user, onNotificationsChange }) {
                       type="button"
                       disabled={busyId === poll.id}
                       onClick={() => handleClosePoll(poll)}
-                      className="min-h-[42px] w-full rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-sm font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25 disabled:opacity-60"
+                      className={`min-h-[42px] w-full px-4 text-sm font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
                     >
                       {busyId === poll.id ? 'Applying...' : 'Close & Apply Winner'}
                     </button>
@@ -691,7 +681,7 @@ export function PollsPage({ token, user, onNotificationsChange }) {
                         options: p.options.filter((_, i) => i !== idx),
                       }))
                     }
-                    className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-full border border-rose-500/25 bg-rose-500/12 text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20"
+                    className={`inline-flex min-h-[42px] min-w-[42px] items-center justify-center ${SEMANTIC_RED_BTN_CLS}`}
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -703,7 +693,7 @@ export function PollsPage({ token, user, onNotificationsChange }) {
                 <button
                   type="button"
                   onClick={() => setForm((p) => ({ ...p, options: [...p.options, ''] }))}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-stone-200/80 bg-stone-900/[0.04] px-3.5 text-xs font-semibold text-stone-700 backdrop-blur-md transition hover:bg-white"
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 px-3.5 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   Add Option
@@ -714,10 +704,8 @@ export function PollsPage({ token, user, onNotificationsChange }) {
               <button
                 type="submit"
                 disabled={creating || selectedWindowClosed}
-                className={`min-h-[42px] px-5 text-sm font-semibold transition ${
-                  selectedWindowClosed
-                    ? SEMANTIC_EXPIRED_BTN_CLS
-                    : 'rounded-full bg-emerald-600 text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60'
+                className={`min-h-[42px] px-5 text-sm font-semibold ${
+                  selectedWindowClosed ? SEMANTIC_EXPIRED_BTN_CLS : SEMANTIC_GREEN_SUBMIT_CLS
                 }`}
               >
                 {creating

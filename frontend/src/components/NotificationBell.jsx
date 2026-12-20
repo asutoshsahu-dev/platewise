@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bell, CheckCheck } from 'lucide-react';
 import { formatTimestamp } from '../format';
+import { useAnimatedPresence } from '../hooks/useAnimatedPresence';
+import { SEMANTIC_GREEN_BTN_CLS, SEMANTIC_RED_BTN_CLS } from './GlassControls';
 
 export function NotificationBell({
   unreadCount,
@@ -13,6 +15,16 @@ export function NotificationBell({
   const [open, setOpen] = useState(false);
   const [confirmingId, setConfirmingId] = useState(null);
   const containerRef = useRef(null);
+  const prevCountRef = useRef(unreadCount);
+  const [ringKey, setRingKey] = useState(0);
+  const { mounted, phase } = useAnimatedPresence(open, 145);
+
+  useEffect(() => {
+    if (unreadCount > prevCountRef.current) {
+      setRingKey((k) => k + 1);
+    }
+    prevCountRef.current = unreadCount;
+  }, [unreadCount]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -63,26 +75,37 @@ export function NotificationBell({
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-label={
-          unreadCount > 0
-            ? `Notifications (${unreadCount} unread)`
-            : 'Notifications'
+          unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'
         }
         aria-expanded={open}
-        className="relative inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full border border-stone-200/80 bg-stone-900/[0.04] text-stone-600 backdrop-blur-md transition hover:bg-white hover:text-stone-900"
+        className={`pw-press group relative inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full border backdrop-blur-md ${
+          open
+            ? 'border-stone-300 bg-white text-stone-900 shadow-xs'
+            : 'border-stone-200/80 bg-white/80 text-stone-600 hover:border-amber-500/35 hover:bg-amber-500/12 hover:text-amber-800'
+        }`}
       >
-        <Bell className="h-4 w-4" aria-hidden="true" />
+        <Bell
+          key={`bell-${ringKey}`}
+          className={`h-4 w-4 ${ringKey > 0 ? 'pw-bell-ring' : ''}`}
+          aria-hidden="true"
+        />
         {unreadCount > 0 && (
-          <span className="absolute -right-1 -top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-600 px-1 text-[10px] font-bold tabular-nums text-white shadow-xs">
+          <span
+            key={`badge-${unreadCount}`}
+            className="pw-badge-pop absolute -right-1 -top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-stone-900 px-1 text-[10px] font-bold tabular-nums text-white shadow-xs transition-colors duration-150 group-hover:bg-amber-600"
+          >
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
       </button>
 
-      {open && (
+      {mounted && (
         <div
           role="region"
           aria-label="Notifications list"
-          className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-stone-200 bg-white p-3 shadow-xl sm:w-96"
+          className={`absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-stone-200/90 bg-white/95 p-3 shadow-xl backdrop-blur-xl sm:w-96 ${
+            phase === 'exit' ? 'pw-popover-out-right' : 'pw-popover-in-right'
+          }`}
         >
           <div className="flex items-center justify-between border-b border-stone-100 pb-2">
             <h2 className="text-sm font-semibold text-stone-900">Notifications</h2>
@@ -90,7 +113,7 @@ export function NotificationBell({
               <button
                 type="button"
                 onClick={() => onMarkAllRead?.()}
-                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50"
+                className="pw-press inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-stone-600 hover:bg-emerald-500/12 hover:text-emerald-800"
               >
                 <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 Mark all read
@@ -105,10 +128,10 @@ export function NotificationBell({
               {items.map((item) => (
                 <li key={item.id}>
                   <div
-                    className={`w-full rounded-xl border p-2.5 transition-colors ${
+                    className={`group/item w-full rounded-xl border p-2.5 transition-colors duration-150 ${
                       item.is_read
                         ? 'border-transparent bg-white hover:bg-stone-50'
-                        : 'border-emerald-200 bg-emerald-50/50 hover:bg-emerald-50'
+                        : 'border-stone-200/90 bg-stone-50/80 hover:border-emerald-500/30 hover:bg-emerald-500/[0.08]'
                     }`}
                   >
                     <button
@@ -121,7 +144,7 @@ export function NotificationBell({
                         {!item.is_read && (
                           <span
                             aria-hidden="true"
-                            className="mt-1 h-2 w-2 shrink-0 rounded-full bg-emerald-600"
+                            className="mt-1 h-2 w-2 shrink-0 rounded-full bg-stone-900 transition-colors duration-150 group-hover/item:bg-emerald-600"
                           />
                         )}
                       </div>
@@ -149,7 +172,7 @@ export function NotificationBell({
                                 setOpen(false);
                               }
                             }}
-                            className="min-h-[30px] rounded-full border border-emerald-500/25 bg-emerald-500/15 px-3 text-[11px] font-semibold text-emerald-800 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                            className={`min-h-[30px] px-3 text-[11px] font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
                           >
                             {confirmingId === item.id ? 'Saving...' : "I'm Eating"}
                           </button>
@@ -165,7 +188,7 @@ export function NotificationBell({
                                 setOpen(false);
                               }
                             }}
-                            className="min-h-[30px] rounded-full border border-rose-500/25 bg-rose-500/12 px-3 text-[11px] font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                            className={`min-h-[30px] px-3 text-[11px] font-semibold ${SEMANTIC_RED_BTN_CLS}`}
                           >
                             {confirmingId === item.id ? 'Saving...' : 'Skip Meal'}
                           </button>

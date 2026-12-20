@@ -16,12 +16,18 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import {
+  GLASS_NEUTRAL_BTN_CLS,
   GlassChips,
+  SEMANTIC_AMBER_BTN_CLS,
   SEMANTIC_EXPIRED_BTN_CLS,
   SEMANTIC_EXPIRED_CLS,
   SEMANTIC_EXPIRED_CONTAINER_CLS,
+  SEMANTIC_GREEN_BTN_CLS,
+  SEMANTIC_RED_BTN_CLS,
 } from '../components/GlassControls';
+import { PrepBoardSkeleton } from '../components/Skeletons';
 import { DayTagBadge } from '../components/StatusPill';
+import { useValueChangeFlash } from '../hooks/useValueChangeFlash';
 import {
   formatIstTime,
   formatMealType,
@@ -315,6 +321,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
     summary && summary.plates_to_cook > 0
       ? Math.min(100, Math.round((summary.checked_in_count / summary.plates_to_cook) * 100))
       : 0;
+  const platesFlash = useValueChangeFlash(activeTodaySlot?.plates_to_prepare);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
@@ -333,14 +340,14 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
             type="button"
             onClick={refreshAll}
             aria-label="Refresh prep board"
-            className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-full border border-stone-200/80 bg-white/75 text-stone-700 backdrop-blur-md transition hover:bg-white"
+            className={`inline-flex min-h-[42px] min-w-[42px] items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={() => onOpenScanner(selectedMealId)}
-            className="inline-flex min-h-[42px] items-center gap-2 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-sm font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25"
+            className={`inline-flex min-h-[42px] items-center gap-2 whitespace-nowrap px-4 text-sm font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
           >
             <QrCode className="h-4 w-4" aria-hidden="true" />
             QR Scanner
@@ -358,11 +365,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
       )}
 
       {loading ? (
-        <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-32 animate-pulse rounded-2xl border border-stone-200 bg-white" />
-          ))}
-        </div>
+        <PrepBoardSkeleton />
       ) : todaySlots.length === 0 && !summary ? (
         <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-10 text-center">
           <Utensils className="mx-auto h-10 w-10 text-stone-400" aria-hidden="true" />
@@ -462,8 +465,19 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
           {/* Selected Today Meal Prep Banner + 4 Breakdown KPIs */}
           {activeTodaySlot && (
             <section aria-label="Selected meal live prep summary" className="mt-5 space-y-4">
-              <div className="rounded-2xl border-2 border-emerald-500/40 bg-emerald-500/[0.09] p-5 backdrop-blur-md">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="relative overflow-hidden rounded-2xl border-2 border-emerald-500/40 bg-emerald-500/[0.09] p-5 backdrop-blur-md">
+                {platesFlash.direction && (
+                  <span
+                    key={platesFlash.key}
+                    aria-hidden="true"
+                    className={`pw-flash-ring absolute inset-0 rounded-2xl border-2 ${
+                      platesFlash.direction === 'up'
+                        ? 'pw-flash-up border-emerald-500/60 bg-emerald-500/12'
+                        : 'pw-flash-down border-rose-500/50 bg-rose-500/10'
+                    }`}
+                  />
+                )}
+                <div className="relative flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="pw-heading text-2xl font-extrabold tabular-nums text-stone-900 sm:text-3xl">
@@ -607,7 +621,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                   className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap px-4 text-xs font-semibold transition ${
                     activeTodaySlot.is_locked || readyStudents.length === 0
                       ? SEMANTIC_EXPIRED_BTN_CLS
-                      : 'rounded-full border border-emerald-500/25 bg-emerald-500/15 text-emerald-800 backdrop-blur-sm hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50'
+                      : SEMANTIC_GREEN_BTN_CLS
                   }`}
                 >
                   <Send className="h-3.5 w-3.5" aria-hidden="true" />
@@ -749,7 +763,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                             className={`inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap px-3 text-xs font-semibold transition ${
                               activeTodaySlot.is_locked || stu.cooldown_active
                                 ? SEMANTIC_EXPIRED_BTN_CLS
-                                : 'rounded-full border border-stone-200/80 bg-white/80 text-stone-700 backdrop-blur-md hover:bg-white disabled:cursor-not-allowed disabled:opacity-50'
+                                : GLASS_NEUTRAL_BTN_CLS
                             }`}
                           >
                             <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
@@ -769,7 +783,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                             className={`inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap px-3 text-xs font-semibold transition ${
                               activeTodaySlot.is_locked || stu.cooldown_active || !stu.phone
                                 ? SEMANTIC_EXPIRED_BTN_CLS
-                                : 'rounded-full border border-stone-200/80 bg-white/80 text-stone-700 backdrop-blur-md hover:bg-white disabled:cursor-not-allowed disabled:opacity-50'
+                                : GLASS_NEUTRAL_BTN_CLS
                             }`}
                           >
                             <Phone className="h-3.5 w-3.5" aria-hidden="true" />
@@ -792,7 +806,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                               className={`min-h-[32px] whitespace-nowrap rounded-full px-2.5 text-[11px] font-semibold transition ${
                                 activeTodaySlot.is_locked
                                   ? 'cursor-not-allowed border border-transparent text-stone-400'
-                                  : 'border border-emerald-500/25 bg-emerald-500/15 text-emerald-800 hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50'
+                                  : SEMANTIC_GREEN_BTN_CLS
                               }`}
                             >
                               Eating
@@ -804,7 +818,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                               className={`min-h-[32px] whitespace-nowrap rounded-full px-2.5 text-[11px] font-semibold transition ${
                                 activeTodaySlot.is_locked
                                   ? 'cursor-not-allowed border border-transparent text-stone-400'
-                                  : 'border border-rose-500/25 bg-rose-500/12 text-rose-700 hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-50'
+                                  : SEMANTIC_RED_BTN_CLS
                               }`}
                             >
                               Skip
@@ -858,8 +872,8 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                   aria-label="Live check-in turnout progress"
                 >
                   <div
-                    className="h-full rounded-full bg-emerald-600 transition-all"
-                    style={{ width: `${servedPct}%` }}
+                    className="pw-bar-fill h-full w-full rounded-full bg-emerald-600"
+                    style={{ transform: `translate3d(-${100 - servedPct}%, 0, 0)` }}
                   />
                 </div>
                 <span className="text-xs font-semibold tabular-nums text-stone-600">
@@ -949,7 +963,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                   <button
                     type="submit"
                     disabled={sendingAlert}
-                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-full border border-amber-500/25 bg-amber-500/12 px-4 text-xs font-semibold text-amber-800 backdrop-blur-sm transition hover:bg-amber-500/20 disabled:opacity-60"
+                    className={`inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 px-4 text-xs font-semibold ${SEMANTIC_AMBER_BTN_CLS}`}
                   >
                     <Megaphone className="h-3.5 w-3.5" aria-hidden="true" />
                     {sendingAlert ? 'Sending...' : 'Send Surplus Alert'}
@@ -988,7 +1002,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                         <button
                           type="button"
                           onClick={() => handleCopyAlert(al)}
-                          className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-stone-200/70 bg-stone-900/[0.04] px-3 text-[11px] font-semibold text-stone-600 backdrop-blur-md transition hover:bg-white"
+                          className={`inline-flex min-h-[32px] items-center gap-1 px-3 text-[11px] font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
                         >
                           {copiedId === al.id ? (
                             <>
@@ -1007,7 +1021,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                             type="button"
                             disabled={busyAlertId === al.id}
                             onClick={() => handleAlertStatus(al.id, 'claimed')}
-                            className="min-h-[32px] rounded-full border border-amber-500/25 bg-amber-500/12 px-3 text-[11px] font-semibold text-amber-800 backdrop-blur-sm transition hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                            className={`min-h-[32px] px-3 text-[11px] font-semibold ${SEMANTIC_AMBER_BTN_CLS}`}
                           >
                             {busyAlertId === al.id ? 'Updating...' : 'Mark Claimed'}
                           </button>
@@ -1017,7 +1031,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                             type="button"
                             disabled={busyAlertId === al.id}
                             onClick={() => handleAlertStatus(al.id, 'distributed')}
-                            className="min-h-[32px] rounded-full border border-emerald-500/25 bg-emerald-500/15 px-3 text-[11px] font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                            className={`min-h-[32px] px-3 text-[11px] font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
                           >
                             {busyAlertId === al.id ? 'Updating...' : 'Mark Distributed'}
                           </button>

@@ -8,6 +8,11 @@ import {
   XOctagon,
 } from 'lucide-react';
 import {
+  SEMANTIC_AMBER_BTN_CLS,
+  SEMANTIC_GREEN_BTN_CLS,
+  SEMANTIC_RED_BTN_CLS,
+} from './GlassControls';
+import {
   REQUEST_STATUS_META,
   formatMealType,
   formatRupeesFromPaise,
@@ -167,7 +172,7 @@ export function SpecialRequestCard({
               type="button"
               disabled={busy}
               onClick={() => onCancel(req.id)}
-              className="min-h-[40px] rounded-full border border-rose-500/25 bg-rose-500/12 px-4 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:opacity-50"
+              className={`min-h-[40px] px-4 text-xs font-semibold ${SEMANTIC_RED_BTN_CLS}`}
             >
               Cancel
             </button>
@@ -175,7 +180,7 @@ export function SpecialRequestCard({
               type="button"
               disabled={busy || cannotAfford}
               onClick={() => onPay(req.id)}
-              className="min-h-[40px] rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25 disabled:opacity-50"
+              className={`min-h-[40px] px-4 text-xs font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
             >
               Pay {formatRupeesFromPaise(req.price_paise)}
             </button>
@@ -189,7 +194,7 @@ export function SpecialRequestCard({
             type="button"
             disabled={busy}
             onClick={() => onCancel(req.id)}
-            className="min-h-[38px] rounded-full border border-rose-500/25 bg-rose-500/12 px-4 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:opacity-50"
+            className={`min-h-[38px] px-4 text-xs font-semibold ${SEMANTIC_RED_BTN_CLS}`}
           >
             Cancel Request
           </button>
@@ -229,7 +234,7 @@ export function SpecialRequestCard({
               type="button"
               disabled={busy}
               onClick={handleReject}
-              className="min-h-[40px] rounded-full border border-rose-500/25 bg-rose-500/12 px-4 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:opacity-50"
+              className={`min-h-[40px] px-4 text-xs font-semibold ${SEMANTIC_RED_BTN_CLS}`}
             >
               Decline
             </button>
@@ -237,7 +242,7 @@ export function SpecialRequestCard({
               type="button"
               disabled={busy}
               onClick={handleAccept}
-              className="min-h-[40px] rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25 disabled:opacity-50"
+              className={`min-h-[40px] px-4 text-xs font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
             >
               Accept &amp; Request Payment
             </button>
@@ -260,7 +265,7 @@ export function SpecialRequestCard({
               type="button"
               disabled={busy}
               onClick={handleNotPrepared}
-              className="min-h-[40px] rounded-full border border-rose-500/25 bg-rose-500/12 px-4 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:opacity-50"
+              className={`min-h-[40px] px-4 text-xs font-semibold ${SEMANTIC_RED_BTN_CLS}`}
             >
               Not Prepared &amp; Refund
             </button>
@@ -269,7 +274,7 @@ export function SpecialRequestCard({
                 type="button"
                 disabled={busy}
                 onClick={() => onFulfill(req.id, { action: 'preparing' })}
-                className="min-h-[40px] rounded-full border border-amber-500/25 bg-amber-500/12 px-4 text-xs font-semibold text-amber-800 backdrop-blur-sm transition hover:bg-amber-500/20 disabled:opacity-50"
+                className={`min-h-[40px] px-4 text-xs font-semibold ${SEMANTIC_AMBER_BTN_CLS}`}
               >
                 Start Preparing
               </button>
@@ -278,7 +283,7 @@ export function SpecialRequestCard({
               type="button"
               disabled={busy}
               onClick={() => onFulfill(req.id, { action: 'prepared' })}
-              className="min-h-[40px] rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25 disabled:opacity-50"
+              className={`min-h-[40px] px-4 text-xs font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
             >
               Mark Prepared
             </button>

@@ -1,5 +1,11 @@
 import { useState } from 'react';
 import { ExternalLink, Mail, Phone, Save, Settings, ShieldAlert } from 'lucide-react';
+import {
+  GLASS_NEUTRAL_BTN_CLS,
+  SEMANTIC_GREEN_BTN_CLS,
+  SEMANTIC_GREEN_SUBMIT_CLS,
+  SEMANTIC_RED_BTN_CLS,
+} from './GlassControls';
 
 export function EscalationContactsPanel({ contacts, isManager, onSave, compact = false }) {
   const [editing, setEditing] = useState(false);
@@ -52,7 +58,7 @@ export function EscalationContactsPanel({ contacts, isManager, onSave, compact =
             <button
               type="button"
               onClick={() => setEditing((v) => !v)}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-stone-200/70 bg-stone-900/[0.04] px-3 text-xs font-semibold text-stone-600 backdrop-blur-md transition hover:bg-white"
+              className={`inline-flex min-h-[36px] items-center gap-1.5 px-3 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
             >
               <Settings className="h-3.5 w-3.5" aria-hidden="true" />
               {editing ? 'Close' : 'Edit'}
@@ -65,7 +71,7 @@ export function EscalationContactsPanel({ contacts, isManager, onSave, compact =
             {contacts.chief_warden_phone ? (
               <a
                 href={`tel:${contacts.chief_warden_phone}`}
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25"
+                className={`inline-flex min-h-[40px] items-center gap-2 px-4 text-xs font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
               >
                 <Phone className="h-3.5 w-3.5" aria-hidden="true" />
                 {contacts.chief_warden_phone}
@@ -81,7 +87,7 @@ export function EscalationContactsPanel({ contacts, isManager, onSave, compact =
                 href={`mailto:${contacts.chief_warden_email}?subject=${encodeURIComponent(
                   '[PlateWise Hostel Mess Escalation]',
                 )}`}
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25"
+                className={`inline-flex min-h-[40px] items-center gap-2 px-4 text-xs font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
               >
                 <Mail className="h-3.5 w-3.5" aria-hidden="true" />
                 {contacts.chief_warden_email}
@@ -138,7 +144,7 @@ export function EscalationContactsPanel({ contacts, isManager, onSave, compact =
               <button
                 type="submit"
                 disabled={saving}
-                className="ml-auto inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-emerald-600 px-5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+                className={`ml-auto inline-flex min-h-[40px] items-center gap-1.5 px-5 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
               >
                 <Save className="h-4 w-4" aria-hidden="true" />
                 {saving ? 'Saving...' : 'Save'}
@@ -167,7 +173,7 @@ export function EscalationContactsPanel({ contacts, isManager, onSave, compact =
           href={contacts.portal_url}
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-4 inline-flex min-h-[40px] items-center gap-2 rounded-full border border-rose-500/25 bg-rose-500/12 px-4 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20"
+          className={`mt-4 inline-flex min-h-[40px] items-center gap-2 px-4 text-xs font-semibold ${SEMANTIC_RED_BTN_CLS}`}
         >
           Open Odisha Food Portal
           <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />

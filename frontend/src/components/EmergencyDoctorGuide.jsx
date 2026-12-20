@@ -10,6 +10,13 @@ import {
   Settings,
   Stethoscope,
 } from 'lucide-react';
+import {
+  GLASS_NEUTRAL_BTN_CLS,
+  SEMANTIC_GREEN_BTN_CLS,
+  SEMANTIC_GREEN_SUBMIT_CLS,
+  SEMANTIC_RED_BTN_CLS,
+  SEMANTIC_RED_SUBMIT_CLS,
+} from './GlassControls';
 
 export function EmergencyDoctorGuide({
   guide,
@@ -78,7 +85,7 @@ export function EmergencyDoctorGuide({
               <button
                 type="button"
                 onClick={() => setEditing((v) => !v)}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-stone-200/70 bg-stone-900/[0.04] px-3 text-xs font-semibold text-stone-600 backdrop-blur-md transition hover:bg-white"
+                className={`inline-flex min-h-[36px] items-center gap-1.5 px-3 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
               >
                 <Settings className="h-3.5 w-3.5" aria-hidden="true" />
                 {editing ? 'Close' : 'Edit'}
@@ -92,7 +99,7 @@ export function EmergencyDoctorGuide({
                 {contacts?.campus_doctor_phone ? (
                   <a
                     href={`tel:${contacts.campus_doctor_phone}`}
-                    className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25"
+                    className={`inline-flex min-h-[40px] items-center gap-2 px-4 text-xs font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
                   >
                     <Phone className="h-3.5 w-3.5" aria-hidden="true" />
                     {contacts.campus_doctor_phone}
@@ -108,7 +115,7 @@ export function EmergencyDoctorGuide({
                     href={`mailto:${contacts.campus_doctor_email}?subject=${encodeURIComponent(
                       '[PlateWise Urgent Medical / Food Illness]',
                     )}`}
-                    className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25"
+                    className={`inline-flex min-h-[40px] items-center gap-2 px-4 text-xs font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
                   >
                     <Mail className="h-3.5 w-3.5" aria-hidden="true" />
                     {contacts.campus_doctor_email}
@@ -125,7 +132,7 @@ export function EmergencyDoctorGuide({
                 <button
                   type="button"
                   onClick={onQuickPoisoningReport}
-                  className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-full border border-rose-500/25 bg-rose-500/12 px-4 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20"
+                  className={`inline-flex min-h-[40px] w-full items-center justify-center gap-2 px-4 text-xs font-semibold ${SEMANTIC_RED_BTN_CLS}`}
                 >
                   <HeartPulse className="h-4 w-4" aria-hidden="true" />
                   Report Suspected Food Poisoning (Urgent Referral)
@@ -178,7 +185,7 @@ export function EmergencyDoctorGuide({
                 <button
                   type="submit"
                   disabled={saving}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-emerald-600 px-5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+                  className={`inline-flex min-h-[42px] items-center gap-1.5 px-5 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
                 >
                   <Save className="h-4 w-4" aria-hidden="true" />
                   {saving ? 'Saving...' : 'Save Doctor Contact'}
@@ -205,7 +212,7 @@ export function EmergencyDoctorGuide({
                 </div>
                 <a
                   href={`tel:${line.number}`}
-                  className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-full bg-rose-600 px-3.5 text-sm font-bold tabular-nums text-white transition hover:bg-rose-700"
+                  className={`inline-flex min-h-[38px] shrink-0 items-center gap-1 px-3.5 text-sm font-bold tabular-nums ${SEMANTIC_RED_SUBMIT_CLS}`}
                 >
                   <Phone className="h-3.5 w-3.5" aria-hidden="true" />
                   {line.number}

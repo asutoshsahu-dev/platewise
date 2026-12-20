@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ChefHat, Plus, Wallet } from 'lucide-react';
 import { api } from '../api';
-import { GlassChips, GlassSegmented } from '../components/GlassControls';
+import {
+  GLASS_NEUTRAL_BTN_CLS,
+  GlassChips,
+  GlassSegmented,
+  SEMANTIC_GREEN_SUBMIT_CLS,
+} from '../components/GlassControls';
 import { ManagerTopupsSection } from '../components/ManagerTopupsSection';
+import { ListCardsSkeleton } from '../components/Skeletons';
 import { SpecialRequestCard } from '../components/SpecialRequestCard';
+import { useToast } from '../context/ToastContext';
 import { formatRupeesFromPaise, getIstDateStr } from '../format';
 
 const SLOT_CHIPS = [
@@ -14,12 +21,12 @@ const SLOT_CHIPS = [
 ];
 
 export function SpecialRequestsPage({ token, user, onNotificationsChange }) {
+  const { showToast } = useToast();
   const isManager = user.role === 'manager';
   const [section, setSection] = useState('dishes');
   const [requests, setRequests] = useState([]);
   const [walletBalance, setWalletBalance] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [notice, setNotice] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const [form, setForm] = useState({
     dishName: '',
@@ -38,11 +45,11 @@ export function SpecialRequestsPage({ token, user, onNotificationsChange }) {
         setWalletBalance(wallet.balance_paise);
       }
     } catch (err) {
-      setNotice({ tone: 'rose', text: err.message || 'Failed to load requests.' });
+      showToast({ tone: 'rose', text: err.message || 'Failed to load requests.' });
     } finally {
       setLoading(false);
     }
-  }, [token, isManager]);
+  }, [token, isManager, showToast]);
 
   useEffect(() => {
     loadData();
@@ -50,7 +57,6 @@ export function SpecialRequestsPage({ token, user, onNotificationsChange }) {
 
   const handleCreate = async (event) => {
     event.preventDefault();
-    setNotice(null);
     setSubmitting(true);
     try {
       await api.createSpecialRequest(token, {
@@ -60,26 +66,25 @@ export function SpecialRequestsPage({ token, user, onNotificationsChange }) {
         notes: form.notes.trim() || null,
       });
       setForm((p) => ({ ...p, dishName: '', notes: '' }));
-      setNotice({ tone: 'emerald', text: 'Request sent for manager approval.' });
+      showToast({ tone: 'emerald', text: 'Request sent for manager approval.' });
       await loadData();
       onNotificationsChange?.();
     } catch (err) {
-      setNotice({ tone: 'rose', text: err.message || 'Could not submit request.' });
+      showToast({ tone: 'rose', text: err.message || 'Could not submit request.' });
     } finally {
       setSubmitting(false);
     }
   };
 
   const runAction = async (id, fn, successText) => {
-    setNotice(null);
     setBusyId(id);
     try {
       await fn();
-      setNotice({ tone: 'emerald', text: successText });
+      showToast({ tone: 'emerald', text: successText });
       await loadData();
       onNotificationsChange?.();
     } catch (err) {
-      setNotice({ tone: 'rose', text: err.message || 'Action failed.' });
+      showToast({ tone: 'rose', text: err.message || 'Action failed.' });
     } finally {
       setBusyId(null);
     }
@@ -98,7 +103,7 @@ export function SpecialRequestsPage({ token, user, onNotificationsChange }) {
         </div>
 
         {!isManager && walletBalance != null && (
-          <span className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-sm font-bold tabular-nums text-emerald-800 backdrop-blur-md">
+          <span className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap px-4 text-sm font-bold tabular-nums ${GLASS_NEUTRAL_BTN_CLS}`}>
             <Wallet className="h-4 w-4" aria-hidden="true" />
             Wallet · {formatRupeesFromPaise(walletBalance)}
           </span>
@@ -123,19 +128,6 @@ export function SpecialRequestsPage({ token, user, onNotificationsChange }) {
         <ManagerTopupsSection token={token} onNotificationsChange={onNotificationsChange} />
       ) : (
         <>
-          {notice && (
-            <p
-              role={notice.tone === 'rose' ? 'alert' : 'status'}
-              className={`mt-4 rounded-2xl border px-4 py-3 text-sm font-medium backdrop-blur-sm ${
-                notice.tone === 'emerald'
-                  ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
-                  : 'border-rose-500/25 bg-rose-500/12 text-rose-700'
-              }`}
-            >
-              {notice.text}
-            </p>
-          )}
-
           {!isManager && (
             <form
               onSubmit={handleCreate}
@@ -197,7 +189,7 @@ export function SpecialRequestsPage({ token, user, onNotificationsChange }) {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="min-h-[44px] shrink-0 rounded-full bg-emerald-600 px-6 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+                  className={`min-h-[44px] shrink-0 px-6 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
                 >
                   {submitting ? 'Sending...' : 'Submit Request'}
                 </button>
@@ -206,9 +198,7 @@ export function SpecialRequestsPage({ token, user, onNotificationsChange }) {
           )}
 
           {loading ? (
-            <div className="mt-5 space-y-4">
-              <div className="h-36 animate-pulse rounded-2xl border border-stone-200 bg-white" />
-            </div>
+            <ListCardsSkeleton count={2} />
           ) : requests.length === 0 ? (
             <div className="mt-5 rounded-2xl border border-stone-200 bg-white p-10 text-center">
               <ChefHat className="mx-auto h-10 w-10 text-stone-400" aria-hidden="true" />

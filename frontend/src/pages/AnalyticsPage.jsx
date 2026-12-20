@@ -13,17 +13,23 @@ import {
 } from 'recharts';
 import { Leaf, RefreshCw, TrendingDown } from 'lucide-react';
 import { api } from '../api';
-import { GlassSelect } from '../components/GlassControls';
+import {
+  GLASS_NEUTRAL_BTN_CLS,
+  GlassSelect,
+  SEMANTIC_GREEN_SUBMIT_CLS,
+} from '../components/GlassControls';
+import { AnalyticsSkeleton } from '../components/Skeletons';
+import { useToast } from '../context/ToastContext';
 import { formatMealType, formatRupeesFromPaise, formatShortDate } from '../format';
 
 export function AnalyticsPage({ token }) {
+  const { showToast } = useToast();
   const [forecast, setForecast] = useState([]);
   const [analytics, setAnalytics] = useState(null);
   const [meals, setMeals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [wasteForm, setWasteForm] = useState({ mealId: '', cookedKg: '', leftoverKg: '', notes: '' });
-  const [wasteMsg, setWasteMsg] = useState(null);
   const [saving, setSaving] = useState(false);
 
   const loadAll = useCallback(async () => {
@@ -54,7 +60,6 @@ export function AnalyticsPage({ token }) {
 
   const handleLogWaste = async (event) => {
     event.preventDefault();
-    setWasteMsg(null);
     setSaving(true);
     try {
       await api.logWaste(token, {
@@ -63,11 +68,11 @@ export function AnalyticsPage({ token }) {
         leftover_kg: Number(wasteForm.leftoverKg),
         notes: wasteForm.notes.trim() || null,
       });
-      setWasteMsg({ tone: 'emerald', text: 'Post-meal waste logged successfully.' });
+      showToast({ tone: 'emerald', text: 'Post-meal waste logged successfully.' });
       setWasteForm((prev) => ({ ...prev, cookedKg: '', leftoverKg: '', notes: '' }));
       await loadAll();
     } catch (err) {
-      setWasteMsg({ tone: 'rose', text: err.message || 'Could not log waste.' });
+      showToast({ tone: 'rose', text: err.message || 'Could not log waste.' });
     } finally {
       setSaving(false);
     }
@@ -100,7 +105,7 @@ export function AnalyticsPage({ token }) {
         <button
           type="button"
           onClick={loadAll}
-          className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-stone-200/80 bg-white/75 px-4 text-sm font-medium text-stone-700 backdrop-blur-md transition hover:bg-white"
+          className={`inline-flex min-h-[40px] items-center gap-2 px-4 text-sm font-medium ${GLASS_NEUTRAL_BTN_CLS}`}
         >
           <RefreshCw className="h-4 w-4" aria-hidden="true" />
           Refresh
@@ -117,10 +122,7 @@ export function AnalyticsPage({ token }) {
       )}
 
       {loading ? (
-        <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <div className="h-72 animate-pulse rounded-2xl border border-stone-200 bg-white" />
-          <div className="h-72 animate-pulse rounded-2xl border border-stone-200 bg-white" />
-        </div>
+        <AnalyticsSkeleton />
       ) : (
         <>
           <section className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -383,22 +385,10 @@ export function AnalyticsPage({ token }) {
                     className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900"
                   />
                 </div>
-                {wasteMsg && (
-                  <p
-                    role={wasteMsg.tone === 'rose' ? 'alert' : 'status'}
-                    className={`rounded-xl border px-3 py-2 text-xs font-medium ${
-                      wasteMsg.tone === 'emerald'
-                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                        : 'border-rose-200 bg-rose-50 text-rose-700'
-                    }`}
-                  >
-                    {wasteMsg.text}
-                  </p>
-                )}
                 <button
                   type="submit"
                   disabled={saving || !wasteForm.mealId}
-                  className="min-h-[44px] w-full rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+                  className={`min-h-[44px] w-full px-4 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
                 >
                   {saving ? 'Saving...' : 'Save Waste Log'}
                 </button>

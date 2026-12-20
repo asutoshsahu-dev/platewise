@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CalendarDays, Plus, Save } from 'lucide-react';
 import { api } from '../api';
-import { GlassChips } from '../components/GlassControls';
+import { GlassChips, SEMANTIC_GREEN_SUBMIT_CLS } from '../components/GlassControls';
+import { MenuSkeleton } from '../components/Skeletons';
+import { useToast } from '../context/ToastContext';
 import {
   FALLBACK_STANDARD_SCHEDULES,
   formatIstTime,
@@ -18,10 +20,10 @@ function defaultDate() {
 }
 
 export function MenuManagerPage({ token }) {
+  const { showToast } = useToast();
   const [meals, setMeals] = useState([]);
   const [schedules, setSchedules] = useState(FALLBACK_STANDARD_SCHEDULES);
   const [loading, setLoading] = useState(true);
-  const [notice, setNotice] = useState(null);
   const [form, setForm] = useState(() => {
     const initialDate = defaultDate();
     const defs = getMealFormDefaults(initialDate, 'lunch');
@@ -52,11 +54,11 @@ export function MenuManagerPage({ token }) {
         setSchedules(scheduleRows);
       }
     } catch (err) {
-      setNotice({ tone: 'rose', text: err.message || 'Failed to load meals.' });
+      showToast({ tone: 'rose', text: err.message || 'Failed to load meals.' });
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, showToast]);
 
   useEffect(() => {
     loadMeals();
@@ -83,11 +85,10 @@ export function MenuManagerPage({ token }) {
 
   const handleCreate = async (event) => {
     event.preventDefault();
-    setNotice(null);
     const creditPaise = rupeesStringToPaise(form.creditRupees);
     const guestPaise = rupeesStringToPaise(form.guestRupees);
     if (!creditPaise || !guestPaise) {
-      setNotice({ tone: 'rose', text: 'Enter valid rupee amounts (up to 2 decimal places).' });
+      showToast({ tone: 'rose', text: 'Enter valid rupee amounts (up to 2 decimal places).' });
       return;
     }
     setSaving(true);
@@ -105,7 +106,7 @@ export function MenuManagerPage({ token }) {
         day_tag: form.dayTag,
         dietary_options: form.dietaryOptions.trim() || null,
       });
-      setNotice({ tone: 'emerald', text: 'Meal added to schedule.' });
+      showToast({ tone: 'emerald', text: 'Meal added to schedule.' });
       setForm((p) => ({
         ...p,
         menuItems: '',
@@ -113,20 +114,19 @@ export function MenuManagerPage({ token }) {
       }));
       await loadMeals();
     } catch (err) {
-      setNotice({ tone: 'rose', text: err.message || 'Could not create meal.' });
+      showToast({ tone: 'rose', text: err.message || 'Could not create meal.' });
     } finally {
       setSaving(false);
     }
   };
 
   const handleTagUpdate = async (mealId, nextTag) => {
-    setNotice(null);
     try {
       const updated = await api.updateMeal(token, mealId, { day_tag: nextTag });
       setMeals((prev) => prev.map((m) => (m.id === mealId ? updated : m)));
-      setNotice({ tone: 'emerald', text: `Updated calendar tag to ${nextTag}.` });
+      showToast({ tone: 'emerald', text: `Updated calendar tag to ${nextTag}.` });
     } catch (err) {
-      setNotice({ tone: 'rose', text: err.message || 'Failed to update meal.' });
+      showToast({ tone: 'rose', text: err.message || 'Failed to update meal.' });
     }
   };
 
@@ -136,19 +136,6 @@ export function MenuManagerPage({ token }) {
       <p className="mt-0.5 text-sm text-stone-600">
         Manage 7-day menus, prices, and forecast flags.
       </p>
-
-      {notice && (
-        <p
-          role={notice.tone === 'rose' ? 'alert' : 'status'}
-          className={`mt-4 rounded-xl border px-4 py-3 text-sm font-medium ${
-            notice.tone === 'emerald'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-              : 'border-rose-200 bg-rose-50 text-rose-700'
-          }`}
-        >
-          {notice.text}
-        </p>
-      )}
 
       <form
         onSubmit={handleCreate}
@@ -296,7 +283,7 @@ export function MenuManagerPage({ token }) {
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-emerald-600 px-6 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+            className={`inline-flex min-h-[44px] items-center justify-center gap-2 px-6 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
           >
             <Save className="h-4 w-4" aria-hidden="true" />
             {saving ? 'Adding...' : 'Publish Meal'}
@@ -306,7 +293,7 @@ export function MenuManagerPage({ token }) {
 
       <section className="mt-6 space-y-5">
         {loading ? (
-          <div className="h-40 animate-pulse rounded-2xl border border-stone-200 bg-white" />
+          <MenuSkeleton />
         ) : meals.length === 0 ? (
           <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-500">
             No meals scheduled in the next 7 days.

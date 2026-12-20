@@ -11,6 +11,12 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import {
+  GLASS_NEUTRAL_BTN_CLS,
+  SEMANTIC_AMBER_BTN_CLS,
+  SEMANTIC_GREEN_BTN_CLS,
+  SEMANTIC_RED_BTN_CLS,
+} from './GlassControls';
+import {
   COMPLAINT_CATEGORY_LABELS,
   COMPLAINT_STATUS_META,
   buildComplaintMailto,
@@ -155,7 +161,7 @@ export function ComplaintCard({
                     note: escalationNote.trim() || null,
                   })
                 }
-                className="min-h-[40px] rounded-full border border-rose-500/25 bg-rose-500/12 px-4 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:opacity-50"
+                className={`min-h-[40px] px-4 text-xs font-semibold ${SEMANTIC_RED_BTN_CLS}`}
               >
                 Escalate to Chief Warden
               </button>
@@ -163,7 +169,7 @@ export function ComplaintCard({
             {contacts?.chief_warden_phone && (
               <a
                 href={`tel:${contacts.chief_warden_phone}`}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-stone-200/70 bg-stone-900/[0.04] px-3.5 text-xs font-semibold text-stone-600 backdrop-blur-md transition hover:bg-white"
+                className={`inline-flex min-h-[40px] items-center gap-1.5 px-3.5 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
               >
                 <Phone className="h-3.5 w-3.5" aria-hidden="true" />
                 Call Warden
@@ -172,7 +178,7 @@ export function ComplaintCard({
             {mailtoHref && (
               <a
                 href={mailtoHref}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-stone-200/70 bg-stone-900/[0.04] px-3.5 text-xs font-semibold text-stone-600 backdrop-blur-md transition hover:bg-white"
+                className={`inline-flex min-h-[40px] items-center gap-1.5 px-3.5 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
               >
                 <Mail className="h-3.5 w-3.5" aria-hidden="true" />
                 Email Warden
@@ -187,14 +193,14 @@ export function ComplaintCard({
                   note: escalationNote.trim() || null,
                 })
               }
-              className="min-h-[40px] rounded-full border border-rose-500/25 bg-rose-500/12 px-4 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:opacity-50"
+              className={`min-h-[40px] px-4 text-xs font-semibold ${SEMANTIC_RED_BTN_CLS}`}
             >
               Escalate to FS&amp;CW Odisha
             </button>
             <button
               type="button"
               onClick={handleCopyForPortal}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-stone-200/70 bg-stone-900/[0.04] px-3.5 text-xs font-semibold text-stone-600 backdrop-blur-md transition hover:bg-white"
+              className={`inline-flex min-h-[40px] items-center gap-1.5 px-3.5 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
             >
               {copied ? (
                 <>
@@ -213,7 +219,7 @@ export function ComplaintCard({
                 href={contacts.portal_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-rose-500/25 bg-rose-500/12 px-4 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20"
+                className={`inline-flex min-h-[40px] items-center gap-1.5 px-4 text-xs font-semibold ${SEMANTIC_RED_BTN_CLS}`}
               >
                 food.odisha.gov.in
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -238,7 +244,7 @@ export function ComplaintCard({
               type="button"
               disabled={busy}
               onClick={() => handleManagerAction('in_review')}
-              className="min-h-[40px] rounded-full border border-amber-500/25 bg-amber-500/12 px-4 text-xs font-semibold text-amber-800 backdrop-blur-sm transition hover:bg-amber-500/20 disabled:opacity-50"
+              className={`min-h-[40px] px-4 text-xs font-semibold ${SEMANTIC_AMBER_BTN_CLS}`}
             >
               Mark In Review
             </button>
@@ -246,7 +252,7 @@ export function ComplaintCard({
               type="button"
               disabled={busy}
               onClick={() => handleManagerAction('resolved')}
-              className="min-h-[40px] rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25 disabled:opacity-50"
+              className={`min-h-[40px] px-4 text-xs font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
             >
               Mark Resolved
             </button>

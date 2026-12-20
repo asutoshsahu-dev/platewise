@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Clock, Wallet, XOctagon } from 'lucide-react';
 import { api } from '../api';
+import { useToast } from '../context/ToastContext';
+import { SEMANTIC_GREEN_BTN_CLS, SEMANTIC_RED_BTN_CLS } from './GlassControls';
+import { ListCardsSkeleton } from './Skeletons';
 import {
   TOPUP_METHOD_LABELS,
   TOPUP_STATUS_META,
@@ -95,7 +98,7 @@ function TopupCard({ item, busy, onReview }) {
               type="button"
               disabled={busy}
               onClick={handleReject}
-              className="min-h-[40px] rounded-full border border-rose-500/25 bg-rose-500/12 px-4 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:opacity-50"
+              className={`min-h-[40px] px-4 text-xs font-semibold ${SEMANTIC_RED_BTN_CLS}`}
             >
               Decline
             </button>
@@ -103,7 +106,7 @@ function TopupCard({ item, busy, onReview }) {
               type="button"
               disabled={busy}
               onClick={() => onReview(item.id, { decision: 'approve' })}
-              className="min-h-[40px] rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25 disabled:opacity-50"
+              className={`min-h-[40px] px-4 text-xs font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
             >
               Verify &amp; Credit {formatRupeesFromPaise(item.amount_paise)}
             </button>
@@ -115,41 +118,40 @@ function TopupCard({ item, busy, onReview }) {
 }
 
 export function ManagerTopupsSection({ token, onNotificationsChange }) {
+  const { showToast } = useToast();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [notice, setNotice] = useState(null);
   const [busyId, setBusyId] = useState(null);
 
   const loadTopups = useCallback(async () => {
     try {
       setItems(await api.getWalletTopups(token));
     } catch (err) {
-      setNotice({ tone: 'rose', text: err.message || 'Failed to load wallet top-ups.' });
+      showToast({ tone: 'rose', text: err.message || 'Failed to load wallet top-ups.' });
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, showToast]);
 
   useEffect(() => {
     loadTopups();
   }, [loadTopups]);
 
   const handleReview = async (id, payload) => {
-    setNotice(null);
     setBusyId(id);
     try {
       const res = await api.reviewWalletTopup(token, id, payload);
-      setNotice({
+      showToast({
         tone: 'emerald',
         text:
           payload.decision === 'approve'
             ? `Credited ${res.amount_rupees} to ${res.student_name}'s ledger.`
-            : `Top-up request declined and student notified.`,
+            : 'Top-up request declined and student notified.',
       });
       await loadTopups();
       onNotificationsChange?.();
     } catch (err) {
-      setNotice({ tone: 'rose', text: err.message || 'Review failed.' });
+      showToast({ tone: 'rose', text: err.message || 'Review failed.' });
     } finally {
       setBusyId(null);
     }
@@ -157,21 +159,8 @@ export function ManagerTopupsSection({ token, onNotificationsChange }) {
 
   return (
     <div className="mt-6 space-y-4">
-      {notice && (
-        <p
-          role={notice.tone === 'rose' ? 'alert' : 'status'}
-          className={`rounded-xl border px-4 py-3 text-sm font-medium ${
-            notice.tone === 'emerald'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-              : 'border-rose-200 bg-rose-50 text-rose-700'
-          }`}
-        >
-          {notice.text}
-        </p>
-      )}
-
       {loading ? (
-        <div className="h-32 animate-pulse rounded-2xl border border-stone-200 bg-white" />
+        <ListCardsSkeleton count={2} className="" />
       ) : items.length === 0 ? (
         <div className="rounded-2xl border border-stone-200 bg-white p-10 text-center">
           <Wallet className="mx-auto h-10 w-10 text-stone-400" aria-hidden="true" />

@@ -7,8 +7,16 @@ import {
   XOctagon,
 } from 'lucide-react';
 import { api } from '../api';
+import { useToast } from '../context/ToastContext';
 import { EmergencyDoctorGuide } from './EmergencyDoctorGuide';
-import { GlassChips } from './GlassControls';
+import {
+  GlassChips,
+  SEMANTIC_AMBER_BTN_CLS,
+  SEMANTIC_GREEN_BTN_CLS,
+  SEMANTIC_GREEN_SUBMIT_CLS,
+  SEMANTIC_RED_BTN_CLS,
+} from './GlassControls';
+import { ListCardsSkeleton } from './Skeletons';
 import {
   CARE_REQUEST_KIND_LABELS,
   CARE_REQUEST_STATUS_META,
@@ -142,7 +150,7 @@ function CareRequestItem({ req, isManager, busy, onResolve }) {
                 type="button"
                 disabled={busy}
                 onClick={() => trigger('decline')}
-                className="min-h-[40px] rounded-full border border-rose-500/25 bg-rose-500/12 px-4 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:opacity-50"
+                className={`min-h-[40px] px-4 text-xs font-semibold ${SEMANTIC_RED_BTN_CLS}`}
               >
                 Decline
               </button>
@@ -150,7 +158,7 @@ function CareRequestItem({ req, isManager, busy, onResolve }) {
                 type="button"
                 disabled={busy}
                 onClick={() => trigger('compensate')}
-                className="min-h-[40px] rounded-full border border-amber-500/25 bg-amber-500/12 px-4 text-xs font-semibold text-amber-800 backdrop-blur-sm transition hover:bg-amber-500/20 disabled:opacity-50"
+                className={`min-h-[40px] px-4 text-xs font-semibold ${SEMANTIC_AMBER_BTN_CLS}`}
               >
                 Compensate Credit
               </button>
@@ -158,7 +166,7 @@ function CareRequestItem({ req, isManager, busy, onResolve }) {
                 type="button"
                 disabled={busy}
                 onClick={() => trigger('fulfill')}
-                className="min-h-[40px] rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25 disabled:opacity-50"
+                className={`min-h-[40px] px-4 text-xs font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
               >
                 Arrange Food / Care
               </button>
@@ -178,10 +186,10 @@ export function WelfareCareSection({
   onSaveContacts,
   onNotificationsChange,
 }) {
+  const { showToast } = useToast();
   const formRef = useRef(null);
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [notice, setNotice] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const [form, setForm] = useState({
     requestKind: 'sick_care_meal',
@@ -206,11 +214,11 @@ export function WelfareCareSection({
     try {
       setRequests(await api.getCareRequests(token));
     } catch (err) {
-      setNotice({ tone: 'rose', text: err.message || 'Failed to load care requests.' });
+      showToast({ tone: 'rose', text: err.message || 'Failed to load care requests.' });
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, showToast]);
 
   useEffect(() => {
     loadRequests();
@@ -218,7 +226,6 @@ export function WelfareCareSection({
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    setNotice(null);
     setSubmitting(true);
     try {
       await api.createCareRequest(token, {
@@ -233,25 +240,24 @@ export function WelfareCareSection({
         needsBackupFood: true,
         needsMedicalAssistance: false,
       });
-      setNotice({
+      showToast({
         tone: 'emerald',
         text: 'Care request submitted. Mess manager has been alerted.',
       });
       await loadRequests();
       onNotificationsChange?.();
     } catch (err) {
-      setNotice({ tone: 'rose', text: err.message || 'Could not submit care request.' });
+      showToast({ tone: 'rose', text: err.message || 'Could not submit care request.' });
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleResolve = async (id, payload) => {
-    setNotice(null);
     setBusyId(id);
     try {
       await api.resolveCareRequest(token, id, payload);
-      setNotice({
+      showToast({
         tone: 'emerald',
         text:
           payload.action === 'compensate'
@@ -263,7 +269,7 @@ export function WelfareCareSection({
       await loadRequests();
       onNotificationsChange?.();
     } catch (err) {
-      setNotice({ tone: 'rose', text: err.message || 'Could not update request.' });
+      showToast({ tone: 'rose', text: err.message || 'Could not update request.' });
     } finally {
       setBusyId(null);
     }
@@ -278,19 +284,6 @@ export function WelfareCareSection({
         onSaveContacts={onSaveContacts}
         onQuickPoisoningReport={handleQuickPoisoningReport}
       />
-
-      {notice && (
-        <p
-          role={notice.tone === 'rose' ? 'alert' : 'status'}
-          className={`rounded-xl border px-4 py-3 text-sm font-medium ${
-            notice.tone === 'emerald'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-              : 'border-rose-200 bg-rose-50 text-rose-700'
-          }`}
-        >
-          {notice.text}
-        </p>
-      )}
 
       {!isManager && (
         <form
@@ -364,7 +357,7 @@ export function WelfareCareSection({
               <button
                 type="submit"
                 disabled={submitting}
-                className="min-h-[42px] rounded-full bg-emerald-600 px-6 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+                className={`min-h-[42px] px-6 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
               >
                 {submitting ? 'Submitting...' : 'Submit Care Request'}
               </button>
@@ -374,7 +367,7 @@ export function WelfareCareSection({
       )}
 
       {loading ? (
-        <div className="h-36 animate-pulse rounded-2xl border border-stone-200 bg-white" />
+        <ListCardsSkeleton count={2} className="" />
       ) : requests.length === 0 ? (
         <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-600">
           No missed-meal or sick-care requests yet.

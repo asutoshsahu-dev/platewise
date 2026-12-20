@@ -3,8 +3,15 @@ import { QRCodeSVG } from 'qrcode.react';
 import { Plus, RefreshCw, Ticket, Wallet as WalletIcon } from 'lucide-react';
 import { api } from '../api';
 import { AddBalanceModal } from '../components/AddBalanceModal';
+import {
+  GLASS_NEUTRAL_BTN_CLS,
+  SEMANTIC_GREEN_BTN_CLS,
+  SEMANTIC_RED_BTN_CLS,
+} from '../components/GlassControls';
 import { GuestPassModal } from '../components/GuestPassModal';
+import { WalletSkeleton } from '../components/Skeletons';
 import { LedgerPill } from '../components/StatusPill';
+import { useToast } from '../context/ToastContext';
 import {
   TOPUP_METHOD_LABELS,
   TOPUP_STATUS_META,
@@ -14,19 +21,21 @@ import {
   formatShortDate,
   formatTimestamp,
 } from '../format';
+import { useValueChangeFlash } from '../hooks/useValueChangeFlash';
 
 export function WalletPage({ token, user, onBalanceChange, onNotificationsChange }) {
+  const { showToast } = useToast();
   const [wallet, setWallet] = useState(null);
   const [passes, setPasses] = useState([]);
   const [meals, setMeals] = useState([]);
   const [topups, setTopups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState(null);
   const [showModal, setShowModal] = useState(false);
   const [showTopupModal, setShowTopupModal] = useState(false);
   const [cancellingId, setCancellingId] = useState(null);
   const [cancellingTopupId, setCancellingTopupId] = useState(null);
+  const balanceFlash = useValueChangeFlash(wallet?.balance_paise);
 
   const loadData = useCallback(async () => {
     setError('');
@@ -55,7 +64,7 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
 
   const handleCreatePass = async (mealId, guestName) => {
     const created = await api.createGuestPass(token, mealId, guestName);
-    setNotice({
+    showToast({
       tone: 'emerald',
       text: `Guest pass issued for ${created.guest_name} (${created.pass_code}).`,
     });
@@ -63,17 +72,16 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
   };
 
   const handleCancelPass = async (passId) => {
-    setNotice(null);
     setCancellingId(passId);
     try {
       const res = await api.cancelGuestPass(token, passId);
-      setNotice({
+      showToast({
         tone: 'emerald',
         text: `Guest pass cancelled. ${formatRupeesFromPaise(res.refunded_paise, { showSign: true })} refunded.`,
       });
       await loadData();
     } catch (err) {
-      setNotice({ tone: 'rose', text: err.message || 'Could not cancel guest pass.' });
+      showToast({ tone: 'rose', text: err.message || 'Could not cancel guest pass.' });
     } finally {
       setCancellingId(null);
     }
@@ -81,7 +89,7 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
 
   const handleRequestTopup = async (payload) => {
     const res = await api.createWalletTopup(token, payload);
-    setNotice({
+    showToast({
       tone: 'emerald',
       text: `Top-up request for ${formatRupeesFromPaise(res.amount_paise)} sent to mess manager for verification.`,
     });
@@ -91,7 +99,7 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
 
   const handleDemoInstantTopup = async (amountPaise) => {
     const res = await api.demoInstantTopup(token, amountPaise);
-    setNotice({
+    showToast({
       tone: 'emerald',
       text: `Demo sandbox credited ${formatRupeesFromPaise(res.amount_paise, { showSign: true })}. New balance: ${formatRupeesFromPaise(res.balance_paise)}.`,
     });
@@ -100,14 +108,13 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
   };
 
   const handleCancelTopup = async (topupId) => {
-    setNotice(null);
     setCancellingTopupId(topupId);
     try {
       await api.cancelWalletTopup(token, topupId);
-      setNotice({ tone: 'emerald', text: 'Top-up request cancelled.' });
+      showToast({ tone: 'stone', text: 'Top-up request cancelled.' });
       await loadData();
     } catch (err) {
-      setNotice({ tone: 'rose', text: err.message || 'Could not cancel top-up request.' });
+      showToast({ tone: 'rose', text: err.message || 'Could not cancel top-up request.' });
     } finally {
       setCancellingTopupId(null);
     }
@@ -124,34 +131,18 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
         Track credits, top-ups, and guest meal passes.
       </p>
 
-      {notice && (
-        <div
-          role={notice.tone === 'rose' ? 'alert' : 'status'}
-          className={`mt-4 rounded-xl border px-4 py-3 text-sm font-medium ${
-            notice.tone === 'emerald'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-              : 'border-rose-200 bg-rose-50 text-rose-700'
-          }`}
-        >
-          {notice.text}
-        </div>
-      )}
-
       {loading ? (
-        <div className="mt-6 space-y-4" role="status" aria-busy="true" aria-label="Loading wallet">
-          <div className="h-36 animate-pulse rounded-2xl border border-stone-200 bg-white" />
-          <div className="h-60 animate-pulse rounded-2xl border border-stone-200 bg-white" />
-        </div>
+        <WalletSkeleton />
       ) : error ? (
         <div
           role="alert"
-          className="mt-6 rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center"
+          className="animate-fade-in-up mt-6 rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center"
         >
           <p className="text-sm font-medium text-rose-700">{error}</p>
           <button
             type="button"
             onClick={loadData}
-            className="mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-stone-200 bg-white px-4 text-sm font-medium text-stone-900"
+            className={`mt-3 inline-flex min-h-[44px] items-center gap-2 px-4 text-sm font-medium ${GLASS_NEUTRAL_BTN_CLS}`}
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
             Retry
@@ -159,14 +150,33 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
         </div>
       ) : (
         <>
-          <section className="mt-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-4">
+          <section className="relative mt-6 overflow-hidden rounded-2xl border border-stone-200 bg-white p-6 shadow-xs transition-colors duration-200 hover:border-emerald-500/30">
+            {balanceFlash.direction && (
+              <div
+                key={balanceFlash.key}
+                aria-hidden="true"
+                className={`pw-flash-ring absolute inset-0 rounded-2xl border-2 ${
+                  balanceFlash.direction === 'up'
+                    ? 'pw-flash-up border-emerald-500/60 bg-emerald-500/10'
+                    : 'pw-flash-down border-rose-500/60 bg-rose-500/10'
+                }`}
+              />
+            )}
+            <div className="relative flex flex-wrap items-center justify-between gap-4">
               <div>
                 <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-stone-500">
                   <WalletIcon className="h-3.5 w-3.5" aria-hidden="true" />
                   Current Credit Balance
                 </p>
-                <p className="pw-heading mt-1 text-4xl font-extrabold tabular-nums text-stone-900">
+                <p
+                  className={`pw-heading mt-1 text-4xl font-extrabold tabular-nums transition-colors duration-300 ${
+                    balanceFlash.direction === 'up'
+                      ? 'text-emerald-700'
+                      : balanceFlash.direction === 'down'
+                        ? 'text-rose-700'
+                        : 'text-stone-900'
+                  }`}
+                >
                   {formatRupeesFromPaise(wallet.balance_paise)}
                 </p>
                 <p className="mt-1 text-sm text-stone-600">
@@ -180,7 +190,7 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                 <button
                   type="button"
                   onClick={() => setShowTopupModal(true)}
-                  className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-sm font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25"
+                  className={`inline-flex min-h-[42px] items-center gap-2 px-4 text-sm font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   Add Balance
@@ -188,7 +198,7 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                 <button
                   type="button"
                   onClick={() => setShowModal(true)}
-                  className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-sm font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25"
+                  className={`inline-flex min-h-[42px] items-center gap-2 px-4 text-sm font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   Issue Guest Pass
@@ -203,25 +213,27 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
               <div className="mt-3 space-y-2.5">
                 {topups.map((t) => {
                   const meta = TOPUP_STATUS_META[t.status] || { label: t.status, tone: 'stone' };
-                  const badgeClass =
+                  const hoverBadgeClass =
                     meta.tone === 'emerald'
-                      ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
+                      ? 'group-hover:border-emerald-500/25 group-hover:bg-emerald-500/15 group-hover:text-emerald-800'
                       : meta.tone === 'rose'
-                        ? 'border-rose-500/25 bg-rose-500/12 text-rose-700'
+                        ? 'group-hover:border-rose-500/25 group-hover:bg-rose-500/12 group-hover:text-rose-700'
                         : meta.tone === 'amber'
-                          ? 'border-amber-500/25 bg-amber-500/12 text-amber-800'
-                          : 'border-stone-200/70 bg-stone-900/[0.04] text-stone-600';
+                          ? 'group-hover:border-amber-500/25 group-hover:bg-amber-500/12 group-hover:text-amber-800'
+                          : '';
                   return (
                     <div
                       key={t.id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white px-4 py-3 shadow-xs"
+                      className="group flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white px-4 py-3 shadow-xs transition-colors duration-200 hover:border-stone-300"
                     >
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold tabular-nums text-stone-900">
                             {formatRupeesFromPaise(t.amount_paise)}
                           </span>
-                          <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${badgeClass}`}>
+                          <span
+                            className={`rounded-full border border-stone-200/80 bg-stone-900/[0.04] px-2 py-0.5 text-xs font-medium text-stone-700 transition-colors duration-200 ${hoverBadgeClass}`}
+                          >
                             {meta.label}
                           </span>
                         </div>
@@ -239,7 +251,7 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                           type="button"
                           disabled={cancellingTopupId === t.id}
                           onClick={() => handleCancelTopup(t.id)}
-                          className="min-h-[36px] rounded-full border border-rose-500/25 bg-rose-500/12 px-3.5 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:opacity-50"
+                          className={`min-h-[36px] px-3.5 text-xs font-semibold ${SEMANTIC_RED_BTN_CLS}`}
                         >
                           Cancel
                         </button>
@@ -256,7 +268,9 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
             {passes.length === 0 ? (
               <div className="mt-3 rounded-2xl border border-stone-200 bg-white p-6 text-center text-sm text-stone-600">
                 <Ticket className="mx-auto h-7 w-7 text-stone-400" aria-hidden="true" />
-                <p className="mt-2">No guest passes issued yet. Spend rebate credits to invite a friend.</p>
+                <p className="mt-2">
+                  No guest passes issued yet. Spend rebate credits to invite a friend.
+                </p>
               </div>
             ) : (
               <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -266,7 +280,7 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                   return (
                     <article
                       key={gp.id}
-                      className="flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-5 shadow-xs"
+                      className="group flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-5 shadow-xs transition-colors duration-200 hover:border-stone-300"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div>
@@ -279,14 +293,14 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                           <p className="mt-2 font-mono text-xs text-stone-600">{gp.pass_code}</p>
                         </div>
                         <span
-                          className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold capitalize backdrop-blur-sm ${
+                          className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold capitalize backdrop-blur-sm transition-colors duration-200 ${
                             gp.status === 'active'
                               ? meal?.is_ended
                                 ? 'border-stone-200/80 bg-stone-900/[0.05] text-stone-400'
-                                : 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
+                                : 'border-stone-200/80 bg-stone-900/[0.04] text-stone-700 group-hover:border-emerald-500/25 group-hover:bg-emerald-500/15 group-hover:text-emerald-800'
                               : gp.status === 'used'
                                 ? 'border-stone-200/80 bg-stone-900/[0.05] text-stone-400'
-                                : 'border-rose-500/25 bg-rose-500/12 text-rose-700'
+                                : 'border-stone-200/80 bg-stone-900/[0.04] text-stone-600 group-hover:border-rose-500/25 group-hover:bg-rose-500/12 group-hover:text-rose-700'
                           }`}
                         >
                           {gp.status === 'active' && meal?.is_ended ? 'expired' : gp.status}
@@ -304,7 +318,7 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                           type="button"
                           disabled={cancellingId === gp.id}
                           onClick={() => handleCancelPass(gp.id)}
-                          className="mt-3 min-h-[42px] w-full rounded-full border border-rose-500/25 bg-rose-500/12 text-sm font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:opacity-50"
+                          className={`mt-3 min-h-[42px] w-full text-sm font-semibold ${SEMANTIC_RED_BTN_CLS}`}
                         >
                           {cancellingId === gp.id ? 'Cancelling...' : 'Cancel & Refund'}
                         </button>
@@ -340,7 +354,10 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                           tone: tx.delta_paise >= 0 ? 'emerald' : 'rose',
                         };
                         return (
-                          <tr key={tx.id}>
+                          <tr
+                            key={tx.id}
+                            className="transition-colors duration-150 hover:bg-stone-50/80"
+                          >
                             <td className="px-4 py-3">
                               <LedgerPill txType={tx.tx_type} meta={meta} />
                               {tx.note && (

@@ -17,6 +17,7 @@ import { MealQrModal } from './components/MealQrModal';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { Navbar } from './components/Navbar';
 import { useAuth } from './context/AuthContext';
+import { useToast } from './context/ToastContext';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { ComplaintsPage } from './pages/ComplaintsPage';
 import { CounterScanner } from './pages/CounterScanner';
@@ -31,6 +32,7 @@ import { WalletPage } from './pages/WalletPage';
 
 export default function App() {
   const { user, token, isAuthenticated, updateUser, logout } = useAuth();
+  const { showToast } = useToast();
   const [studentTab, setStudentTab] = useState('meals');
   const [managerTab, setManagerTab] = useState('prep');
   const [scannerMealId, setScannerMealId] = useState(null);
@@ -75,10 +77,11 @@ export default function App() {
     try {
       await api.markAllNotificationsRead(token);
       await loadNotifications();
+      showToast({ tone: 'stone', text: 'All notifications marked read.' });
     } catch {
       // Ignore transient failure.
     }
-  }, [token, loadNotifications]);
+  }, [token, loadNotifications, showToast]);
 
   const handleOpenScanner = useCallback((mealId) => {
     setScannerMealId(mealId ?? null);
@@ -92,29 +95,37 @@ export default function App() {
         if (notifId) {
           await api.markNotificationRead(token, notifId).catch(() => {});
         }
-        setMealBannerNotice({
+        const notice = {
           tone: 'emerald',
           text:
             nextStatus === 'skipped' && res.delta_paise > 0
               ? `Meal skipped. +₹${(res.delta_paise / 100).toFixed(2)} credited.`
               : 'Confirmed — your plate is reserved.',
-        });
+        };
+        setMealBannerNotice(notice);
+        showToast(notice);
         setMealRefreshKey((k) => k + 1);
         await loadNotifications();
         setStudentTab('meals');
       } catch (err) {
-        setMealBannerNotice({
+        const notice = {
           tone: 'rose',
           text: err.message || 'Could not update meal status.',
-        });
+        };
+        setMealBannerNotice(notice);
+        showToast(notice);
         setStudentTab('meals');
       }
     },
-    [token, loadNotifications],
+    [token, loadNotifications, showToast],
   );
 
   if (!isAuthenticated || !user) {
-    return <LoginPage />;
+    return (
+      <div key="auth-view" className="animate-fade-in-up">
+        <LoginPage />
+      </div>
+    );
   }
 
   const unreadMealCount = notifications.items.filter(
@@ -181,81 +192,83 @@ export default function App() {
       />
 
       <main className="pb-20 xl:pb-0">
-        {!isManager ? (
-          <>
-            {studentTab === 'meals' && (
-              <StudentDashboard
-                token={token}
-                onShowQr={setQrModalMeal}
-                onNotificationsChange={loadNotifications}
-                mealRefreshKey={mealRefreshKey}
-                externalNotice={mealBannerNotice}
-                onClearExternalNotice={() => setMealBannerNotice(null)}
-              />
-            )}
-            {studentTab === 'polls' && (
-              <PollsPage
-                token={token}
-                user={user}
-                onNotificationsChange={loadNotifications}
-              />
-            )}
-            {studentTab === 'requests' && (
-              <SpecialRequestsPage
-                token={token}
-                user={user}
-                onNotificationsChange={loadNotifications}
-              />
-            )}
-            {studentTab === 'complaints' && (
-              <ComplaintsPage
-                token={token}
-                user={user}
-                onNotificationsChange={loadNotifications}
-              />
-            )}
-            {studentTab === 'qr' && <StudentMyQrView token={token} />}
-            {studentTab === 'wallet' && (
-              <WalletPage
-                token={token}
-                user={user}
-                onNotificationsChange={loadNotifications}
-              />
-            )}
-          </>
-        ) : (
-          <>
-            {managerTab === 'prep' && (
-              <ManagerPrepBoard token={token} onOpenScanner={handleOpenScanner} />
-            )}
-            {managerTab === 'scanner' && (
-              <CounterScanner token={token} initialMealId={scannerMealId} />
-            )}
-            {managerTab === 'polls' && (
-              <PollsPage
-                token={token}
-                user={user}
-                onNotificationsChange={loadNotifications}
-              />
-            )}
-            {managerTab === 'requests' && (
-              <SpecialRequestsPage
-                token={token}
-                user={user}
-                onNotificationsChange={loadNotifications}
-              />
-            )}
-            {managerTab === 'complaints' && (
-              <ComplaintsPage
-                token={token}
-                user={user}
-                onNotificationsChange={loadNotifications}
-              />
-            )}
-            {managerTab === 'analytics' && <AnalyticsPage token={token} />}
-            {managerTab === 'menu' && <MenuManagerPage token={token} />}
-          </>
-        )}
+        <div key={`${user.role}-${activeTab}`} className="animate-fade-in-up">
+          {!isManager ? (
+            <>
+              {studentTab === 'meals' && (
+                <StudentDashboard
+                  token={token}
+                  onShowQr={setQrModalMeal}
+                  onNotificationsChange={loadNotifications}
+                  mealRefreshKey={mealRefreshKey}
+                  externalNotice={mealBannerNotice}
+                  onClearExternalNotice={() => setMealBannerNotice(null)}
+                />
+              )}
+              {studentTab === 'polls' && (
+                <PollsPage
+                  token={token}
+                  user={user}
+                  onNotificationsChange={loadNotifications}
+                />
+              )}
+              {studentTab === 'requests' && (
+                <SpecialRequestsPage
+                  token={token}
+                  user={user}
+                  onNotificationsChange={loadNotifications}
+                />
+              )}
+              {studentTab === 'complaints' && (
+                <ComplaintsPage
+                  token={token}
+                  user={user}
+                  onNotificationsChange={loadNotifications}
+                />
+              )}
+              {studentTab === 'qr' && <StudentMyQrView token={token} />}
+              {studentTab === 'wallet' && (
+                <WalletPage
+                  token={token}
+                  user={user}
+                  onNotificationsChange={loadNotifications}
+                />
+              )}
+            </>
+          ) : (
+            <>
+              {managerTab === 'prep' && (
+                <ManagerPrepBoard token={token} onOpenScanner={handleOpenScanner} />
+              )}
+              {managerTab === 'scanner' && (
+                <CounterScanner token={token} initialMealId={scannerMealId} />
+              )}
+              {managerTab === 'polls' && (
+                <PollsPage
+                  token={token}
+                  user={user}
+                  onNotificationsChange={loadNotifications}
+                />
+              )}
+              {managerTab === 'requests' && (
+                <SpecialRequestsPage
+                  token={token}
+                  user={user}
+                  onNotificationsChange={loadNotifications}
+                />
+              )}
+              {managerTab === 'complaints' && (
+                <ComplaintsPage
+                  token={token}
+                  user={user}
+                  onNotificationsChange={loadNotifications}
+                />
+              )}
+              {managerTab === 'analytics' && <AnalyticsPage token={token} />}
+              {managerTab === 'menu' && <MenuManagerPage token={token} />}
+            </>
+          )}
+        </div>
       </main>
 
       <MobileBottomNav tabs={tabs} activeTab={activeTab} onSelectTab={onSelectTab} />

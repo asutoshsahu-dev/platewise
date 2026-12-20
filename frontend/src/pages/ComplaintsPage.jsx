@@ -1,11 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronDown, HeartPulse, Plus, Scale, ShieldAlert } from 'lucide-react';
 import { api } from '../api';
+import { Collapsible } from '../components/Collapsible';
 import { ComplaintCard } from '../components/ComplaintCard';
 import { EscalationContactsPanel } from '../components/EscalationContactsPanel';
-import { GlassChips, GlassSegmented, GlassSelect } from '../components/GlassControls';
+import {
+  GlassChips,
+  GlassSegmented,
+  GlassSelect,
+  SEMANTIC_GREEN_SUBMIT_CLS,
+} from '../components/GlassControls';
+import { ListCardsSkeleton } from '../components/Skeletons';
 import { StrictCharterSection } from '../components/StrictCharterSection';
 import { WelfareCareSection } from '../components/WelfareCareSection';
+import { useToast } from '../context/ToastContext';
 
 const CATEGORY_OPTIONS = [
   { value: 'food_quality', label: 'Food Quality' },
@@ -23,6 +31,7 @@ const SEVERITY_CHIPS = [
 ];
 
 export function ComplaintsPage({ token, user, onNotificationsChange }) {
+  const { showToast } = useToast();
   const isManager = user.role === 'manager';
   const [section, setSection] = useState('complaints');
   const [showEscalation, setShowEscalation] = useState(isManager);
@@ -31,7 +40,6 @@ export function ComplaintsPage({ token, user, onNotificationsChange }) {
   const [medicalGuide, setMedicalGuide] = useState(null);
   const [complaints, setComplaints] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [notice, setNotice] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const [form, setForm] = useState({
     category: 'food_quality',
@@ -54,11 +62,11 @@ export function ComplaintsPage({ token, user, onNotificationsChange }) {
       setCharter(charterData);
       setMedicalGuide(guideData);
     } catch (err) {
-      setNotice({ tone: 'rose', text: err.message || 'Failed to load complaints.' });
+      showToast({ tone: 'rose', text: err.message || 'Failed to load complaints.' });
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, showToast]);
 
   useEffect(() => {
     loadData();
@@ -66,7 +74,6 @@ export function ComplaintsPage({ token, user, onNotificationsChange }) {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    setNotice(null);
     setSubmitting(true);
     try {
       await api.createComplaint(token, {
@@ -76,11 +83,11 @@ export function ComplaintsPage({ token, user, onNotificationsChange }) {
         description: form.description.trim(),
       });
       setForm({ category: 'food_quality', severity: 'normal', title: '', description: '' });
-      setNotice({ tone: 'emerald', text: 'Complaint filed and mess team notified.' });
+      showToast({ tone: 'emerald', text: 'Complaint filed and mess team notified.' });
       await loadData();
       onNotificationsChange?.();
     } catch (err) {
-      setNotice({ tone: 'rose', text: err.message || 'Could not submit complaint.' });
+      showToast({ tone: 'rose', text: err.message || 'Could not submit complaint.' });
     } finally {
       setSubmitting(false);
     }
@@ -89,19 +96,18 @@ export function ComplaintsPage({ token, user, onNotificationsChange }) {
   const handleSaveContacts = async (payload) => {
     const updated = await api.updateComplaintContacts(token, payload);
     setContacts(updated);
-    setNotice({ tone: 'emerald', text: 'Escalation contacts updated.' });
+    showToast({ tone: 'emerald', text: 'Escalation contacts updated.' });
   };
 
   const runAction = async (id, fn, successText) => {
-    setNotice(null);
     setBusyId(id);
     try {
       await fn();
-      setNotice({ tone: 'emerald', text: successText });
+      showToast({ tone: 'emerald', text: successText });
       await loadData();
       onNotificationsChange?.();
     } catch (err) {
-      setNotice({ tone: 'rose', text: err.message || 'Action failed.' });
+      showToast({ tone: 'rose', text: err.message || 'Action failed.' });
     } finally {
       setBusyId(null);
     }
@@ -144,19 +150,6 @@ export function ComplaintsPage({ token, user, onNotificationsChange }) {
         <StrictCharterSection token={token} isManager={isManager} charter={charter} />
       ) : (
         <>
-          {notice && (
-            <p
-              role={notice.tone === 'rose' ? 'alert' : 'status'}
-              className={`mt-4 rounded-2xl border px-4 py-3 text-sm font-medium backdrop-blur-sm ${
-                notice.tone === 'emerald'
-                  ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
-                  : 'border-rose-500/25 bg-rose-500/12 text-rose-700'
-              }`}
-            >
-              {notice.text}
-            </p>
-          )}
-
           {/* Complaint form right at the top above the fold */}
           {!isManager && (
             <form
@@ -226,7 +219,7 @@ export function ComplaintsPage({ token, user, onNotificationsChange }) {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="min-h-[42px] rounded-full bg-emerald-600 px-6 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+                  className={`min-h-[42px] px-6 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
                 >
                   {submitting ? 'Submitting...' : 'Submit Complaint'}
                 </button>
@@ -257,7 +250,7 @@ export function ComplaintsPage({ token, user, onNotificationsChange }) {
                   aria-hidden="true"
                 />
               </button>
-              {showEscalation && (
+              <Collapsible open={showEscalation}>
                 <div className="border-t border-stone-100 p-4">
                   <EscalationContactsPanel
                     contacts={contacts}
@@ -266,12 +259,12 @@ export function ComplaintsPage({ token, user, onNotificationsChange }) {
                     compact
                   />
                 </div>
-              )}
+              </Collapsible>
             </div>
           )}
 
           {loading ? (
-            <div className="mt-5 h-40 animate-pulse rounded-2xl border border-stone-200 bg-white" />
+            <ListCardsSkeleton count={2} />
           ) : complaints.length === 0 ? (
             <div className="mt-5 rounded-2xl border border-stone-200 bg-white p-10 text-center">
               <ShieldAlert className="mx-auto h-10 w-10 text-stone-400" aria-hidden="true" />

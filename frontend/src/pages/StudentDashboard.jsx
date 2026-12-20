@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BellRing, CalendarDays, QrCode, RefreshCw } from 'lucide-react';
 import { api } from '../api';
-import { GlassSegmented } from '../components/GlassControls';
+import {
+  GLASS_NEUTRAL_BTN_CLS,
+  GlassSegmented,
+  SEMANTIC_GREEN_BTN_CLS,
+  SEMANTIC_RED_BTN_CLS,
+} from '../components/GlassControls';
 import { MealCard } from '../components/MealCard';
+import { MealCardsSkeleton } from '../components/Skeletons';
 import { TransferMealModal } from '../components/TransferMealModal';
+import { useToast } from '../context/ToastContext';
 import {
   formatIstTime,
   formatMealType,
@@ -20,12 +27,12 @@ export function StudentDashboard({
   externalNotice = null,
   onClearExternalNotice,
 }) {
+  const { showToast } = useToast();
   const [meals, setMeals] = useState([]);
   const [selectedDate, setSelectedDate] = useState('all');
   const [transferMeal, setTransferMeal] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState(null);
   const [updatingId, setUpdatingId] = useState(null);
   const [cancellingTransferId, setCancellingTransferId] = useState(null);
   const clockOffsetRef = useRef(0);
@@ -58,7 +65,6 @@ export function StudentDashboard({
 
   useEffect(() => {
     if (externalNotice) {
-      setNotice(externalNotice);
       onClearExternalNotice?.();
     }
   }, [externalNotice, onClearExternalNotice]);
@@ -100,7 +106,6 @@ export function StudentDashboard({
   }, [nowMs, meals, loadMeals]);
 
   const handleToggle = async (mealId, nextStatus, skipReason = null, skipNote = null) => {
-    setNotice(null);
     setUpdatingId(mealId);
     try {
       const res = await api.setPreference(token, mealId, nextStatus, skipReason, skipNote);
@@ -121,9 +126,8 @@ export function StudentDashboard({
       onBalanceChange?.(res.balance_paise);
       onNotificationsChange?.();
       if (res.changed) {
-        const voteNote =
-          res.removed_poll_votes > 0 ? ' Open dish poll vote removed.' : '';
-        setNotice({
+        const voteNote = res.removed_poll_votes > 0 ? ' Open dish poll vote removed.' : '';
+        showToast({
           tone: res.delta_paise > 0 ? 'emerald' : 'stone',
           text:
             res.delta_paise > 0
@@ -131,12 +135,12 @@ export function StudentDashboard({
               : `Back to eating. ${formatRupeesFromPaise(res.delta_paise, { showSign: true })} reversed.`,
         });
       } else if (nextStatus === 'skipped') {
-        setNotice({ tone: 'emerald', text: 'Skip reason updated.' });
+        showToast({ tone: 'emerald', text: 'Skip reason updated.' });
       } else {
-        setNotice({ tone: 'emerald', text: 'Confirmed — your plate is reserved.' });
+        showToast({ tone: 'emerald', text: 'Confirmed — your plate is reserved.' });
       }
     } catch (err) {
-      setNotice({ tone: 'rose', text: err.message || 'Could not update meal status.' });
+      showToast({ tone: 'rose', text: err.message || 'Could not update meal status.' });
       await loadMeals();
     } finally {
       setUpdatingId(null);
@@ -145,14 +149,13 @@ export function StudentDashboard({
 
   const handleCancelTransfer = async (transferId) => {
     if (cancellingTransferId != null) return;
-    setNotice(null);
     setCancellingTransferId(transferId);
     try {
       await api.cancelTransfer(token, transferId);
-      setNotice({ tone: 'stone', text: 'Transfer cancelled — your QR is active again.' });
+      showToast({ tone: 'stone', text: 'Transfer cancelled — your QR is active again.' });
       await loadMeals();
     } catch (err) {
-      setNotice({ tone: 'rose', text: err.message || 'Could not cancel transfer.' });
+      showToast({ tone: 'rose', text: err.message || 'Could not cancel transfer.' });
     } finally {
       setCancellingTransferId(null);
     }
@@ -185,7 +188,7 @@ export function StudentDashboard({
           <button
             type="button"
             onClick={() => onShowQr(nextMeal)}
-            className="inline-flex min-h-[42px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-sm font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25"
+            className={`inline-flex min-h-[42px] shrink-0 items-center gap-2 whitespace-nowrap px-4 text-sm font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
           >
             <QrCode className="h-4 w-4" aria-hidden="true" />
             My Meal QR
@@ -200,9 +203,9 @@ export function StudentDashboard({
               key={`nudge-${nudgeMeal.id}`}
               role="region"
               aria-label={`Confirm ${formatMealType(nudgeMeal.meal_type)}`}
-              className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-amber-500/25 bg-amber-500/12 px-4 py-2.5 backdrop-blur-md"
+              className="group animate-fade-in-up flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-amber-500/25 bg-amber-500/[0.08] px-4 py-2.5 backdrop-blur-md transition-colors duration-200 hover:bg-amber-500/12"
             >
-              <p className="flex items-center gap-2 text-xs font-medium text-amber-800 sm:text-sm">
+              <p className="flex items-center gap-2 text-xs font-medium text-amber-900 sm:text-sm">
                 <BellRing className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
                 <span className="tabular-nums">
                   Please confirm{' '}
@@ -215,7 +218,7 @@ export function StudentDashboard({
                   type="button"
                   disabled={updatingId === nudgeMeal.id}
                   onClick={() => handleToggle(nudgeMeal.id, 'eating')}
-                  className="min-h-[34px] whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-3.5 text-xs font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25 disabled:opacity-50"
+                  className={`min-h-[34px] whitespace-nowrap px-3.5 text-xs font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
                 >
                   I&apos;m Eating
                 </button>
@@ -223,7 +226,7 @@ export function StudentDashboard({
                   type="button"
                   disabled={updatingId === nudgeMeal.id}
                   onClick={() => handleToggle(nudgeMeal.id, 'skipped')}
-                  className="min-h-[34px] whitespace-nowrap rounded-full border border-rose-500/25 bg-rose-500/12 px-3.5 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:opacity-50"
+                  className={`min-h-[34px] whitespace-nowrap px-3.5 text-xs font-semibold ${SEMANTIC_RED_BTN_CLS}`}
                 >
                   Skip Meal
                 </button>
@@ -233,44 +236,25 @@ export function StudentDashboard({
         </div>
       )}
 
-      {notice && (
-        <div
-          role={notice.tone === 'rose' ? 'alert' : 'status'}
-          className={`mt-4 rounded-2xl border px-4 py-3 text-sm font-medium backdrop-blur-sm ${
-            notice.tone === 'emerald'
-              ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
-              : notice.tone === 'rose'
-                ? 'border-rose-500/25 bg-rose-500/12 text-rose-700'
-                : 'border-stone-200/70 bg-stone-900/[0.04] text-stone-700'
-          }`}
-        >
-          {notice.text}
-        </div>
-      )}
-
       {loading ? (
-        <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2" role="status" aria-busy="true">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-44 animate-pulse rounded-2xl border border-stone-200 bg-white" />
-          ))}
-        </div>
+        <MealCardsSkeleton />
       ) : error ? (
         <div
           role="alert"
-          className="mt-6 rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center"
+          className="animate-fade-in-up mt-6 rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center"
         >
           <p className="text-sm font-medium text-rose-700">{error}</p>
           <button
             type="button"
             onClick={loadMeals}
-            className="mt-3 inline-flex min-h-[40px] items-center gap-2 rounded-full border border-stone-200/80 bg-white/80 px-4 text-sm font-medium text-stone-900 backdrop-blur-md hover:bg-white"
+            className={`mt-3 inline-flex min-h-[40px] items-center gap-2 px-4 text-sm font-medium ${GLASS_NEUTRAL_BTN_CLS}`}
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
             Retry
           </button>
         </div>
       ) : meals.length === 0 ? (
-        <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-10 text-center">
+        <div className="animate-fade-in-up mt-6 rounded-2xl border border-stone-200 bg-white p-10 text-center">
           <CalendarDays className="mx-auto h-10 w-10 text-stone-400" aria-hidden="true" />
           <h2 className="mt-3 text-base font-semibold text-stone-900">No upcoming meals</h2>
           <p className="mt-1 text-sm text-stone-600">Check back once the menu is published.</p>
@@ -288,35 +272,37 @@ export function StudentDashboard({
             />
           </div>
 
-          {visibleGroups.map((group) => (
-            <section key={group.date} className="space-y-3">
-              <div className="flex items-center justify-between border-b border-stone-200/80 pb-2">
-                <h2 className="pw-heading flex items-center gap-2 text-base font-bold text-stone-900">
-                  <CalendarDays className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-                  {group.heading}
-                </h2>
-                <span className="rounded-full border border-stone-200/70 bg-stone-900/[0.04] px-2.5 py-0.5 text-xs font-medium tabular-nums text-stone-600">
-                  {group.meals.length} {group.meals.length === 1 ? 'meal' : 'meals'}
-                </span>
-              </div>
+          <div key={selectedDate} className="animate-fade-in-up space-y-6">
+            {visibleGroups.map((group) => (
+              <section key={group.date} className="space-y-3">
+                <div className="flex items-center justify-between border-b border-stone-200/80 pb-2">
+                  <h2 className="pw-heading flex items-center gap-2 text-base font-bold text-stone-900">
+                    <CalendarDays className="h-4 w-4 text-stone-500" aria-hidden="true" />
+                    {group.heading}
+                  </h2>
+                  <span className="rounded-full border border-stone-200/70 bg-stone-900/[0.04] px-2.5 py-0.5 text-xs font-medium tabular-nums text-stone-600">
+                    {group.meals.length} {group.meals.length === 1 ? 'meal' : 'meals'}
+                  </span>
+                </div>
 
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                {group.meals.map((meal) => (
-                  <MealCard
-                    key={meal.id}
-                    meal={meal}
-                    nowMs={nowMs}
-                    isUpdating={updatingId === meal.id}
-                    onToggle={handleToggle}
-                    onShowQr={onShowQr}
-                    onTransfer={setTransferMeal}
-                    onCancelTransfer={handleCancelTransfer}
-                    isCancellingTransfer={cancellingTransferId === meal.active_transfer_id}
-                  />
-                ))}
-              </div>
-            </section>
-          ))}
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  {group.meals.map((meal) => (
+                    <MealCard
+                      key={meal.id}
+                      meal={meal}
+                      nowMs={nowMs}
+                      isUpdating={updatingId === meal.id}
+                      onToggle={handleToggle}
+                      onShowQr={onShowQr}
+                      onTransfer={setTransferMeal}
+                      onCancelTransfer={handleCancelTransfer}
+                      isCancellingTransfer={cancellingTransferId === meal.active_transfer_id}
+                    />
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
         </div>
       )}
 
@@ -325,7 +311,7 @@ export function StudentDashboard({
           token={token}
           meal={transferMeal}
           onTransferred={(res) => {
-            setNotice({
+            showToast({
               tone: 'emerald',
               text: `Passed ${transferMeal.meal_type} QR to ${res.to_user_name} (${res.transfer_code}).`,
             });
