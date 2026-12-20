@@ -6,6 +6,9 @@ import random
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
 from app.auth import get_or_create_demo_user, hash_password
 from app.database import SessionLocal, init_db
 from app.models import (
@@ -15,6 +18,7 @@ from app.models import (
     GuestPass,
     Meal,
     MealCheckin,
+    MealConfirmationNudge,
     MealPoll,
     MealPollOption,
     MealPollVote,
@@ -28,13 +32,13 @@ from app.models import (
 )
 from app.schedules import (
     MEAL_SLOT_ORDER,
+    MEAL_SLOT_SPECS,
+    format_ist_time,
     get_meal_window_utc,
     get_poll_window_utc,
     ist_today,
     meal_date_for_poll_day,
 )
-from sqlalchemy import select
-from sqlalchemy.orm import Session
 
 MENU_CATALOG: dict[str, list[str]] = {
     "breakfast": [
@@ -106,6 +110,7 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
         students: list[User] = [demo_student]
         for idx, name in enumerate(STUDENT_NAMES, start=1):
             email = f"student{idx:02d}@platewise.local"
+            demo_phone = f"+91 98200 100{idx:02d}"
             user = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
             if user is None:
                 user = User(
@@ -115,11 +120,14 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                     role="student",
                     hostel_block=f"Block {chr(65 + (idx % 3))}",
                     room_no=f"{100 + idx}",
+                    phone=demo_phone,
                     is_demo=False,
                     created_at=now - timedelta(days=30),
                 )
                 db.add(user)
                 db.flush()
+            elif not user.phone:
+                user.phone = demo_phone
             students.append(user)
 
         # Seed 14 days of past history + today + next 6 days (21 days total).
@@ -243,6 +251,99 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                             created_at=meal.ends_at + timedelta(minutes=25),
                         )
                     )
+
+        # Seed realistic live response buckets for today's 4 meals so the Manager's
+        # Prep Board immediately displays Confirmed Eating, Skipped, and Not Responded.
+        # Leave Demo Student unresponded on today's meals so they can test 1-tap confirm.
+        today_meals = (
+            db.execute(select(Meal).where(Meal.meal_date == today))
+            .scalars()
+            .all()
+        )
+        other_students = students[1:]  # student01..student20
+        for today_meal in sorted(today_meals, key=lambda m: MEAL_SLOT_ORDER.index(m.meal_type)):
+            existing_pref = db.execute(
+                select(MealPreference.id).where(MealPreference.meal_id == today_meal.id).limit(1)
+            ).scalar_one_or_none()
+            if existing_pref is not None:
+                continue
+
+            if today_meal.meal_type == "breakfast":
+                eating_group, skipped_group = other_students[:14], other_students[14:18]
+            elif today_meal.meal_type == "lunch":
+                eating_group, skipped_group = other_students[:13], other_students[13:17]
+            elif today_meal.meal_type == "snacks":
+                eating_group, skipped_group = other_students[:10], other_students[10:14]
+            else:
+                eating_group, skipped_group = other_students[:12], other_students[12:15]
+
+            resp_time = min(now - timedelta(minutes=20), today_meal.cutoff_at - timedelta(minutes=25))
+            for stu in eating_group:
+                db.add(
+                    MealPreference(
+                        user_id=stu.id,
+                        meal_id=today_meal.id,
+                        status="eating",
+                        updated_at=resp_time,
+                    )
+                )
+            for stu in skipped_group:
+                db.add(
+                    MealPreference(
+                        user_id=stu.id,
+                        meal_id=today_meal.id,
+                        status="skipped",
+                        skip_reason="eating_out",
+                        updated_at=resp_time,
+                    )
+                )
+                db.add(
+                    CreditLedger(
+                        user_id=stu.id,
+                        meal_id=today_meal.id,
+                        delta_paise=today_meal.credit_value_paise,
+                        tx_type="opt_out_credit",
+                        note=f"Opt-out credit for {today_meal.meal_date} {today_meal.meal_type}",
+                        created_at=resp_time,
+                    )
+                )
+
+        # Seed one live confirmation nudge on today's first open meal (prefer dinner)
+        # so Demo Student sees the 1-line I'm Eating / Skip Meal prompt immediately.
+        existing_nudge = db.execute(select(MealConfirmationNudge.id).limit(1)).scalar_one_or_none()
+        if existing_nudge is None:
+            open_today = [m for m in today_meals if now < m.cutoff_at]
+            open_today.sort(key=lambda m: (0 if m.meal_type == "dinner" else 1, m.cutoff_at))
+            target_nudge_meal = open_today[0] if open_today else None
+            if target_nudge_meal is not None:
+                meal_label = MEAL_SLOT_SPECS[target_nudge_meal.meal_type].display_name
+                cutoff_label = format_ist_time(target_nudge_meal.cutoff_at)
+                nudge_msg = (
+                    f"Hi Demo, please confirm if you're eating {meal_label} today "
+                    f"before {cutoff_label} so we cook the right amount — PlateWise Mess."
+                )
+                nudge_time = now - timedelta(minutes=8)
+                db.add(
+                    MealConfirmationNudge(
+                        meal_id=target_nudge_meal.id,
+                        user_id=demo_student.id,
+                        channel="message",
+                        message_text=nudge_msg,
+                        sent_by=demo_manager.id,
+                        created_at=nudge_time,
+                    )
+                )
+                db.add(
+                    Notification(
+                        user_id=demo_student.id,
+                        notif_type="meal_confirmation_nudge",
+                        title=f"Confirm {meal_label}: Eating or Skipping?",
+                        message=nudge_msg,
+                        is_read=False,
+                        related_id=target_nudge_meal.id,
+                        created_at=nudge_time,
+                    )
+                )
 
         # Ensure tomorrow's dinner stays cleanly open and seed 1 sample guest pass if demo has credits.
         future_meal = db.execute(

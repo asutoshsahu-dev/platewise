@@ -15,6 +15,7 @@ from ..models import (
     GuestPass,
     Meal,
     MealCheckin,
+    MealConfirmationNudge,
     MealPreference,
     MealTransfer,
     User,
@@ -99,6 +100,16 @@ def list_upcoming_meals(
         .scalars()
         .all()
     )
+    nudged_meal_ids = set(
+        db.execute(
+            select(MealConfirmationNudge.meal_id).where(
+                MealConfirmationNudge.user_id == current_user.id,
+                MealConfirmationNudge.meal_id.in_(meal_ids),
+            )
+        )
+        .scalars()
+        .all()
+    )
     transfer_rows = (
         db.execute(
             select(MealTransfer).where(
@@ -145,6 +156,8 @@ def list_upcoming_meals(
                 is_locked=is_locked,
                 has_checked_in=meal.id in checked_meal_ids,
                 is_ended=effective_now >= ends_at,
+                has_explicit_response=pref is not None,
+                pending_nudge=(pref is None and not is_locked and meal.id in nudged_meal_ids),
                 active_transfer_id=tr.id if tr is not None else None,
                 active_transfer_code=tr.transfer_code if tr is not None else None,
                 active_transfer_to_name=recipient_names.get(tr.to_user_id) if tr is not None else None,

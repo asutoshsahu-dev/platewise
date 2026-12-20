@@ -6,7 +6,7 @@ import secrets
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from ..database import ensure_utc
@@ -18,6 +18,7 @@ from ..models import (
     MealPoll,
     MealPollVote,
     MealPreference,
+    Notification,
     User,
 )
 from .notifications import notify_role
@@ -190,8 +191,20 @@ def set_meal_preference(
 
         # Idempotent no-op: do not double-credit or write redundant ledger entries.
         # Allow updating skip_reason/skip_note without writing any ledger row.
+        # If the student had no explicit row yet and explicitly confirms "eating",
+        # persist the explicit MealPreference row with zero ledger delta so the
+        # manager's live prep board moves them from Not Responded -> Confirmed Eating.
         if previous_status == new_status:
-            if new_status == "skipped" and pref is not None and (
+            if new_status == "eating" and pref is None:
+                pref = MealPreference(
+                    user_id=user_id,
+                    meal_id=meal_id,
+                    status="eating",
+                    updated_at=effective_now,
+                )
+                db.add(pref)
+                db.flush()
+            elif new_status == "skipped" and pref is not None and (
                 skip_reason is not None or skip_note is not None
             ):
                 if skip_reason is not None:
@@ -200,6 +213,16 @@ def set_meal_preference(
                     pref.skip_note = skip_note.strip() or None
                 pref.updated_at = effective_now
                 db.flush()
+            db.execute(
+                update(Notification)
+                .where(
+                    Notification.user_id == user_id,
+                    Notification.notif_type == "meal_confirmation_nudge",
+                    Notification.related_id == meal_id,
+                    Notification.is_read.is_(False),
+                )
+                .values(is_read=True)
+            )
             balance = get_user_balance_paise(db, user_id)
             updated_at = ensure_utc(pref.updated_at) if pref is not None else effective_now
             current_reason = pref.skip_reason if pref is not None else None
@@ -315,6 +338,16 @@ def set_meal_preference(
                 )
                 removed_poll_votes = int(res.rowcount or 0)
 
+        db.execute(
+            update(Notification)
+            .where(
+                Notification.user_id == user_id,
+                Notification.notif_type == "meal_confirmation_nudge",
+                Notification.related_id == meal_id,
+                Notification.is_read.is_(False),
+            )
+            .values(is_read=True)
+        )
         db.flush()
         new_balance = get_user_balance_paise(db, user_id)
         db.commit()

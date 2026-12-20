@@ -29,12 +29,19 @@ from ..schemas import (
     CheckinVerifyResponse,
     EmergencyWalkinRequest,
     EmergencyWalkinResponse,
+    MarkStudentResponseOut,
+    MarkStudentResponseRequest,
     MealCreateRequest,
     MealForecastItem,
+    MealNudgeDispatchOut,
+    MealNudgeRequest,
+    MealNudgeResponse,
     MealOut,
     MealUpdateRequest,
     PrepSummaryResponse,
+    TodayPrepSlotOut,
     TopSkippedMealItem,
+    UnresponsiveStudentOut,
     WasteLogOut,
     WasteLogRequest,
     WasteTrendItem,
@@ -46,8 +53,20 @@ from ..services.checkin import (
     allow_emergency_walkin,
     verify_checkin_qr,
 )
+from ..services.confirmations import (
+    TodayPrepSlot,
+    get_today_prep_slots,
+    get_unresponsive_students,
+    mark_student_meal_response,
+    send_confirmation_nudges,
+)
 from ..services.forecast import forecast_upcoming_meals
-from ..services.ledger import InsufficientCreditsError, InvalidStateError, NotFoundError
+from ..services.ledger import (
+    CutoffExpiredError,
+    InsufficientCreditsError,
+    InvalidStateError,
+    NotFoundError,
+)
 from ..services.polls import auto_finalize_expired_polls
 
 ESTIMATED_KG_PER_SKIPPED_MEAL = 0.35
@@ -135,6 +154,158 @@ def update_meal(
     db.commit()
     db.refresh(meal)
     return MealOut.model_validate(meal)
+
+
+def _serialize_today_prep_slot(slot: TodayPrepSlot) -> TodayPrepSlotOut:
+    return TodayPrepSlotOut(
+        meal_id=slot.meal_id,
+        meal_date=slot.meal_date,
+        meal_type=slot.meal_type,
+        menu_items=slot.menu_items,
+        starts_at=slot.starts_at,
+        ends_at=slot.ends_at,
+        cutoff_at=slot.cutoff_at,
+        is_locked=slot.is_locked,
+        total_students=slot.total_students,
+        confirmed_eating=slot.confirmed_eating,
+        confirmed_skipped=slot.confirmed_skipped,
+        not_responded_count=slot.not_responded_count,
+        active_guest_passes=slot.active_guest_passes,
+        used_guest_passes=slot.used_guest_passes,
+        plates_to_prepare=slot.plates_to_prepare,
+        checked_in_count=slot.checked_in_count,
+        pending_nudged_recently_count=slot.pending_nudged_recently_count,
+        unresponsive_ready_count=slot.unresponsive_ready_count,
+    )
+
+
+@router.get("/today-prep", response_model=list[TodayPrepSlotOut])
+def get_today_prep_route(
+    _manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> list[TodayPrepSlotOut]:
+    slots = get_today_prep_slots(db, now_utc=ensure_utc(now_utc))
+    return [_serialize_today_prep_slot(slot) for slot in slots]
+
+
+@router.get("/meals/{meal_id}/unresponsive", response_model=list[UnresponsiveStudentOut])
+def list_unresponsive_students_route(
+    meal_id: int,
+    _manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> list[UnresponsiveStudentOut]:
+    try:
+        rows = get_unresponsive_students(db, meal_id=meal_id, now_utc=ensure_utc(now_utc))
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from None
+    return [
+        UnresponsiveStudentOut(
+            id=row.id,
+            name=row.name,
+            hostel_block=row.hostel_block,
+            room_no=row.room_no,
+            phone=row.phone,
+            last_nudged_at=row.last_nudged_at,
+            last_nudge_channel=row.last_nudge_channel,
+            cooldown_active=row.cooldown_active,
+            cooldown_seconds_left=row.cooldown_seconds_left,
+        )
+        for row in rows
+    ]
+
+
+@router.post("/meals/{meal_id}/nudge", response_model=MealNudgeResponse)
+def nudge_unresponsive_students_route(
+    meal_id: int,
+    payload: MealNudgeRequest,
+    manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> MealNudgeResponse:
+    try:
+        batch = send_confirmation_nudges(
+            db=db,
+            meal_id=meal_id,
+            user_ids=payload.user_ids,
+            channel=payload.channel,
+            manager_id=manager.id,
+            now_utc=ensure_utc(now_utc),
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from None
+    except CutoffExpiredError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from None
+    except InvalidStateError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from None
+
+    return MealNudgeResponse(
+        meal_id=batch.meal_id,
+        channel=batch.channel,
+        sent_count=batch.sent_count,
+        skipped_cooldown_count=batch.skipped_cooldown_count,
+        skipped_responded_count=batch.skipped_responded_count,
+        dispatches=[
+            MealNudgeDispatchOut(
+                user_id=d.user_id,
+                name=d.name,
+                phone=d.phone,
+                channel=d.channel,
+                message_text=d.message_text,
+                tel_link=d.tel_link,
+                sms_link=d.sms_link,
+                whatsapp_link=d.whatsapp_link,
+                created_at=d.created_at,
+            )
+            for d in batch.dispatches
+        ],
+    )
+
+
+@router.post("/meals/{meal_id}/mark-response", response_model=MarkStudentResponseOut)
+def mark_student_response_route(
+    meal_id: int,
+    payload: MarkStudentResponseRequest,
+    _manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> MarkStudentResponseOut:
+    try:
+        result = mark_student_meal_response(
+            db=db,
+            meal_id=meal_id,
+            user_id=payload.user_id,
+            new_status=payload.status,
+            now_utc=ensure_utc(now_utc),
+            skip_reason=payload.skip_reason,
+            skip_note=payload.skip_note,
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from None
+    except CutoffExpiredError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from None
+    except InsufficientCreditsError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+    except InvalidStateError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+
+    pref = result.preference
+    return MarkStudentResponseOut(
+        user_id=result.user_id,
+        meal_id=pref.meal_id,
+        status=pref.status,
+        previous_status=pref.previous_status,
+        skip_reason=pref.skip_reason,
+        skip_note=pref.skip_note,
+        changed=pref.changed,
+        delta_paise=pref.delta_paise,
+        balance_paise=pref.balance_paise,
+        balance_rupees=format_paise_rupees(pref.balance_paise),
+        removed_poll_votes=pref.removed_poll_votes,
+        updated_at=pref.updated_at,
+        prep_slot=_serialize_today_prep_slot(result.prep_slot),
+    )
 
 
 @router.get("/prep-summary", response_model=PrepSummaryResponse)

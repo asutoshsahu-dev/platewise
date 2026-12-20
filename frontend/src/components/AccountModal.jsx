@@ -10,6 +10,7 @@ export function AccountModal({ token, user, onUserUpdated, onClose }) {
   const [name, setName] = useState(user.name || '');
   const [hostelBlock, setHostelBlock] = useState(user.hostel_block || '');
   const [roomNo, setRoomNo] = useState(user.room_no || '');
+  const [phone, setPhone] = useState(user.phone || '');
   const [dietPreference, setDietPreference] = useState(user.diet_preference || '');
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileNotice, setProfileNotice] = useState(null);
@@ -57,6 +58,7 @@ export function AccountModal({ token, user, onUserUpdated, onClose }) {
         name: name.trim(),
         hostel_block: hostelBlock.trim() || null,
         room_no: roomNo.trim() || null,
+        phone: phone.trim() || null,
         diet_preference: dietPreference || null,
       });
       onUserUpdated(updated);
@@ -200,6 +202,21 @@ export function AccountModal({ token, user, onUserUpdated, onClose }) {
                 className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
               />
             </div>
+          </div>
+
+          <div>
+            <label htmlFor="acc-phone" className="block text-sm font-medium text-stone-700">
+              Phone Number
+            </label>
+            <input
+              id="acc-phone"
+              type="tel"
+              maxLength={30}
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+91 98XXXXXXXX"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm tabular-nums"
+            />
           </div>
 
           <div>

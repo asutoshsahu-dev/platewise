@@ -10,6 +10,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+PHONE_RE = re.compile(r"^[+\d\s\-()]{7,25}$")
 
 Role = Literal["student", "manager"]
 MealType = Literal["breakfast", "lunch", "snacks", "dinner"]
@@ -36,6 +37,19 @@ class RegisterRequest(BaseModel):
     role: Role = "student"
     hostel_block: str | None = Field(default=None, max_length=30)
     room_no: str | None = Field(default=None, max_length=20)
+    phone: str | None = Field(default=None, max_length=30)
+
+    @field_validator("phone")
+    @classmethod
+    def validate_register_phone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        if not PHONE_RE.match(cleaned):
+            raise ValueError("Enter a valid phone number (7-25 digits/symbols).")
+        return cleaned
 
     @model_validator(mode="after")
     def validate_password_confirmation(self) -> RegisterRequest:
@@ -90,6 +104,7 @@ class UserOut(BaseModel):
     role: Role
     hostel_block: str | None
     room_no: str | None
+    phone: str | None = None
     diet_preference: DietPreference | None = None
     is_demo: bool
     created_at: datetime
@@ -99,7 +114,20 @@ class ProfileUpdateRequest(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
     hostel_block: str | None = Field(default=None, max_length=30)
     room_no: str | None = Field(default=None, max_length=20)
+    phone: str | None = Field(default=None, max_length=30)
     diet_preference: DietPreference | None = None
+
+    @field_validator("phone")
+    @classmethod
+    def validate_profile_phone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        if not PHONE_RE.match(cleaned):
+            raise ValueError("Enter a valid phone number (7-25 digits/symbols).")
+        return cleaned
 
     @field_validator("name")
     @classmethod
@@ -252,6 +280,8 @@ class UpcomingMealOut(MealOut):
     is_locked: bool
     has_checked_in: bool = False
     is_ended: bool = False
+    has_explicit_response: bool = False
+    pending_nudge: bool = False
     active_transfer_id: int | None = None
     active_transfer_code: str | None = None
     active_transfer_to_name: str | None = None
@@ -797,7 +827,6 @@ ComplaintStatus = Literal[
     "escalated_warden",
     "escalated_fscw",
 ]
-PHONE_RE = re.compile(r"^[+\d\s\-()]{7,25}$")
 
 
 class EscalationContactsOut(BaseModel):
@@ -1065,3 +1094,80 @@ class WalletTopupOut(BaseModel):
     reviewed_at: datetime | None
     balance_paise: int | None = None
     balance_rupees: str | None = None
+
+
+# --- Today's Live Meal Headcount & Unresponsive Student Confirmations ---
+
+
+NudgeChannel = Literal["message", "call"]
+
+
+class TodayPrepSlotOut(BaseModel):
+    meal_id: int
+    meal_date: date
+    meal_type: MealType
+    menu_items: str
+    starts_at: datetime
+    ends_at: datetime
+    cutoff_at: datetime
+    is_locked: bool
+    total_students: int
+    confirmed_eating: int
+    confirmed_skipped: int
+    not_responded_count: int
+    active_guest_passes: int
+    used_guest_passes: int = 0
+    plates_to_prepare: int
+    checked_in_count: int = 0
+    pending_nudged_recently_count: int = 0
+    unresponsive_ready_count: int = 0
+
+
+class UnresponsiveStudentOut(BaseModel):
+    id: int
+    name: str
+    hostel_block: str | None
+    room_no: str | None
+    phone: str | None
+    last_nudged_at: datetime | None
+    last_nudge_channel: NudgeChannel | None
+    cooldown_active: bool = False
+    cooldown_seconds_left: int = 0
+
+
+class MealNudgeRequest(BaseModel):
+    user_ids: list[int] = Field(min_length=1, max_length=200)
+    channel: NudgeChannel = "message"
+
+
+class MealNudgeDispatchOut(BaseModel):
+    user_id: int
+    name: str
+    phone: str | None
+    channel: NudgeChannel
+    message_text: str
+    tel_link: str | None
+    sms_link: str | None
+    whatsapp_link: str | None
+    created_at: datetime
+
+
+class MealNudgeResponse(BaseModel):
+    meal_id: int
+    channel: NudgeChannel
+    sent_count: int
+    skipped_cooldown_count: int
+    skipped_responded_count: int
+    dispatches: list[MealNudgeDispatchOut]
+
+
+class MarkStudentResponseRequest(BaseModel):
+    user_id: int = Field(gt=0)
+    status: PreferenceStatus
+    skip_reason: SkipReason | None = None
+    skip_note: str | None = Field(default=None, max_length=300)
+
+
+class MarkStudentResponseOut(PreferenceResponse):
+    user_id: int
+    prep_slot: TodayPrepSlotOut | None = None

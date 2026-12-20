@@ -36,6 +36,8 @@ export default function App() {
   const [scannerMealId, setScannerMealId] = useState(null);
   const [qrModalMeal, setQrModalMeal] = useState(null);
   const [showAccountModal, setShowAccountModal] = useState(false);
+  const [mealRefreshKey, setMealRefreshKey] = useState(0);
+  const [mealBannerNotice, setMealBannerNotice] = useState(null);
   const [notifications, setNotifications] = useState({ unread_count: 0, items: [] });
 
   const loadNotifications = useCallback(async () => {
@@ -83,10 +85,41 @@ export default function App() {
     setManagerTab('scanner');
   }, []);
 
+  const handleConfirmMealFromBell = useCallback(
+    async (mealId, nextStatus, notifId) => {
+      try {
+        const res = await api.setPreference(token, mealId, nextStatus);
+        if (notifId) {
+          await api.markNotificationRead(token, notifId).catch(() => {});
+        }
+        setMealBannerNotice({
+          tone: 'emerald',
+          text:
+            nextStatus === 'skipped' && res.delta_paise > 0
+              ? `Meal skipped. +₹${(res.delta_paise / 100).toFixed(2)} credited.`
+              : 'Confirmed — your plate is reserved.',
+        });
+        setMealRefreshKey((k) => k + 1);
+        await loadNotifications();
+        setStudentTab('meals');
+      } catch (err) {
+        setMealBannerNotice({
+          tone: 'rose',
+          text: err.message || 'Could not update meal status.',
+        });
+        setStudentTab('meals');
+      }
+    },
+    [token, loadNotifications],
+  );
+
   if (!isAuthenticated || !user) {
     return <LoginPage />;
   }
 
+  const unreadMealCount = notifications.items.filter(
+    (n) => !n.is_read && n.notif_type === 'meal_confirmation_nudge',
+  ).length;
   const unreadPollCount = notifications.items.filter(
     (n) => !n.is_read && n.notif_type.startsWith('poll_'),
   ).length;
@@ -121,7 +154,7 @@ export default function App() {
         { id: 'menu', label: 'Menu', icon: UtensilsCrossed },
       ]
     : [
-        { id: 'meals', label: 'Meals', icon: CalendarDays },
+        { id: 'meals', label: 'Meals', icon: CalendarDays, badge: unreadMealCount },
         { id: 'polls', label: 'Polls', icon: Vote, badge: unreadPollCount },
         { id: 'requests', label: 'Requests', icon: ChefHat, badge: unreadRequestCount },
         { id: 'complaints', label: 'Complaints', icon: ShieldAlert, badge: unreadComplaintCount },
@@ -144,13 +177,21 @@ export default function App() {
         notifications={notifications}
         onMarkNotifRead={handleMarkNotifRead}
         onMarkAllNotifRead={handleMarkAllNotifRead}
+        onConfirmMeal={!isManager ? handleConfirmMealFromBell : undefined}
       />
 
       <main className="pb-20 xl:pb-0">
         {!isManager ? (
           <>
             {studentTab === 'meals' && (
-              <StudentDashboard token={token} onShowQr={setQrModalMeal} />
+              <StudentDashboard
+                token={token}
+                onShowQr={setQrModalMeal}
+                onNotificationsChange={loadNotifications}
+                mealRefreshKey={mealRefreshKey}
+                externalNotice={mealBannerNotice}
+                onClearExternalNotice={() => setMealBannerNotice(null)}
+              />
             )}
             {studentTab === 'polls' && (
               <PollsPage

@@ -4,17 +4,23 @@ import {
   CalendarDays,
   Check,
   Copy,
+  ExternalLink,
   Megaphone,
+  MessageSquare,
+  Phone,
   QrCode,
   RefreshCw,
+  Send,
   Users,
   Utensils,
 } from 'lucide-react';
 import { api } from '../api';
-import { GlassChips, GlassSelect } from '../components/GlassControls';
+import { GlassChips } from '../components/GlassControls';
 import { DayTagBadge } from '../components/StatusPill';
 import {
+  formatIstTime,
   formatMealType,
+  formatRelativeTimeAgo,
   formatShortDate,
   formatTimeWindow,
   groupMealsByDate,
@@ -22,6 +28,9 @@ import {
 
 export function ManagerPrepBoard({ token, onOpenScanner }) {
   const [meals, setMeals] = useState([]);
+  const [todaySlots, setTodaySlots] = useState([]);
+  const [selectedTodayMealId, setSelectedTodayMealId] = useState(null);
+  const [unresponsive, setUnresponsive] = useState([]);
   const [selectedMealId, setSelectedMealId] = useState(null);
   const [summary, setSummary] = useState(null);
   const [surplusAlerts, setSurplusAlerts] = useState([]);
@@ -33,30 +42,61 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
   const [sendingAlert, setSendingAlert] = useState(false);
   const [alertNotice, setAlertNotice] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
+  const [nudgeToast, setNudgeToast] = useState(null);
+  const [nudgingKey, setNudgingKey] = useState(null);
+  const [markingUserId, setMarkingUserId] = useState(null);
+  const [copiedMsgKey, setCopiedMsgKey] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const loadMeals = useCallback(async () => {
+  const loadBoard = useCallback(async () => {
     setError('');
     try {
-      const list = await api.getManagerMeals(token);
+      const [list, slots] = await Promise.all([
+        api.getManagerMeals(token),
+        api.getTodayPrep(token),
+      ]);
       setMeals(list);
-      const now = Date.now();
-      const upcoming = list
-        .filter((m) => new Date(m.ends_at).getTime() >= now)
+      setTodaySlots(slots);
+      setNowMs(Date.now());
+
+      const firstOpenToday = slots.find((s) => !s.is_locked) ?? slots[slots.length - 1] ?? null;
+      const defaultTodayId = firstOpenToday?.meal_id ?? null;
+
+      setSelectedTodayMealId((prev) =>
+        prev && slots.some((s) => s.meal_id === prev) ? prev : defaultTodayId,
+      );
+
+      const fallbackUpcoming = list
+        .filter((m) => new Date(m.ends_at).getTime() >= Date.now())
         .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
-      const initial = upcoming[0]?.id ?? list[0]?.id ?? null;
-      setSelectedMealId((prev) => prev ?? initial);
+      const initialMealId = defaultTodayId ?? fallbackUpcoming[0]?.id ?? list[0]?.id ?? null;
+      setSelectedMealId((prev) => prev ?? initialMealId);
     } catch (err) {
-      setError(err.message || 'Failed to load meals.');
+      setError(err.message || 'Failed to load kitchen prep board.');
     } finally {
       setLoading(false);
     }
   }, [token]);
 
   useEffect(() => {
-    loadMeals();
-  }, [loadMeals]);
+    loadBoard();
+  }, [loadBoard]);
+
+  const loadUnresponsive = useCallback(async () => {
+    if (!selectedTodayMealId) {
+      setUnresponsive([]);
+      return;
+    }
+    try {
+      const rows = await api.getUnresponsiveStudents(token, selectedTodayMealId);
+      setUnresponsive(rows);
+      setNowMs(Date.now());
+    } catch (err) {
+      setError(err.message || 'Failed to load pending students.');
+    }
+  }, [token, selectedTodayMealId]);
 
   const loadSummary = useCallback(async () => {
     if (!selectedMealId) return;
@@ -72,6 +112,120 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
       setError(err.message || 'Failed to load kitchen prep summary.');
     }
   }, [token, selectedMealId]);
+
+  const refreshAll = useCallback(async () => {
+    await Promise.all([loadBoard(), loadUnresponsive(), loadSummary()]);
+  }, [loadBoard, loadUnresponsive, loadSummary]);
+
+  useEffect(() => {
+    loadUnresponsive();
+  }, [loadUnresponsive]);
+
+  useEffect(() => {
+    loadSummary();
+  }, [loadSummary]);
+
+  useEffect(() => {
+    const sync = setInterval(() => {
+      loadBoard();
+      loadUnresponsive();
+      loadSummary();
+    }, 30000);
+    return () => clearInterval(sync);
+  }, [loadBoard, loadUnresponsive, loadSummary]);
+
+  const handleSelectTodaySlot = (mealId) => {
+    setSelectedTodayMealId(mealId);
+    setSelectedMealId(mealId);
+    setAlertPlates('');
+    setAlertNotice(null);
+    setNudgeToast(null);
+  };
+
+  const handleCopyText = async (text, key) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedMsgKey(key);
+      setTimeout(() => setCopiedMsgKey(null), 1800);
+    } catch {
+      setCopiedMsgKey(null);
+    }
+  };
+
+  const handleNudge = async (userIds, channel, keyLabel) => {
+    if (!selectedTodayMealId || !userIds.length) return;
+    setNudgeToast(null);
+    setNudgingKey(keyLabel);
+    try {
+      const res = await api.nudgeStudents(token, selectedTodayMealId, userIds, channel);
+      const first = res.dispatches[0] ?? null;
+      if (channel === 'message' && first && res.sent_count === 1) {
+        navigator.clipboard?.writeText(first.message_text).catch(() => {});
+      }
+      if (channel === 'call' && first?.phone) {
+        navigator.clipboard?.writeText(first.phone).catch(() => {});
+      }
+
+      const cooldownNote =
+        res.skipped_cooldown_count > 0
+          ? ` (${res.skipped_cooldown_count} skipped — already nudged within 30m)`
+          : '';
+      setNudgeToast({
+        tone: 'emerald',
+        text:
+          channel === 'call'
+            ? `Call logged for ${first?.name || 'student'}${first?.phone ? ` (${first.phone} copied)` : ''}. Tap Dial below to place the call.`
+            : res.sent_count === 1 && first
+              ? `In-app confirmation sent to ${first.name}. Message copied for SMS/WhatsApp.`
+              : `Sent in-app confirmation alerts to ${res.sent_count} students${cooldownNote}.`,
+        dispatch: res.sent_count === 1 ? first : null,
+      });
+      await Promise.all([loadBoard(), loadUnresponsive()]);
+    } catch (err) {
+      setNudgeToast({
+        tone: 'rose',
+        text: err.message || 'Could not send confirmation nudge.',
+        dispatch: null,
+      });
+    } finally {
+      setNudgingKey(null);
+    }
+  };
+
+  const handleQuickMark = async (student, nextStatus) => {
+    if (!selectedTodayMealId) return;
+    setNudgeToast(null);
+    setMarkingUserId(student.id);
+    try {
+      const res = await api.markStudentResponse(token, selectedTodayMealId, student.id, nextStatus);
+      if (res.prep_slot) {
+        setTodaySlots((prev) =>
+          prev.map((slot) =>
+            slot.meal_id === res.prep_slot.meal_id ? res.prep_slot : slot,
+          ),
+        );
+      }
+      setUnresponsive((prev) => prev.filter((row) => row.id !== student.id));
+      const creditNote =
+        res.delta_paise > 0
+          ? ` ₹${(res.delta_paise / 100).toFixed(2)} credited to wallet.`
+          : '';
+      setNudgeToast({
+        tone: 'emerald',
+        text: `Marked ${student.name} as ${nextStatus === 'eating' ? 'Eating' : 'Skipping'}.${creditNote}`,
+        dispatch: null,
+      });
+      await loadSummary();
+    } catch (err) {
+      setNudgeToast({
+        tone: 'rose',
+        text: err.message || 'Could not update student response.',
+        dispatch: null,
+      });
+    } finally {
+      setMarkingUserId(null);
+    }
+  };
 
   const handleSendSurplus = async (event) => {
     event.preventDefault();
@@ -124,18 +278,18 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
     }
   };
 
-  useEffect(() => {
-    loadSummary();
-    const sync = setInterval(() => loadSummary(), 30000);
-    return () => clearInterval(sync);
-  }, [loadSummary]);
-
+  const activeTodaySlot =
+    todaySlots.find((s) => s.meal_id === selectedTodayMealId) ?? todaySlots[0] ?? null;
+  const readyStudents = unresponsive.filter((s) => !s.cooldown_active);
   const selectedMeal = meals.find((m) => m.id === selectedMealId) ?? null;
   const upcomingMeals = meals
     .filter((m) => new Date(m.ends_at).getTime() >= Date.now())
     .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
   const groupedSchedule = groupMealsByDate(upcomingMeals);
 
+  const totalGuestsForSlot = activeTodaySlot
+    ? activeTodaySlot.active_guest_passes + activeTodaySlot.used_guest_passes
+    : 0;
   const servedPct =
     summary && summary.plates_to_cook > 0
       ? Math.min(100, Math.round((summary.checked_in_count / summary.plates_to_cook) * 100))
@@ -149,31 +303,15 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
             Kitchen Prep Board
           </h1>
           <p className="mt-0.5 text-sm text-stone-600">
-            Locked headcounts, live pace, and surplus rescue.
+            Live meal headcounts, pending confirmations, and surplus rescue.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {meals.length > 0 && (
-            <GlassSelect
-              ariaLabel="Select meal for prep board"
-              value={String(selectedMealId ?? '')}
-              onChange={(val) => {
-                setSelectedMealId(Number(val));
-                setAlertPlates('');
-                setAlertNotice(null);
-              }}
-              options={meals.slice(0, 30).map((m) => ({
-                value: String(m.id),
-                label: `${formatShortDate(m.meal_date)} · ${formatMealType(m.meal_type)}`,
-              }))}
-              className="min-w-[210px]"
-            />
-          )}
           <button
             type="button"
-            onClick={loadSummary}
-            aria-label="Refresh prep summary"
+            onClick={refreshAll}
+            aria-label="Refresh prep board"
             className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-full border border-stone-200/80 bg-white/75 text-stone-700 backdrop-blur-md transition hover:bg-white"
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
@@ -192,19 +330,19 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
       {error && (
         <div
           role="alert"
-          className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+          className="mt-5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
         >
           {error}
         </div>
       )}
 
       {loading ? (
-        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
             <div key={i} className="h-32 animate-pulse rounded-2xl border border-stone-200 bg-white" />
           ))}
         </div>
-      ) : !summary ? (
+      ) : todaySlots.length === 0 && !summary ? (
         <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-10 text-center">
           <Utensils className="mx-auto h-10 w-10 text-stone-400" aria-hidden="true" />
           <p className="mt-2 text-sm text-stone-600">
@@ -213,278 +351,601 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
         </div>
       ) : (
         <>
-          <section
-            aria-label="Hero kitchen KPIs"
-            className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
-          >
-            <div className="rounded-2xl border-2 border-emerald-500 bg-emerald-50/40 p-5 shadow-xs">
-              <p className="text-xs font-semibold uppercase tracking-wider text-emerald-800">
-                Plates to Cook
-              </p>
-              <p className="pw-heading mt-2 text-4xl font-extrabold tabular-nums text-stone-900 sm:text-5xl">
-                {summary.plates_to_cook}
-                <span className="ml-1.5 text-lg font-semibold text-stone-600">Plates</span>
-              </p>
-              <p className="mt-2 text-xs text-stone-600">
-                {summary.eating_count} eating + {summary.guest_passes_count} active guest{' '}
-                {summary.guest_passes_count === 1 ? 'pass' : 'passes'}
-              </p>
-            </div>
+          {/* Top Strip: All 4 of Today's Meals */}
+          {todaySlots.length > 0 && (
+            <section aria-label="Today's four meal slots" className="mt-6">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {todaySlots.map((slot) => {
+                  const active = slot.meal_id === activeTodaySlot?.meal_id;
+                  return (
+                    <button
+                      key={slot.meal_id}
+                      type="button"
+                      onClick={() => handleSelectTodaySlot(slot.meal_id)}
+                      aria-pressed={active}
+                      className={`flex h-full flex-col justify-between rounded-2xl border p-4 text-left backdrop-blur-md transition ${
+                        active
+                          ? 'border-emerald-500/40 bg-emerald-500/[0.12] shadow-xs'
+                          : 'border-stone-200/80 bg-white/75 hover:border-stone-300 hover:bg-white'
+                      }`}
+                    >
+                      <div className="flex w-full items-center justify-between gap-2">
+                        <span
+                          className={`truncate text-xs font-bold uppercase tracking-wider ${
+                            active ? 'text-emerald-900' : 'text-stone-700'
+                          }`}
+                        >
+                          {formatMealType(slot.meal_type)}
+                        </span>
+                        <span
+                          className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                            slot.is_locked
+                              ? 'border-stone-200/80 bg-stone-900/[0.04] text-stone-600'
+                              : 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
+                          }`}
+                        >
+                          {slot.is_locked ? 'Cutoff Passed' : 'Open'}
+                        </span>
+                      </div>
 
-            <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
-              <p className="text-xs font-medium uppercase tracking-wider text-stone-500">
-                Confirmed Eating
-              </p>
-              <p className="pw-heading mt-2 text-4xl font-extrabold tabular-nums text-stone-900">
-                {summary.eating_count}
-              </p>
-              <p className="mt-2 flex items-center gap-1.5 text-xs text-stone-600">
-                <Users className="h-3.5 w-3.5 text-stone-400" aria-hidden="true" />
-                Out of {summary.total_students} registered students
-              </p>
-            </div>
+                      <div className="mt-3 flex items-baseline gap-1.5">
+                        <span className="pw-heading text-3xl font-extrabold tabular-nums text-stone-900">
+                          {slot.plates_to_prepare}
+                        </span>
+                        <span className="text-xs font-medium text-stone-600">
+                          {slot.plates_to_prepare === 1 ? 'plate' : 'plates'}
+                        </span>
+                      </div>
 
-            <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
-              <p className="text-xs font-medium uppercase tracking-wider text-stone-500">
-                Confirmed Skipped
-              </p>
-              <p className="pw-heading mt-2 text-4xl font-extrabold tabular-nums text-stone-900">
-                {summary.skipped_count}
-              </p>
-              <p className="mt-2 text-xs text-stone-600">Opted out before cutoff timer</p>
-            </div>
+                      <div className="mt-2.5 flex items-center justify-between gap-2">
+                        <span className="text-[11px] tabular-nums text-stone-500">
+                          {slot.confirmed_eating} eat · {slot.confirmed_skipped} skip
+                        </span>
+                        {slot.not_responded_count > 0 ? (
+                          <span className="shrink-0 whitespace-nowrap rounded-full border border-amber-500/25 bg-amber-500/12 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-amber-900">
+                            {slot.not_responded_count} pending
+                          </span>
+                        ) : (
+                          <span className="shrink-0 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                            All confirmed
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
-            <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
-              <p className="text-xs font-medium uppercase tracking-wider text-stone-500">
-                Live Check-Ins
-              </p>
-              <p className="pw-heading mt-2 text-4xl font-extrabold tabular-nums text-stone-900">
-                {summary.checked_in_count}
-                <span className="ml-1 text-base font-medium text-stone-500">
-                  / {summary.plates_to_cook} served
-                </span>
-              </p>
-              <div
-                className="mt-3 h-2 w-full overflow-hidden rounded-full bg-stone-100"
-                role="progressbar"
-                aria-valuenow={servedPct}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label="Live check-in turnout progress"
-              >
+          {/* Selected Today Meal Prep Banner + 4 Breakdown KPIs */}
+          {activeTodaySlot && (
+            <section aria-label="Selected meal live prep summary" className="mt-5 space-y-4">
+              <div className="rounded-2xl border-2 border-emerald-500/40 bg-emerald-500/[0.09] p-5 backdrop-blur-md">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="pw-heading text-2xl font-extrabold tabular-nums text-stone-900 sm:text-3xl">
+                        Prepare {activeTodaySlot.plates_to_prepare}{' '}
+                        {activeTodaySlot.plates_to_prepare === 1 ? 'Plate' : 'Plates'}
+                      </h2>
+                      {!activeTodaySlot.is_locked && activeTodaySlot.not_responded_count > 0 && (
+                        <span className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/15 px-3 py-1 text-xs font-semibold tabular-nums text-amber-900">
+                          + {activeTodaySlot.not_responded_count} unconfirmed pending
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-sm text-stone-700">
+                      <span className="font-semibold">
+                        {formatMealType(activeTodaySlot.meal_type)}
+                      </span>{' '}
+                      · {activeTodaySlot.menu_items}
+                    </p>
+                  </div>
+                  <div className="text-left sm:text-right">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-emerald-800">
+                      Serving Window
+                    </p>
+                    <p className="mt-0.5 text-sm font-semibold tabular-nums text-stone-900">
+                      {formatTimeWindow(activeTodaySlot.starts_at, activeTodaySlot.ends_at)}
+                    </p>
+                    <p className="text-xs tabular-nums text-stone-600">
+                      Cutoff: {formatIstTime(activeTodaySlot.cutoff_at)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <div className="rounded-2xl border border-stone-200/80 bg-white/80 p-4 backdrop-blur-sm">
+                  <p className="text-xs font-medium uppercase tracking-wider text-stone-500">
+                    Confirmed Eating
+                  </p>
+                  <p className="pw-heading mt-1.5 text-3xl font-extrabold tabular-nums text-emerald-800">
+                    {activeTodaySlot.confirmed_eating}
+                  </p>
+                  <p className="mt-1 flex items-center gap-1 text-xs tabular-nums text-stone-500">
+                    <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                    of {activeTodaySlot.total_students} students
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-stone-200/80 bg-white/80 p-4 backdrop-blur-sm">
+                  <p className="text-xs font-medium uppercase tracking-wider text-stone-500">
+                    Guest Passes
+                  </p>
+                  <p className="pw-heading mt-1.5 text-3xl font-extrabold tabular-nums text-stone-900">
+                    {activeTodaySlot.active_guest_passes}
+                  </p>
+                  <p className="mt-1 text-xs tabular-nums text-stone-500">
+                    {activeTodaySlot.used_guest_passes > 0
+                      ? `+ ${activeTodaySlot.used_guest_passes} already scanned`
+                      : `${totalGuestsForSlot} total guest plates`}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-stone-200/80 bg-white/80 p-4 backdrop-blur-sm">
+                  <p className="text-xs font-medium uppercase tracking-wider text-stone-500">
+                    Skipped
+                  </p>
+                  <p className="pw-heading mt-1.5 text-3xl font-extrabold tabular-nums text-stone-900">
+                    {activeTodaySlot.confirmed_skipped}
+                  </p>
+                  <p className="mt-1 text-xs text-stone-500">Marked skipping</p>
+                </div>
+
                 <div
-                  className="h-full rounded-full bg-emerald-600 transition-all"
-                  style={{ width: `${servedPct}%` }}
-                />
+                  className={`rounded-2xl border p-4 backdrop-blur-sm ${
+                    activeTodaySlot.not_responded_count > 0
+                      ? 'border-amber-300/80 bg-amber-50/70'
+                      : 'border-stone-200/80 bg-white/80'
+                  }`}
+                >
+                  <p className="text-xs font-medium uppercase tracking-wider text-stone-600">
+                    Not Responded
+                  </p>
+                  <p className="pw-heading mt-1.5 text-3xl font-extrabold tabular-nums text-amber-900">
+                    {activeTodaySlot.not_responded_count}
+                  </p>
+                  <p className="mt-1 text-xs tabular-nums text-stone-600">
+                    {activeTodaySlot.is_locked
+                      ? 'Cutoff locked'
+                      : `${readyStudents.length} ready to nudge`}
+                  </p>
+                </div>
               </div>
-            </div>
-          </section>
+            </section>
+          )}
 
-          {selectedMeal && (
-            <section className="mt-6 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-semibold text-stone-900">
-                  Selected: {formatShortDate(selectedMeal.meal_date)} ·{' '}
-                  {formatMealType(selectedMeal.meal_type)} (
-                  {formatTimeWindow(selectedMeal.starts_at, selectedMeal.ends_at)})
-                </h2>
-                <DayTagBadge tag={selectedMeal.day_tag} />
+          {/* Unresponsive Students Panel */}
+          {activeTodaySlot && (
+            <section
+              aria-label="Unresponsive students awaiting confirmation"
+              className="mt-6 rounded-2xl border border-stone-200/80 bg-white/80 p-5 shadow-xs backdrop-blur-md"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="pw-heading text-lg font-bold tabular-nums text-stone-900">
+                    Awaiting Response ({unresponsive.length})
+                  </h2>
+                  <p className="mt-0.5 text-xs text-stone-600">
+                    {activeTodaySlot.is_locked
+                      ? 'Cutoff passed — follow-ups and quick marks are locked.'
+                      : 'Send a short alert, call, or mark verbal answers below.'}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={
+                    activeTodaySlot.is_locked ||
+                    readyStudents.length === 0 ||
+                    nudgingKey === 'bulk'
+                  }
+                  onClick={() =>
+                    handleNudge(
+                      readyStudents.map((s) => s.id),
+                      'message',
+                      'bulk',
+                    )
+                  }
+                  className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                  {nudgingKey === 'bulk'
+                    ? 'Sending...'
+                    : unresponsive.length > 0 && readyStudents.length === 0
+                      ? 'All Nudged (30m Cooldown)'
+                      : readyStudents.length > 0 && readyStudents.length < unresponsive.length
+                        ? `Message All Pending (${readyStudents.length})`
+                        : 'Message All Pending'}
+                </button>
               </div>
-              <p className="mt-1.5 text-sm text-stone-600">
-                {selectedMeal.menu_items}
-                {selectedMeal.dietary_options ? ` · Options: ${selectedMeal.dietary_options}` : ''}
-              </p>
-              {(summary.active_transfers_count > 0 || summary.used_transfers_count > 0) && (
-                <p className="mt-1 text-xs font-medium text-emerald-700">
-                  Friend meal transfers: {summary.active_transfers_count} active ·{' '}
-                  {summary.used_transfers_count} scanned
-                </p>
+
+              {nudgeToast && (
+                <div
+                  role={nudgeToast.tone === 'rose' ? 'alert' : 'status'}
+                  className={`mt-4 rounded-2xl border px-4 py-3 text-xs backdrop-blur-sm ${
+                    nudgeToast.tone === 'emerald'
+                      ? 'border-emerald-200 bg-emerald-50/90 text-emerald-900'
+                      : 'border-rose-200 bg-rose-50/90 text-rose-800'
+                  }`}
+                >
+                  <p className="font-semibold">{nudgeToast.text}</p>
+                  {nudgeToast.dispatch && (
+                    <div className="mt-2 space-y-2">
+                      <p className="rounded-xl border border-emerald-200/80 bg-white/80 px-3 py-2 text-[11px] text-stone-700">
+                        {nudgeToast.dispatch.message_text}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleCopyText(
+                              nudgeToast.dispatch.message_text,
+                              `toast-${nudgeToast.dispatch.user_id}`,
+                            )
+                          }
+                          className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-stone-200/80 bg-white/85 px-3 text-[11px] font-semibold text-stone-700 hover:bg-white"
+                        >
+                          {copiedMsgKey === `toast-${nudgeToast.dispatch.user_id}` ? (
+                            <>
+                              <Check className="h-3 w-3 text-emerald-600" aria-hidden="true" />
+                              Copied
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3 w-3" aria-hidden="true" />
+                              Copy Text
+                            </>
+                          )}
+                        </button>
+                        {nudgeToast.dispatch.sms_link && (
+                          <a
+                            href={nudgeToast.dispatch.sms_link}
+                            className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-stone-200/80 bg-white/85 px-3 text-[11px] font-semibold text-stone-700 hover:bg-white"
+                          >
+                            <MessageSquare className="h-3 w-3" aria-hidden="true" />
+                            Open SMS
+                          </a>
+                        )}
+                        {nudgeToast.dispatch.whatsapp_link && (
+                          <a
+                            href={nudgeToast.dispatch.whatsapp_link}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-500/15 px-3 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-500/25"
+                          >
+                            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                            WhatsApp
+                          </a>
+                        )}
+                        {nudgeToast.dispatch.tel_link && (
+                          <a
+                            href={nudgeToast.dispatch.tel_link}
+                            className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-stone-200/80 bg-white/85 px-3 text-[11px] font-semibold text-stone-700 hover:bg-white"
+                          >
+                            <Phone className="h-3 w-3" aria-hidden="true" />
+                            Dial {nudgeToast.dispatch.phone}
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {unresponsive.length === 0 ? (
+                <div className="mt-4 rounded-2xl border border-emerald-200/70 bg-emerald-50/50 px-4 py-6 text-center text-sm font-medium text-emerald-800">
+                  Everyone has responded for {formatMealType(activeTodaySlot.meal_type)}.
+                </div>
+              ) : (
+                <ul className="mt-4 space-y-2.5">
+                  {unresponsive.map((stu) => {
+                    const lastLabel = stu.last_nudged_at
+                      ? `${stu.last_nudge_channel === 'call' ? 'Called' : 'Messaged'} ${formatRelativeTimeAgo(stu.last_nudged_at, nowMs)}`
+                      : 'Not contacted';
+                    const isBusy = markingUserId === stu.id;
+                    const msgKey = `msg-${stu.id}`;
+                    const callKey = `call-${stu.id}`;
+                    return (
+                      <li
+                        key={stu.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200/70 bg-stone-50/60 px-4 py-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-sm font-semibold text-stone-900">{stu.name}</p>
+                            <span
+                              className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+                                stu.cooldown_active
+                                  ? 'border-emerald-500/25 bg-emerald-500/12 text-emerald-800'
+                                  : stu.last_nudged_at
+                                    ? 'border-stone-200/80 bg-white/80 text-stone-600'
+                                    : 'border-amber-500/20 bg-amber-500/10 text-amber-800'
+                              }`}
+                            >
+                              {lastLabel}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-xs tabular-nums text-stone-600">
+                            {stu.hostel_block || 'Hostel'}
+                            {stu.room_no ? ` · Room ${stu.room_no}` : ''}
+                            {stu.phone ? ` · ${stu.phone}` : ' · No phone saved'}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={
+                              activeTodaySlot.is_locked ||
+                              stu.cooldown_active ||
+                              nudgingKey === msgKey ||
+                              isBusy
+                            }
+                            onClick={() => handleNudge([stu.id], 'message', msgKey)}
+                            className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-full border border-stone-200/80 bg-white/80 px-3 text-xs font-semibold text-stone-700 backdrop-blur-md transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                            {nudgingKey === msgKey ? 'Sending...' : 'Message'}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={
+                              activeTodaySlot.is_locked ||
+                              stu.cooldown_active ||
+                              !stu.phone ||
+                              nudgingKey === callKey ||
+                              isBusy
+                            }
+                            onClick={() => handleNudge([stu.id], 'call', callKey)}
+                            className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-full border border-stone-200/80 bg-white/80 px-3 text-xs font-semibold text-stone-700 backdrop-blur-md transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                            {nudgingKey === callKey ? 'Dialing...' : 'Call'}
+                          </button>
+
+                          <div
+                            role="group"
+                            aria-label={`Quick mark ${stu.name}`}
+                            className="inline-flex items-center gap-0.5 rounded-full border border-stone-200/70 bg-stone-900/[0.04] p-0.5 backdrop-blur-md"
+                          >
+                            <button
+                              type="button"
+                              disabled={activeTodaySlot.is_locked || isBusy}
+                              onClick={() => handleQuickMark(stu, 'eating')}
+                              className="min-h-[32px] whitespace-nowrap rounded-full border border-transparent px-2.5 text-[11px] font-semibold text-emerald-800 transition hover:border-emerald-500/25 hover:bg-emerald-500/15 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              Eating
+                            </button>
+                            <button
+                              type="button"
+                              disabled={activeTodaySlot.is_locked || isBusy}
+                              onClick={() => handleQuickMark(stu, 'skipped')}
+                              className="min-h-[32px] whitespace-nowrap rounded-full border border-transparent px-2.5 text-[11px] font-semibold text-stone-700 transition hover:bg-white/80 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              Skip
+                            </button>
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
               )}
             </section>
           )}
 
-          {/* Surplus Pool / Staff & NGO Rescue Alert (Last 30 Mins) */}
-          <section className="mt-6 rounded-2xl border border-amber-200 bg-white p-5 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="flex items-center gap-2 text-base font-bold text-stone-900">
-                  <Megaphone className="h-4 w-4 text-amber-600" aria-hidden="true" />
-                  Surplus Pool &amp; Rescue Alert (Staff / NGO)
-                </h2>
-                <p className="mt-0.5 text-xs text-stone-600">
-                  In the last 30 mins of serving, redirect unclaimed plates to hostel guards,
-                  housekeeping staff, or food-rescue volunteers (e.g. Robin Hood Army).
-                </p>
-              </div>
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold tabular-nums ${
-                  summary.in_last_30_mins
-                    ? 'border-amber-300 bg-amber-50 text-amber-900'
-                    : 'border-stone-200 bg-stone-50 text-stone-700'
-                }`}
-              >
-                {summary.in_last_30_mins && (
-                  <AlertTriangle className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
-                )}
-                Unclaimed: {summary.unclaimed_plates} of {summary.plates_to_cook} plates
-              </span>
-            </div>
-
-            {alertNotice && (
-              <p
-                role={alertNotice.tone === 'rose' ? 'alert' : 'status'}
-                className={`mt-3 rounded-xl border px-3 py-2 text-xs font-medium ${
-                  alertNotice.tone === 'emerald'
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                    : 'border-rose-200 bg-rose-50 text-rose-700'
-                }`}
-              >
-                {alertNotice.text}
-              </p>
-            )}
-
-            <form
-              onSubmit={handleSendSurplus}
-              className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6"
-            >
-              <div className="sm:col-span-2 lg:col-span-2">
-                <p className="block text-xs font-medium text-stone-600">Notify Group</p>
-                <GlassChips
-                  ariaLabel="Surplus alert target group"
-                  value={alertTarget}
-                  onChange={setAlertTarget}
-                  size="sm"
-                  options={[
-                    { value: 'both', label: 'Staff & NGO' },
-                    { value: 'staff_guards', label: 'Guards / Staff' },
-                    { value: 'ngo_volunteers', label: 'NGO Volunteers' },
-                  ]}
-                  className="mt-1.5"
-                />
-              </div>
-              <div>
-                <label htmlFor="surp-plates" className="block text-xs font-medium text-stone-600">
-                  Available Plates
-                </label>
-                <input
-                  id="surp-plates"
-                  type="number"
-                  min={1}
-                  max={5000}
-                  required
-                  value={alertPlates}
-                  onChange={(e) => setAlertPlates(e.target.value)}
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 px-3 text-xs tabular-nums"
-                />
-              </div>
-              <div>
-                <label htmlFor="surp-name" className="block text-xs font-medium text-stone-600">
-                  Contact Name (optional)
-                </label>
-                <input
-                  id="surp-name"
-                  type="text"
-                  maxLength={100}
-                  placeholder="Contact name"
-                  value={alertContactName}
-                  onChange={(e) => setAlertContactName(e.target.value)}
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 px-3 text-xs"
-                />
-              </div>
-              <div>
-                <label htmlFor="surp-phone" className="block text-xs font-medium text-stone-600">
-                  Contact Phone (optional)
-                </label>
-                <input
-                  id="surp-phone"
-                  type="text"
-                  maxLength={30}
-                  placeholder="Phone number"
-                  value={alertContactPhone}
-                  onChange={(e) => setAlertContactPhone(e.target.value)}
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 px-3 text-xs"
-                />
-              </div>
-              <div className="flex items-end">
-                <button
-                  type="submit"
-                  disabled={sendingAlert}
-                  className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl bg-amber-600 px-4 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-60"
+          {/* Live Check-In Progress & Surplus Pool */}
+          {summary && (
+            <section className="mt-6 rounded-2xl border border-amber-200/90 bg-white/85 p-5 shadow-xs backdrop-blur-md">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="flex items-center gap-2 text-base font-bold text-stone-900">
+                    <Megaphone className="h-4 w-4 text-amber-600" aria-hidden="true" />
+                    Surplus Pool &amp; Rescue Alert (Staff / NGO)
+                  </h2>
+                  <p className="mt-0.5 text-xs text-stone-600">
+                    {selectedMeal
+                      ? `${formatShortDate(selectedMeal.meal_date)} · ${formatMealType(selectedMeal.meal_type)} — alert guards or food-rescue volunteers in the last 30 mins.`
+                      : 'Alert guards or food-rescue volunteers in the last 30 mins of serving.'}
+                  </p>
+                </div>
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold tabular-nums ${
+                    summary.in_last_30_mins
+                      ? 'border-amber-300 bg-amber-50 text-amber-900'
+                      : 'border-stone-200 bg-stone-50 text-stone-700'
+                  }`}
                 >
-                  <Megaphone className="h-3.5 w-3.5" aria-hidden="true" />
-                  {sendingAlert ? 'Sending...' : 'Send Surplus Alert'}
-                </button>
+                  {summary.in_last_30_mins && (
+                    <AlertTriangle className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
+                  )}
+                  Unclaimed: {summary.unclaimed_plates} of {summary.plates_to_cook} plates
+                </span>
               </div>
-              <div className="sm:col-span-2 lg:col-span-5">
-                <input
-                  aria-label="Pickup instructions"
-                  type="text"
-                  maxLength={500}
-                  placeholder="Pickup location & deadline (e.g. Dining Hall Gate 2, bring containers within 30 mins)"
-                  value={alertNote}
-                  onChange={(e) => setAlertNote(e.target.value)}
-                  className="min-h-[40px] w-full rounded-xl border border-stone-200 px-3 text-xs"
-                />
-              </div>
-            </form>
 
-            {surplusAlerts.length > 0 && (
-              <div className="mt-4 space-y-2 border-t border-stone-100 pt-3">
-                {surplusAlerts.map((al) => (
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <div
+                  className="h-2 min-w-[160px] flex-1 overflow-hidden rounded-full bg-stone-100"
+                  role="progressbar"
+                  aria-valuenow={servedPct}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label="Live check-in turnout progress"
+                >
                   <div
-                    key={al.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs"
-                  >
-                    <div>
-                      <span className="font-bold tabular-nums text-stone-900">
-                        {al.available_plates} plates
-                      </span>{' '}
-                      · <span className="uppercase text-amber-800 font-semibold">{al.status}</span>{' '}
-                      · {al.target_group.replace('_', ' ')}
-                      {al.pickup_note ? ` — ${al.pickup_note}` : ''}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => handleCopyAlert(al)}
-                        className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 text-[11px] font-medium text-stone-700 hover:bg-stone-100"
-                      >
-                        {copiedId === al.id ? (
-                          <>
-                            <Check className="h-3 w-3 text-emerald-600" aria-hidden="true" />
-                            Copied Msg
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3 w-3" aria-hidden="true" />
-                            Copy Msg
-                          </>
-                        )}
-                      </button>
-                      {al.status === 'alerted' && (
-                        <button
-                          type="button"
-                          onClick={() => handleAlertStatus(al.id, 'claimed')}
-                          className="min-h-[32px] rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
-                        >
-                          Mark Claimed
-                        </button>
-                      )}
-                      {al.status === 'claimed' && (
-                        <button
-                          type="button"
-                          onClick={() => handleAlertStatus(al.id, 'distributed')}
-                          className="min-h-[32px] rounded-lg bg-emerald-600 px-2.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
-                        >
-                          Mark Distributed
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
+                    className="h-full rounded-full bg-emerald-600 transition-all"
+                    style={{ width: `${servedPct}%` }}
+                  />
+                </div>
+                <span className="text-xs font-semibold tabular-nums text-stone-600">
+                  {summary.checked_in_count} / {summary.plates_to_cook} scanned
+                  {summary.active_transfers_count > 0 || summary.used_transfers_count > 0
+                    ? ` · ${summary.active_transfers_count} active / ${summary.used_transfers_count} used transfers`
+                    : ''}
+                </span>
               </div>
-            )}
-          </section>
+
+              {alertNotice && (
+                <p
+                  role={alertNotice.tone === 'rose' ? 'alert' : 'status'}
+                  className={`mt-3 rounded-xl border px-3 py-2 text-xs font-medium ${
+                    alertNotice.tone === 'emerald'
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                      : 'border-rose-200 bg-rose-50 text-rose-700'
+                  }`}
+                >
+                  {alertNotice.text}
+                </p>
+              )}
+
+              <form
+                onSubmit={handleSendSurplus}
+                className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6"
+              >
+                <div className="sm:col-span-2 lg:col-span-2">
+                  <p className="block text-xs font-medium text-stone-600">Notify Group</p>
+                  <GlassChips
+                    ariaLabel="Surplus alert target group"
+                    value={alertTarget}
+                    onChange={setAlertTarget}
+                    size="sm"
+                    options={[
+                      { value: 'both', label: 'Staff & NGO' },
+                      { value: 'staff_guards', label: 'Guards / Staff' },
+                      { value: 'ngo_volunteers', label: 'NGO Volunteers' },
+                    ]}
+                    className="mt-1.5"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="surp-plates" className="block text-xs font-medium text-stone-600">
+                    Available Plates
+                  </label>
+                  <input
+                    id="surp-plates"
+                    type="number"
+                    min={1}
+                    max={5000}
+                    required
+                    value={alertPlates}
+                    onChange={(e) => setAlertPlates(e.target.value)}
+                    className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 bg-white px-3 text-xs tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="surp-name" className="block text-xs font-medium text-stone-600">
+                    Contact Name (optional)
+                  </label>
+                  <input
+                    id="surp-name"
+                    type="text"
+                    maxLength={100}
+                    placeholder="Contact name"
+                    value={alertContactName}
+                    onChange={(e) => setAlertContactName(e.target.value)}
+                    className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 bg-white px-3 text-xs"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="surp-phone" className="block text-xs font-medium text-stone-600">
+                    Contact Phone (optional)
+                  </label>
+                  <input
+                    id="surp-phone"
+                    type="text"
+                    maxLength={30}
+                    placeholder="Phone number"
+                    value={alertContactPhone}
+                    onChange={(e) => setAlertContactPhone(e.target.value)}
+                    className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 bg-white px-3 text-xs"
+                  />
+                </div>
+                <div className="flex items-end">
+                  <button
+                    type="submit"
+                    disabled={sendingAlert}
+                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-full bg-amber-600 px-4 text-xs font-semibold text-white transition hover:bg-amber-700 disabled:opacity-60"
+                  >
+                    <Megaphone className="h-3.5 w-3.5" aria-hidden="true" />
+                    {sendingAlert ? 'Sending...' : 'Send Surplus Alert'}
+                  </button>
+                </div>
+                <div className="sm:col-span-2 lg:col-span-5">
+                  <input
+                    aria-label="Pickup instructions"
+                    type="text"
+                    maxLength={500}
+                    placeholder="Pickup location & deadline (e.g. Dining Hall Gate 2, bring containers within 30 mins)"
+                    value={alertNote}
+                    onChange={(e) => setAlertNote(e.target.value)}
+                    className="min-h-[40px] w-full rounded-xl border border-stone-200 bg-white px-3 text-xs"
+                  />
+                </div>
+              </form>
+
+              {surplusAlerts.length > 0 && (
+                <div className="mt-4 space-y-2 border-t border-stone-100 pt-3">
+                  {surplusAlerts.map((al) => (
+                    <div
+                      key={al.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs"
+                    >
+                      <div>
+                        <span className="font-bold tabular-nums text-stone-900">
+                          {al.available_plates} plates
+                        </span>{' '}
+                        ·{' '}
+                        <span className="font-semibold uppercase text-amber-800">{al.status}</span>{' '}
+                        · {al.target_group.replace('_', ' ')}
+                        {al.pickup_note ? ` — ${al.pickup_note}` : ''}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyAlert(al)}
+                          className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-stone-200 bg-white px-3 text-[11px] font-medium text-stone-700 hover:bg-stone-100"
+                        >
+                          {copiedId === al.id ? (
+                            <>
+                              <Check className="h-3 w-3 text-emerald-600" aria-hidden="true" />
+                              Copied Msg
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3 w-3" aria-hidden="true" />
+                              Copy Msg
+                            </>
+                          )}
+                        </button>
+                        {al.status === 'alerted' && (
+                          <button
+                            type="button"
+                            onClick={() => handleAlertStatus(al.id, 'claimed')}
+                            className="min-h-[32px] rounded-full border border-emerald-200 bg-emerald-50 px-3 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                          >
+                            Mark Claimed
+                          </button>
+                        )}
+                        {al.status === 'claimed' && (
+                          <button
+                            type="button"
+                            onClick={() => handleAlertStatus(al.id, 'distributed')}
+                            className="min-h-[32px] rounded-full bg-emerald-600 px-3 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                          >
+                            Mark Distributed
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
 
           {groupedSchedule.length > 0 && (
             <section className="mt-6 space-y-5">
@@ -505,11 +966,18 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                       <button
                         key={m.id}
                         type="button"
-                        onClick={() => setSelectedMealId(m.id)}
-                        className={`rounded-2xl border p-4 text-left transition-colors ${
+                        onClick={() => {
+                          setSelectedMealId(m.id);
+                          setAlertPlates('');
+                          setAlertNotice(null);
+                          if (todaySlots.some((s) => s.meal_id === m.id)) {
+                            setSelectedTodayMealId(m.id);
+                          }
+                        }}
+                        className={`rounded-2xl border p-4 text-left backdrop-blur-sm transition ${
                           m.id === selectedMealId
-                            ? 'border-emerald-500 bg-emerald-50/40'
-                            : 'border-stone-200 bg-white hover:border-stone-300'
+                            ? 'border-emerald-500/40 bg-emerald-500/[0.08]'
+                            : 'border-stone-200/80 bg-white/75 hover:border-stone-300 hover:bg-white'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">

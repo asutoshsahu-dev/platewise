@@ -52,6 +52,7 @@ def register(
         role=payload.role,
         hostel_block=payload.hostel_block,
         room_no=payload.room_no,
+        phone=payload.phone,
         is_demo=False,
         created_at=effective_now,
     )
@@ -114,6 +115,8 @@ def update_my_profile(
         current_user.hostel_block = payload.hostel_block
     if "room_no" in provided:
         current_user.room_no = payload.room_no
+    if "phone" in provided:
+        current_user.phone = payload.phone
     if "diet_preference" in provided:
         current_user.diet_preference = payload.diet_preference
     db.commit()

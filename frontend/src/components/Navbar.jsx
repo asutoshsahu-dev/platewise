@@ -11,6 +11,7 @@ export function Navbar({
   notifications,
   onMarkNotifRead,
   onMarkAllNotifRead,
+  onConfirmMeal,
 }) {
   return (
     <header className="sticky top-0 z-30 h-16 border-b border-stone-200 bg-white/90 backdrop-blur">
@@ -67,6 +68,7 @@ export function Navbar({
             onMarkRead={onMarkNotifRead}
             onMarkAllRead={onMarkAllNotifRead}
             onNavigate={onSelectTab}
+            onConfirmMeal={onConfirmMeal}
           />
           <button
             type="button"

@@ -114,6 +114,7 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(20), nullable=False)
     hostel_block: Mapped[str | None] = mapped_column(String(30), nullable=True)
     room_no: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
     diet_preference: Mapped[str | None] = mapped_column(String(20), nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
@@ -644,3 +645,29 @@ class WalletTopupRequest(Base):
     )
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
     reviewed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class MealConfirmationNudge(Base):
+    """Tracks message/call confirmation attempts sent to unresponsive students."""
+
+    __tablename__ = "meal_confirmation_nudges"
+    __table_args__ = (
+        CheckConstraint(
+            "channel IN ('message', 'call')",
+            name="ck_meal_confirmation_nudges_channel",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    meal_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("meals.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    channel: Mapped[str] = mapped_column(String(20), nullable=False)
+    message_text: Mapped[str] = mapped_column(Text, nullable=False)
+    sent_by: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)

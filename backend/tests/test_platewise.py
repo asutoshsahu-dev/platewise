@@ -8,6 +8,10 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
+
 from app.auth import create_meal_qr_token, hash_password
 from app.database import Base, create_db_engine, get_db, get_utc_now
 from app.main import create_app
@@ -17,6 +21,7 @@ from app.models import (
     ImmutableLedgerError,
     Meal,
     MealCheckin,
+    MealConfirmationNudge,
     User,
 )
 from app.schemas import format_paise_rupees
@@ -28,9 +33,6 @@ from app.services.ledger import (
     get_user_balance_paise,
     set_meal_preference,
 )
-from fastapi.testclient import TestClient
-from sqlalchemy import select
-from sqlalchemy.orm import Session, sessionmaker
 
 
 class MutableClock:
@@ -2547,3 +2549,265 @@ def test_poll_auto_approve_and_server_time(env: dict[str, object]) -> None:
     # Students received auto-closed winner notification.
     stu_notifs = client.get("/api/notifications", headers=_auth_header(s1_token)).json()["items"]
     assert any("Auto-approved winner: Aloo Paratha" in n["message"] for n in stu_notifs)
+
+
+def test_today_prep_unresponsive_nudges_and_mark_response(env: dict[str, object]) -> None:
+    """Verify today-prep separation, message/call nudges + 30m cooldown, and quick mark updates."""
+    client: TestClient = env["client"]  # type: ignore[assignment]
+    clock: MutableClock = env["clock"]  # type: ignore[assignment]
+    session_factory: sessionmaker[Session] = env["SessionLocal"]  # type: ignore[assignment]
+
+    # Set clock to 2026-12-20 13:30 IST (08:00 UTC) so Dinner (cutoff 16:30 IST = 11:00 UTC) is open.
+    clock.set(datetime(2026, 12, 20, 8, 0, 0, tzinfo=timezone.utc))
+
+    mgr_token, _ = _register(client, "mgr@platewise.test", role="manager", name="Manager")
+    s1_reg = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Aarav Sharma",
+            "email": "aarav@platewise.test",
+            "password": "StrongPass123",
+            "confirm_password": "StrongPass123",
+            "role": "student",
+            "hostel_block": "Block A",
+            "room_no": "101",
+            "phone": "+91 98200 10001",
+        },
+    )
+    assert s1_reg.status_code == 201
+    s1_token = s1_reg.json()["access_token"]
+    s1_id = s1_reg.json()["user"]["id"]
+    assert s1_reg.json()["user"]["phone"] == "+91 98200 10001"
+
+    s2_reg = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Diya Nair",
+            "email": "diya@platewise.test",
+            "password": "StrongPass123",
+            "confirm_password": "StrongPass123",
+            "role": "student",
+            "hostel_block": "Block B",
+            "room_no": "202",
+            "phone": "+91 98200 10002",
+        },
+    )
+    assert s2_reg.status_code == 201
+    s2_token = s2_reg.json()["access_token"]
+
+    s3_reg = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Rohan Verma",
+            "email": "rohan@platewise.test",
+            "password": "StrongPass123",
+            "confirm_password": "StrongPass123",
+            "role": "student",
+            "hostel_block": "Block C",
+            "room_no": "303",
+            "phone": "+91 98200 10003",
+        },
+    )
+    assert s3_reg.status_code == 201
+    s3_token = s3_reg.json()["access_token"]
+    s3_id = s3_reg.json()["user"]["id"]
+
+    # Fourth student stays unresponded until calling mark-response('skipped').
+    s4_reg = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Meera Das",
+            "email": "meera@platewise.test",
+            "password": "StrongPass123",
+            "confirm_password": "StrongPass123",
+            "role": "student",
+            "hostel_block": "Block A",
+            "room_no": "104",
+            "phone": "+91 98200 10004",
+        },
+    )
+    assert s4_reg.status_code == 201
+    s4_token = s4_reg.json()["access_token"]
+    s4_id = s4_reg.json()["user"]["id"]
+
+    # Create all 4 of today's meals (2026-12-20 IST).
+    _create_meal(
+        client, mgr_token, meal_date="2026-12-20", meal_type="breakfast",
+        starts_at="2026-12-20T02:00:00Z", ends_at="2026-12-20T04:00:00Z", cutoff_at="2026-12-19T16:30:00Z",
+    )
+    _create_meal(
+        client, mgr_token, meal_date="2026-12-20", meal_type="lunch",
+        starts_at="2026-12-20T07:00:00Z", ends_at="2026-12-20T09:00:00Z", cutoff_at="2026-12-20T03:30:00Z",
+    )
+    _create_meal(
+        client, mgr_token, meal_date="2026-12-20", meal_type="snacks",
+        starts_at="2026-12-20T11:30:00Z", ends_at="2026-12-20T12:30:00Z", cutoff_at="2026-12-20T09:00:00Z",
+    )
+    dinner = _create_meal(
+        client, mgr_token, meal_date="2026-12-20", meal_type="dinner",
+        starts_at="2026-12-20T14:30:00Z", ends_at="2026-12-20T16:30:00Z", cutoff_at="2026-12-20T11:00:00Z",
+        credit_value_paise=4500, guest_price_paise=6000,
+    )
+    dinner_id = dinner["id"]
+
+    # Student 1 confirms Eating explicitly (zero ledger entry).
+    e1 = client.post(
+        f"/api/meals/{dinner_id}/preference",
+        headers=_auth_header(s1_token),
+        json={"status": "eating"},
+    )
+    assert e1.status_code == 200 and e1.json()["delta_paise"] == 0
+    assert client.get("/api/wallet", headers=_auth_header(s1_token)).json()["transactions"] == []
+
+    # Student 2 explicitly Skips Dinner (+4500 paise).
+    sk2 = client.post(
+        f"/api/meals/{dinner_id}/preference",
+        headers=_auth_header(s2_token),
+        json={"status": "skipped", "skip_reason": "eating_out"},
+    )
+    assert sk2.status_code == 200 and sk2.json()["delta_paise"] == 4500
+
+    # Student 1 creates an active guest pass? Give s1 credits by skipping a future meal first.
+    future = _create_meal(
+        client, mgr_token, meal_date="2026-12-22", meal_type="dinner",
+        starts_at="2026-12-22T14:30:00Z", ends_at="2026-12-22T16:30:00Z", cutoff_at="2026-12-22T11:00:00Z",
+        credit_value_paise=6500,
+    )
+    client.post(f"/api/meals/{future['id']}/preference", headers=_auth_header(s1_token), json={"status": "skipped"})
+    gp = client.post(
+        "/api/guest-passes",
+        headers=_auth_header(s1_token),
+        json={"meal_id": dinner_id, "guest_name": "Guest Friend"},
+    )
+    assert gp.status_code == 201
+
+    # 1. Verify today-prep separates confirmed_eating, confirmed_skipped, not_responded, guest passes.
+    today_prep = client.get("/api/manager/today-prep", headers=_auth_header(mgr_token))
+    assert today_prep.status_code == 200
+    slots = today_prep.json()
+    assert [s["meal_type"] for s in slots] == ["breakfast", "lunch", "snacks", "dinner"]
+    din_slot = slots[3]
+    assert din_slot["total_students"] == 4
+    assert din_slot["confirmed_eating"] == 1
+    assert din_slot["confirmed_skipped"] == 1
+    assert din_slot["not_responded_count"] == 2
+    assert din_slot["active_guest_passes"] == 1
+    assert din_slot["plates_to_prepare"] == 2  # 1 confirmed eating + 1 active guest pass
+    assert din_slot["is_locked"] is False
+
+    # Student role blocked from manager endpoints.
+    assert client.get("/api/manager/today-prep", headers=_auth_header(s1_token)).status_code == 403
+
+    # Unresponsive list contains strictly s3 & s4 with phones.
+    unresp = client.get(f"/api/manager/meals/{dinner_id}/unresponsive", headers=_auth_header(mgr_token))
+    assert unresp.status_code == 200
+    unresp_ids = {r["id"] for r in unresp.json()}
+    assert unresp_ids == {s3_id, s4_id}
+    assert all(r["phone"] and r["phone"].startswith("+91 98200") for r in unresp.json())
+
+    # 2. Send a message nudge to s3 & a call nudge to s4 -> logged + student notifications + links.
+    msg_nudge = client.post(
+        f"/api/manager/meals/{dinner_id}/nudge",
+        headers=_auth_header(mgr_token),
+        json={"user_ids": [s3_id], "channel": "message"},
+    )
+    assert msg_nudge.status_code == 200, msg_nudge.text
+    d3 = msg_nudge.json()["dispatches"][0]
+    assert d3["tel_link"] == "tel:+919820010003"
+    assert d3["sms_link"].startswith("sms:+919820010003?body=")
+    assert d3["whatsapp_link"].startswith("https://wa.me/919820010003?text=")
+    assert "Hi Rohan, please confirm if you're eating Dinner today before 4:30 PM IST" in d3["message_text"]
+
+    call_nudge = client.post(
+        f"/api/manager/meals/{dinner_id}/nudge",
+        headers=_auth_header(mgr_token),
+        json={"user_ids": [s4_id], "channel": "call"},
+    )
+    assert call_nudge.status_code == 200
+    assert call_nudge.json()["dispatches"][0]["tel_link"] == "tel:+919820010004"
+
+    # Both nudge rows persisted in meal_confirmation_nudges.
+    with session_factory() as db:
+        nudge_rows = db.execute(select(MealConfirmationNudge)).scalars().all()
+        assert len(nudge_rows) == 2
+        assert {(n.user_id, n.channel) for n in nudge_rows} == {(s3_id, "message"), (s4_id, "call")}
+
+    # Student 3 received in-app notification & sees pending_nudge=True on upcoming meals.
+    s3_notifs = client.get("/api/notifications", headers=_auth_header(s3_token)).json()
+    assert s3_notifs["unread_count"] == 1
+    assert s3_notifs["items"][0]["notif_type"] == "meal_confirmation_nudge"
+    s3_upcoming = client.get("/api/meals/upcoming", headers=_auth_header(s3_token)).json()
+    s3_din = next(m for m in s3_upcoming if m["id"] == dinner_id)
+    assert s3_din["pending_nudge"] is True
+
+    # 30-min anti-spam cooldown rejects re-nudging s3 right away (409).
+    dup_nudge = client.post(
+        f"/api/manager/meals/{dinner_id}/nudge",
+        headers=_auth_header(mgr_token),
+        json={"user_ids": [s3_id], "channel": "message"},
+    )
+    assert dup_nudge.status_code == 409
+
+    # Advancing clock 31 minutes clears cooldown and allows nudging again.
+    clock.set(datetime(2026, 12, 20, 8, 31, 0, tzinfo=timezone.utc))
+    again = client.post(
+        f"/api/manager/meals/{dinner_id}/nudge",
+        headers=_auth_header(mgr_token),
+        json={"user_ids": [s3_id], "channel": "message"},
+    )
+    assert again.status_code == 200 and again.json()["sent_count"] == 1
+
+    # 3. Manager marks s3 as 'eating' after phone call -> headcount & plates_to_prepare jump immediately,
+    # zero wallet ledger debit, and s3's unread nudge notification is marked read.
+    mark_eat = client.post(
+        f"/api/manager/meals/{dinner_id}/mark-response",
+        headers=_auth_header(mgr_token),
+        json={"user_id": s3_id, "status": "eating"},
+    )
+    assert mark_eat.status_code == 200
+    assert mark_eat.json()["delta_paise"] == 0
+    assert mark_eat.json()["prep_slot"]["confirmed_eating"] == 2
+    assert mark_eat.json()["prep_slot"]["not_responded_count"] == 1
+    assert mark_eat.json()["prep_slot"]["plates_to_prepare"] == 3  # 2 eating + 1 active guest pass
+    assert client.get("/api/notifications", headers=_auth_header(s3_token)).json()["unread_count"] == 0
+    assert client.get("/api/wallet", headers=_auth_header(s3_token)).json()["transactions"] == []
+
+    # Student 4 also received call follow-up notification; mark-response clears it.
+    assert client.get("/api/notifications", headers=_auth_header(s4_token)).json()["unread_count"] == 1
+
+    # Manager marks s4 as 'skipped' before cutoff -> credits ₹45.00 to s4's ledger & empties pending!
+    mark_skip = client.post(
+        f"/api/manager/meals/{dinner_id}/mark-response",
+        headers=_auth_header(mgr_token),
+        json={"user_id": s4_id, "status": "skipped", "skip_reason": "going_home"},
+    )
+    assert mark_skip.status_code == 200
+    assert mark_skip.json()["delta_paise"] == 4500
+    assert mark_skip.json()["prep_slot"]["confirmed_skipped"] == 2
+    assert mark_skip.json()["prep_slot"]["not_responded_count"] == 0
+    assert mark_skip.json()["prep_slot"]["plates_to_prepare"] == 3
+    assert client.get("/api/wallet", headers=_auth_header(s4_token)).json()["balance_paise"] == 4500
+    assert client.get("/api/notifications", headers=_auth_header(s4_token)).json()["unread_count"] == 0
+    assert (
+        client.get(f"/api/manager/meals/{dinner_id}/unresponsive", headers=_auth_header(mgr_token)).json()
+        == []
+    )
+
+    # Cutoff enforcement: nudging or marking after cutoff returns 403.
+    clock.set(datetime(2026, 12, 20, 11, 0, 0, tzinfo=timezone.utc))  # exact 4:30 PM IST cutoff
+    assert (
+        client.post(
+            f"/api/manager/meals/{dinner_id}/mark-response",
+            headers=_auth_header(mgr_token),
+            json={"user_id": s3_id, "status": "skipped"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"/api/manager/meals/{dinner_id}/nudge",
+            headers=_auth_header(mgr_token),
+            json={"user_ids": [s1_id], "channel": "message"},
+        ).status_code
+        == 403
+    )

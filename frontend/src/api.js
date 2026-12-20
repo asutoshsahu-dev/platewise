@@ -89,6 +89,26 @@ export const api = {
     apiRequest(`/api/manager/meals/${mealId}`, { method: 'PATCH', token, body: payload }),
   getPrepSummary: (token, mealId) =>
     apiRequest(`/api/manager/prep-summary?meal_id=${encodeURIComponent(mealId)}`, { token }),
+  getTodayPrep: (token) => apiRequest('/api/manager/today-prep', { token }),
+  getUnresponsiveStudents: (token, mealId) =>
+    apiRequest(`/api/manager/meals/${mealId}/unresponsive`, { token }),
+  nudgeStudents: (token, mealId, userIds, channel = 'message') =>
+    apiRequest(`/api/manager/meals/${mealId}/nudge`, {
+      method: 'POST',
+      token,
+      body: { user_ids: userIds, channel },
+    }),
+  markStudentResponse: (token, mealId, userId, status, skipReason = null, skipNote = null) =>
+    apiRequest(`/api/manager/meals/${mealId}/mark-response`, {
+      method: 'POST',
+      token,
+      body: {
+        user_id: userId,
+        status,
+        ...(skipReason ? { skip_reason: skipReason } : {}),
+        ...(skipNote ? { skip_note: skipNote } : {}),
+      },
+    }),
   verifyCheckin: (token, mealId, qrPayload) =>
     apiRequest('/api/manager/checkin/verify', {
       method: 'POST',

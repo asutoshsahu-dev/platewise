@@ -11,7 +11,7 @@ Built with **FastAPI + SQLAlchemy + PostgreSQL/SQLite** on the backend and **Rea
 ## Key Features
 
 ### Core Meal & Wallet Engine
-- **Auth, Account Management & 1-Click Recruiter Demo:** Email/password registration and login (`bcrypt` + typed `PyJWT`), password visibility toggles (`Eye` / `EyeOff`, independent on Password & Confirm Password), client + server `confirm_password` validation (`422` on mismatch), and instant **`Try Demo Student`** / **`Try Demo Manager`** buttons. Users can click their profile button in the header to edit **Name**, **Hostel Block**, **Room No**, optional **`diet_preference`** (`veg`, `non_veg`, `eggetarian`, `jain`), and change password (`POST /api/auth/change-password`, disabled for shared demo accounts).
+- **Auth, Account Management & 1-Click Recruiter Demo:** Email/password registration and login (`bcrypt` + typed `PyJWT`), password visibility toggles (`Eye` / `EyeOff`, independent on Password & Confirm Password), client + server `confirm_password` validation (`422` on mismatch), and instant **`Try Demo Student`** / **`Try Demo Manager`** buttons. Users can click their profile button in the header to edit **Name**, **Hostel Block**, **Room No**, **Phone Number** (optional, used for meal confirmation follow-ups), optional **`diet_preference`** (`veg`, `non_veg`, `eggetarian`, `jain`), and change password (`POST /api/auth/change-password`, disabled for shared demo accounts).
 - **Date Windows & Privacy-by-Design Meal Planning:** Student `Meals` (`GET /api/meals/upcoming`) strictly displays **Today + next 3 days (4 days total)** — **`Eating / Skipping` is immediately open for all 4 days** and locks individually at each meal's own `cutoff_at` (e.g., tomorrow's Breakfast locks tonight at `10:00 PM IST`, day-after locks tomorrow night at `10:00 PM IST`). Manager `Prep Board`, `Menu Manager` (`GET /api/manager/meals`), and `Demand Forecast` (`GET /api/manager/forecast?days=7`) default to **7 days (Today + next 6 days)** (`?scope=all` available for past-meal waste logging). By design, PlateWise **does not collect religion or other sensitive personal data** — kitchens only use optional `diet_preference` (`Veg`, `Non-Veg`, `Eggetarian`, `Jain`) and `meals.dietary_options` for meal planning, while existing `day_tag` (`normal`, `exam_week`, `holiday`) handles turnout shifts in the forecaster.
 - **Strict UTC Cutoff Enforcement:** Students toggle `Eating` ↔ `Skipping` before `cutoff_at`. The backend strictly enforces `UTC_NOW < meal.cutoff_at` (`403 Forbidden` at or after cutoff, including exact equality) with timezone-aware UTC storage on both PostgreSQL and SQLite (`UTCDateTime`).
 - **Structured Skip Reasons & Wellbeing Alerts:** Skipping lets students pick a reason (`going_home`, `eating_out`, `unwell_sick`, `fasting`, `exam_study`, `late_class_lab`, `menu_preference`, `other`) plus an optional note. Picking `unwell_sick` triggers a manager wellbeing notification and points the student to sick-care/infirmary support.
@@ -23,7 +23,7 @@ Built with **FastAPI + SQLAlchemy + PostgreSQL/SQLite** on the backend and **Rea
 ### Kitchen, Guests & Analytics
 - **Guest Meal Passes:** Students spend earned credits to issue single-use guest passes with scannable QR codes (`GP-...`) and can cancel/refund before cutoff.
 - **Counter QR Scanner (Anti-Ghosting):** Webcam scanner (`html5-qrcode`) plus manual fallback returning icon-paired high-contrast banners: `VERIFIED` (green), `OPTED_OUT_BLOCK` (red, with optional emergency walk-in penalty debit), and `DUPLICATE_SCAN` (amber).
-- **Live Kitchen Prep Board:** Displays `Total Students`, `Confirmed Eating`, `Confirmed Skipped`, `Active Guest Passes`, `Plates to Cook`, and live check-in progress (`served / plates_to_cook`).
+- **Live Kitchen Prep Board & Unresponsive Student Confirmations:** Displays all **4 of today's meal slots** (`Breakfast`, `Lunch`, `Evening Snacks`, `Dinner`) with live **`Confirmed Eating`**, **`Confirmed Skipping`**, **`Not Responded`**, **`Active Guest Passes`**, and **`Plates to Prepare`** counts (`GET /api/manager/today-prep`). For students who have not responded before cutoff (`GET /api/manager/meals/{id}/unresponsive`), managers can send **in-app confirmation alerts** (single or **`Message All Pending`** with 30-min anti-spam cooldown plus ready-to-share `sms:` / `wa.me` text), log **confirmation calls** (`tel:` link), or **Quick Mark (`Eating` / `Skip`)** right from the board while respecting `credit_ledger` rules (`meal_confirmation_nudges`). Students receive a compact 1-line banner & inline bell buttons (`I'm Eating` / `Skip Meal`) to close the loop in 1 tap.
 - **WMA Demand Forecaster, Smart No-Show Buffer & Waste Analytics:** 4-week Weighted Moving Average (`0.40, 0.30, 0.20, 0.10`) over matching `(weekday, meal_type)` sessions with `exam_week` (`0.95`) / `holiday` (`0.60`) factors, `85%` cold-start baseline fallback, and **Smart No-Show Buffer** (analyzes actual QR check-ins vs booked headcount and conservatively recommends trimming ~85% of average no-show rate, capped at `20%`, e.g., `10%` no-shows → cook `8.5%` fewer plates), plus post-meal `cooked_kg`/`leftover_kg` logging and Recharts visualizations.
 - **No-Show Rescue Suite (Zero Fines):**
   - **Last-Minute Meal Transfer (`Transfer My Meal`):** Post-cutoff (before serving ends), booked `Eating` students can pass their meal plate to a friend (`student` email) with zero refund/debit (`MT-...` single-use QR pass). The sender's original QR is blocked (`OPTED_OUT_BLOCK`), recipients get a notification and scannable pass in `My QR`, and unused active transfers can be cancelled before serving ends.
@@ -82,12 +82,13 @@ platewise/
 │   ├── app/
 │   │   ├── main.py                    # FastAPI app, CORS, router mounts
 │   │   ├── database.py                # Engine/session factory, UTCDateTime, SQLite WAL
-│   │   ├── models.py                  # 18 SQLAlchemy ORM tables + immutability guards
+│   │   ├── models.py                  # 19 SQLAlchemy ORM tables + immutability guards
 │   │   ├── schedules.py               # Canonical IST hostel meal & poll windows
 │   │   ├── schemas.py                 # Pydantic v2 schemas & paise formatting helpers
 │   │   ├── auth.py                    # bcrypt hashing, typed JWTs, demo provisioning
 │   │   ├── services/
 │   │   │   ├── ledger.py              # ACID opt-out, skip reasons, guest passes
+│   │   │   ├── confirmations.py       # Today live headcounts, nudges, quick mark
 │   │   │   ├── checkin.py             # QR verification, duplicate guard, walk-in penalty
 │   │   │   ├── forecast.py            # WMA demand predictor with cold-start safety
 │   │   │   ├── notifications.py       # Atomic single-user & role broadcast helpers
@@ -108,7 +109,7 @@ platewise/
 │   │       └── welfare.py             # Charter, care requests & welfare summary
 │   ├── seed.py                        # Idempotent realistic hostel seed data
 │   ├── tests/
-│   │   └── test_platewise.py          # 30 pytest unit, API & concurrency tests
+│   │   └── test_platewise.py          # 31 pytest unit, API & concurrency tests
 │   ├── pytest.ini
 │   └── requirements.txt
 └── frontend/
@@ -165,7 +166,7 @@ platewise/
 | **Auth** | `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/demo`, `GET/PATCH /api/auth/me`, `POST /api/auth/change-password` |
 | **Meals & Wallet** | `GET /api/meals/upcoming`, `POST /api/meals/{id}/preference`, `GET /api/wallet`, `GET /api/guest-passes`, `POST /api/guest-passes`, `POST /api/guest-passes/{id}/cancel` |
 | **Wallet Top-Ups** | `GET/POST /api/wallet/topups`, `POST /api/wallet/topups/demo-instant` (demo only), `POST /api/wallet/topups/{id}/cancel`, `POST /api/manager/wallet/topups/{id}/review` |
-| **Manager Kitchen** | `GET/POST /api/manager/meals`, `PATCH /api/manager/meals/{id}`, `GET /api/manager/prep-summary`, `POST /api/manager/checkin/verify`, `POST /api/manager/checkin/emergency-walkin`, `GET /api/manager/forecast`, `POST /api/manager/waste`, `GET /api/manager/analytics` |
+| **Manager Kitchen** | `GET/POST /api/manager/meals`, `PATCH /api/manager/meals/{id}`, `GET /api/manager/today-prep`, `GET /api/manager/meals/{id}/unresponsive`, `POST /api/manager/meals/{id}/nudge`, `POST /api/manager/meals/{id}/mark-response`, `GET /api/manager/prep-summary`, `POST /api/manager/checkin/verify`, `POST /api/manager/checkin/emergency-walkin`, `GET /api/manager/forecast`, `POST /api/manager/waste`, `GET /api/manager/analytics` |
 | **Polls & Schedules** | `GET /api/time`, `GET /api/schedules/standard`, `GET /api/polls?scope=today\|all`, `POST /api/manager/polls`, `POST /api/polls/{id}/vote`, `POST /api/manager/polls/{id}/close` |
 | **Special Requests** | `GET/POST /api/special-requests`, `POST /api/special-requests/{id}/cancel`, `POST /api/special-requests/{id}/pay`, `POST /api/manager/special-requests/{id}/decision`, `POST /api/manager/special-requests/{id}/fulfill` |
 | **Notifications** | `GET /api/notifications`, `POST /api/notifications/{id}/read`, `POST /api/notifications/read-all` |
@@ -223,12 +224,12 @@ Open `http://127.0.0.1:5173/` (Vite proxies `/api` requests to `http://127.0.0.1
 ## Verification
 
 ```bash
-# Backend pytest suite (30 tests: cutoff, idempotency, reversal, concurrency,
+# Backend pytest suite (31 tests: cutoff, idempotency, reversal, concurrency,
 # guest passes, QR verification, WMA forecast, polls, special requests,
 # complaints escalation, care requests, skip reasons, medical guide, top-ups,
 # account management, optional diet_preference, 4/7-day meal windows, IST schedules,
 # meal transfers, surplus alerts, smart no-show buffer, gentle no-show nudge,
-# poll auto-approval, real-time /api/time sync)
+# poll auto-approval, real-time /api/time sync, today live headcounts & nudges)
 pytest backend/tests/test_platewise.py
 
 # Backend lint check (ignoring FastAPI's standard B008 Depends() pattern)
@@ -239,7 +240,7 @@ npm run build --prefix frontend
 ```
 
 Latest verified results:
-- `pytest`: **`30 passed, 1 warning`** (upstream Starlette `httpx`/`httpx2` deprecation warning in `TestClient`)
+- `pytest`: **`31 passed, 1 warning`** (upstream Starlette `httpx`/`httpx2` deprecation warning in `TestClient`)
 - `ruff check --ignore B008`: **`All checks passed!`**
 - `vite build`: **`dist/` built cleanly**
 

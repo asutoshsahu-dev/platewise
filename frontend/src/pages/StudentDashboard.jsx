@@ -1,12 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CalendarDays, QrCode, RefreshCw } from 'lucide-react';
+import { BellRing, CalendarDays, QrCode, RefreshCw } from 'lucide-react';
 import { api } from '../api';
 import { GlassSegmented } from '../components/GlassControls';
 import { MealCard } from '../components/MealCard';
 import { TransferMealModal } from '../components/TransferMealModal';
-import { formatRupeesFromPaise, groupMealsByDate } from '../format';
+import {
+  formatIstTime,
+  formatMealType,
+  formatRupeesFromPaise,
+  groupMealsByDate,
+} from '../format';
 
-export function StudentDashboard({ token, onShowQr, onBalanceChange }) {
+export function StudentDashboard({
+  token,
+  onShowQr,
+  onBalanceChange,
+  onNotificationsChange,
+  mealRefreshKey = 0,
+  externalNotice = null,
+  onClearExternalNotice,
+}) {
   const [meals, setMeals] = useState([]);
   const [selectedDate, setSelectedDate] = useState('all');
   const [transferMeal, setTransferMeal] = useState(null);
@@ -43,8 +56,15 @@ export function StudentDashboard({ token, onShowQr, onBalanceChange }) {
   }, [token, onBalanceChange]);
 
   useEffect(() => {
+    if (externalNotice) {
+      setNotice(externalNotice);
+      onClearExternalNotice?.();
+    }
+  }, [externalNotice, onClearExternalNotice]);
+
+  useEffect(() => {
     loadMeals();
-  }, [loadMeals]);
+  }, [loadMeals, mealRefreshKey]);
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now() + clockOffsetRef.current), 1000);
@@ -84,11 +104,14 @@ export function StudentDashboard({ token, onShowQr, onBalanceChange }) {
                 status: res.status,
                 skip_reason: res.skip_reason,
                 skip_note: res.skip_note,
+                has_explicit_response: true,
+                pending_nudge: false,
               }
             : m,
         ),
       );
       onBalanceChange?.(res.balance_paise);
+      onNotificationsChange?.();
       if (res.changed) {
         const voteNote =
           res.removed_poll_votes > 0 ? ' Open dish poll vote removed.' : '';
@@ -101,6 +124,8 @@ export function StudentDashboard({ token, onShowQr, onBalanceChange }) {
         });
       } else if (nextStatus === 'skipped') {
         setNotice({ tone: 'emerald', text: 'Skip reason updated.' });
+      } else {
+        setNotice({ tone: 'emerald', text: 'Confirmed — your plate is reserved.' });
       }
     } catch (err) {
       setNotice({ tone: 'rose', text: err.message || 'Could not update meal status.' });
@@ -122,6 +147,7 @@ export function StudentDashboard({ token, onShowQr, onBalanceChange }) {
   };
 
   const nextMeal = meals[0] ?? null;
+  const pendingNudgeMeals = meals.filter((m) => m.pending_nudge);
   const dateGroups = groupMealsByDate(meals, nowMs);
   const visibleGroups =
     selectedDate === 'all' ? dateGroups : dateGroups.filter((g) => g.date === selectedDate);
@@ -154,6 +180,46 @@ export function StudentDashboard({ token, onShowQr, onBalanceChange }) {
           </button>
         )}
       </div>
+
+      {pendingNudgeMeals.length > 0 && (
+        <div className="mt-4 space-y-2">
+          {pendingNudgeMeals.map((nudgeMeal) => (
+            <div
+              key={`nudge-${nudgeMeal.id}`}
+              role="region"
+              aria-label={`Confirm ${formatMealType(nudgeMeal.meal_type)}`}
+              className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/[0.09] px-4 py-2.5 backdrop-blur-md"
+            >
+              <p className="flex items-center gap-2 text-xs font-medium text-amber-950 sm:text-sm">
+                <BellRing className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+                <span className="tabular-nums">
+                  Please confirm{' '}
+                  <strong>{formatMealType(nudgeMeal.meal_type)}</strong> today before{' '}
+                  {formatIstTime(nudgeMeal.cutoff_at)}.
+                </span>
+              </p>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={updatingId === nudgeMeal.id}
+                  onClick={() => handleToggle(nudgeMeal.id, 'eating')}
+                  className="min-h-[34px] whitespace-nowrap rounded-full border border-emerald-500/30 bg-emerald-500/20 px-3.5 text-xs font-semibold text-emerald-900 backdrop-blur-sm transition hover:bg-emerald-500/30 disabled:opacity-50"
+                >
+                  I&apos;m Eating
+                </button>
+                <button
+                  type="button"
+                  disabled={updatingId === nudgeMeal.id}
+                  onClick={() => handleToggle(nudgeMeal.id, 'skipped')}
+                  className="min-h-[34px] whitespace-nowrap rounded-full border border-stone-200/80 bg-white/80 px-3.5 text-xs font-semibold text-stone-700 backdrop-blur-sm transition hover:bg-white disabled:opacity-50"
+                >
+                  Skip Meal
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {notice && (
         <div

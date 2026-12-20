@@ -154,11 +154,13 @@ def get_or_create_demo_user(db: Session, role: str) -> User:
         name = "Demo Student"
         hostel_block = "Block A"
         room_no = "204"
+        phone = "+91 98000 00001"
     elif role == "manager":
         email = "demo.manager@platewise.local"
         name = "Demo Mess Manager"
         hostel_block = "Main Mess"
         room_no = None
+        phone = "+91 98000 00099"
     else:
         raise ValueError(f"Unsupported demo role: {role}")
 
@@ -171,9 +173,14 @@ def get_or_create_demo_user(db: Session, role: str) -> User:
             role=role,
             hostel_block=hostel_block,
             room_no=room_no,
+            phone=phone,
             is_demo=True,
         )
         db.add(user)
+        db.commit()
+        db.refresh(user)
+    elif not user.phone:
+        user.phone = phone
         db.commit()
         db.refresh(user)
     return user
