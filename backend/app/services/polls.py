@@ -11,7 +11,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from ..database import ensure_utc
-from ..models import Meal, MealPoll, MealPollOption, MealPollVote, MealPreference
+from ..models import (
+    Meal,
+    MealPoll,
+    MealPollOption,
+    MealPollVote,
+    MealPreference,
+    Notification,
+)
 from ..schedules import (
     MEAL_SLOT_SPECS,
     POLL_DAY_ORDER,
@@ -67,6 +74,8 @@ class PollView:
     is_user_skipping: bool
     winning_option_id: int | None
     winning_label: str | None
+    auto_closed: bool
+    server_now: datetime
     total_votes: int
     my_option_id: int | None
     has_tie: bool
@@ -182,6 +191,8 @@ def _build_poll_view(
         is_user_skipping=is_user_skipping,
         winning_option_id=poll.winning_option_id,
         winning_label=winning_label,
+        auto_closed=bool(poll.auto_closed),
+        server_now=effective_now,
         total_votes=total_votes,
         my_option_id=int(my_option_id) if my_option_id is not None else None,
         has_tie=has_tie,
@@ -284,6 +295,139 @@ def create_poll(
     return _build_poll_view(db, loaded, manager_id, effective_now)
 
 
+def _apply_poll_winner(
+    db: Session,
+    poll: MealPoll,
+    winner: MealPollOption,
+    effective_now: datetime,
+    *,
+    auto_closed: bool,
+) -> None:
+    poll.status = "closed"
+    poll.winning_option_id = winner.id
+    poll.auto_closed = auto_closed
+    poll.closed_at = effective_now
+
+    # Apply the winning dish straight onto the matching meal schedule row.
+    meal = db.execute(
+        select(Meal).where(
+            Meal.meal_date == poll.meal_date,
+            Meal.meal_type == poll.meal_type,
+        )
+    ).scalar_one_or_none()
+    if meal is not None:
+        meal.menu_items = winner.label
+    else:
+        mw = get_meal_window_utc(poll.meal_date, poll.meal_type)
+        db.add(
+            Meal(
+                meal_date=poll.meal_date,
+                meal_type=poll.meal_type,
+                menu_items=winner.label,
+                starts_at=mw.starts_at,
+                ends_at=mw.ends_at,
+                cutoff_at=mw.cutoff_at,
+                credit_value_paise=mw.credit_value_paise,
+                guest_price_paise=mw.guest_price_paise,
+                day_tag="normal",
+            )
+        )
+
+    spec = MEAL_SLOT_SPECS[poll.meal_type]
+    label_prefix = "Auto-approved winner" if auto_closed else "Most voted dish selected"
+    notify_role(
+        db,
+        role="student",
+        notif_type="poll_closed",
+        title=(
+            f"{spec.display_name} Poll {'Auto-Closed' if auto_closed else 'Winner'} "
+            f"({poll.meal_date.isoformat()})"
+        ),
+        message=f"{label_prefix}: {winner.label}.",
+        related_id=poll.id,
+        now_utc=effective_now,
+    )
+
+
+def auto_finalize_expired_polls(
+    db: Session,
+    now_utc: datetime | None = None,
+) -> int:
+    """Auto-approve unambiguous winners on open polls whose closing time has passed.
+
+    - Clear top-voted leader: closes poll, sets `auto_closed=True`, updates the matching
+      Meal menu, and notifies students.
+    - Exact tie: keeps poll locked/open for manager tie-break and alerts managers once.
+    - Zero votes: keeps poll locked/open so manager keeps the default menu or picks manually.
+    """
+    effective_now = ensure_utc(now_utc or datetime.now(timezone.utc))
+    auto_closed_count = 0
+    dirty = False
+
+    try:
+        stmt = (
+            select(MealPoll)
+            .options(selectinload(MealPoll.options))
+            .where(MealPoll.status == "open", MealPoll.closes_at <= effective_now)
+            .order_by(MealPoll.id.asc())
+        )
+        bind = db.get_bind()
+        if bind is not None and bind.dialect.name == "postgresql":
+            stmt = stmt.with_for_update()
+        expired_polls = db.execute(stmt).scalars().all()
+        if not expired_polls:
+            return 0
+
+        for poll in expired_polls:
+            counts_rows = db.execute(
+                select(MealPollVote.option_id, func.count(MealPollVote.id))
+                .where(MealPollVote.poll_id == poll.id)
+                .group_by(MealPollVote.option_id)
+            ).all()
+            votes_by_option = {int(opt_id): int(cnt) for opt_id, cnt in counts_rows}
+            if not votes_by_option:
+                continue
+
+            max_votes = max(votes_by_option.values())
+            tied = [opt for opt in poll.options if votes_by_option.get(opt.id, 0) == max_votes]
+            if len(tied) == 1:
+                _apply_poll_winner(db, poll, tied[0], effective_now, auto_closed=True)
+                auto_closed_count += 1
+                dirty = True
+            else:
+                already_alerted = db.execute(
+                    select(Notification.id)
+                    .where(
+                        Notification.notif_type == "poll_tie_needs_review",
+                        Notification.related_id == poll.id,
+                    )
+                    .limit(1)
+                ).scalar_one_or_none()
+                if already_alerted is None:
+                    spec = MEAL_SLOT_SPECS[poll.meal_type]
+                    notify_role(
+                        db,
+                        role="manager",
+                        notif_type="poll_tie_needs_review",
+                        title=f"Tie-Break Needed: {spec.display_name} ({poll.meal_date.isoformat()})",
+                        message=(
+                            f"Voting ended with a tie ({max_votes} votes each). "
+                            "Open Polls to choose the winning dish."
+                        ),
+                        related_id=poll.id,
+                        now_utc=effective_now,
+                    )
+                    dirty = True
+
+        if dirty:
+            db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    return auto_closed_count
+
+
 def list_polls(
     db: Session,
     viewer_user_id: int,
@@ -291,6 +435,7 @@ def list_polls(
     now_utc: datetime | None = None,
 ) -> list[PollView]:
     effective_now = ensure_utc(now_utc or datetime.now(timezone.utc))
+    auto_finalize_expired_polls(db, now_utc=effective_now)
     stmt = select(MealPoll).options(selectinload(MealPoll.options))
     if scope == "today":
         day_start, day_end = ist_day_bounds_utc(ist_today(effective_now))
@@ -335,6 +480,8 @@ def cast_vote(
                 f"Voting has not opened yet. Opens at {format_ist_datetime(opens_at)}."
             )
         if not (effective_now < closes_at):
+            db.rollback()
+            auto_finalize_expired_polls(db, now_utc=effective_now)
             raise CutoffExpiredError(
                 f"Poll closed at {format_ist_datetime(closes_at)}."
             )
@@ -428,45 +575,7 @@ def close_poll_and_apply_winner(
                 )
             winner = tied[0]
 
-        poll.status = "closed"
-        poll.winning_option_id = winner.id
-        poll.closed_at = effective_now
-
-        # Apply the winning dish straight onto the matching meal schedule row.
-        meal = db.execute(
-            select(Meal).where(
-                Meal.meal_date == poll.meal_date,
-                Meal.meal_type == poll.meal_type,
-            )
-        ).scalar_one_or_none()
-        if meal is not None:
-            meal.menu_items = winner.label
-        else:
-            mw = get_meal_window_utc(poll.meal_date, poll.meal_type)
-            db.add(
-                Meal(
-                    meal_date=poll.meal_date,
-                    meal_type=poll.meal_type,
-                    menu_items=winner.label,
-                    starts_at=mw.starts_at,
-                    ends_at=mw.ends_at,
-                    cutoff_at=mw.cutoff_at,
-                    credit_value_paise=mw.credit_value_paise,
-                    guest_price_paise=mw.guest_price_paise,
-                    day_tag="normal",
-                )
-            )
-
-        spec = MEAL_SLOT_SPECS[poll.meal_type]
-        notify_role(
-            db,
-            role="student",
-            notif_type="poll_closed",
-            title=f"{spec.display_name} Poll Winner ({poll.meal_date.isoformat()})",
-            message=f"Most voted dish selected: {winner.label}.",
-            related_id=poll.id,
-            now_utc=effective_now,
-        )
+        _apply_poll_winner(db, poll, winner, effective_now, auto_closed=False)
         db.commit()
     except Exception:
         db.rollback()

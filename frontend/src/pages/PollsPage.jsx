@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   CalendarDays,
@@ -16,6 +16,7 @@ import {
   FALLBACK_STANDARD_SCHEDULES,
   addDaysToDateStr,
   formatDurationHours,
+  formatIstLiveClock,
   formatIstTimeWindow,
   formatMealType,
   formatPollCountdown,
@@ -32,6 +33,9 @@ export function PollsPage({ token, user, onNotificationsChange }) {
   const [notice, setNotice] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const [tieChoices, setTieChoices] = useState({});
+  const clockOffsetRef = useRef(0);
+  const prevBoundaryKeyRef = useRef('');
+  const notifiedAutoClosedRef = useRef(new Set());
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const todayIst = getIstDateStr(0, nowMs);
@@ -45,29 +49,71 @@ export function PollsPage({ token, user, onNotificationsChange }) {
 
   const loadPolls = useCallback(async () => {
     try {
-      const [pollData, scheduleData] = await Promise.all([
+      const [pollData, scheduleData, timeData] = await Promise.all([
         api.getPolls(token, isManager ? scope : 'today'),
         api.getStandardSchedules().catch(() => FALLBACK_STANDARD_SCHEDULES),
+        api.getServerTime().catch(() => null),
       ]);
+      const serverIso = timeData?.now_utc || pollData[0]?.server_now || null;
+      if (serverIso) {
+        const serverMs = new Date(serverIso).getTime();
+        if (!Number.isNaN(serverMs)) {
+          clockOffsetRef.current = serverMs - Date.now();
+          setNowMs(serverMs);
+        }
+      }
       setPolls(pollData);
       if (Array.isArray(scheduleData) && scheduleData.length === 4) {
         setSchedules(scheduleData);
+      }
+      let newlyAutoClosed = false;
+      for (const p of pollData) {
+        if (p.auto_closed && !notifiedAutoClosedRef.current.has(p.id)) {
+          notifiedAutoClosedRef.current.add(p.id);
+          newlyAutoClosed = true;
+        }
+      }
+      if (newlyAutoClosed) {
+        onNotificationsChange?.();
       }
     } catch (err) {
       setNotice({ tone: 'rose', text: err.message || 'Failed to load polls.' });
     } finally {
       setLoading(false);
     }
-  }, [token, isManager, scope]);
+  }, [token, isManager, scope, onNotificationsChange]);
 
   useEffect(() => {
     loadPolls();
   }, [loadPolls]);
 
   useEffect(() => {
-    const timer = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
+    const tick = setInterval(() => setNowMs(Date.now() + clockOffsetRef.current), 1000);
+    const sync = setInterval(() => loadPolls(), 30000);
+    return () => {
+      clearInterval(tick);
+      clearInterval(sync);
+    };
+  }, [loadPolls]);
+
+  // Immediately re-fetch whenever any poll crosses opens_at or closes_at so auto-approval
+  // and voting unlocks appear in real time without a manual page reload.
+  useEffect(() => {
+    if (!polls.length) return;
+    const boundaryKey = polls
+      .map((p) => {
+        const openHit = nowMs >= new Date(p.opens_at).getTime() ? 1 : 0;
+        const closeHit = nowMs >= new Date(p.closes_at).getTime() ? 1 : 0;
+        return `${p.id}:${p.status}:${openHit}:${closeHit}`;
+      })
+      .join('|');
+    if (prevBoundaryKeyRef.current && prevBoundaryKeyRef.current !== boundaryKey) {
+      prevBoundaryKeyRef.current = boundaryKey;
+      loadPolls();
+      return;
+    }
+    prevBoundaryKeyRef.current = boundaryKey;
+  }, [nowMs, polls, loadPolls]);
 
   const selectedSpec =
     schedules.find((s) => s.meal_type === form.mealType) || FALLBACK_STANDARD_SCHEDULES[0];
@@ -159,10 +205,16 @@ export function PollsPage({ token, user, onNotificationsChange }) {
           </p>
         </div>
 
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
-          <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
-          Tonight ({formatShortDate(todayIst)}) → For {formatShortDate(tomorrowIst)}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold tabular-nums text-stone-700">
+            <Clock className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+            {formatIstLiveClock(nowMs)}
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
+            <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+            Tonight ({formatShortDate(todayIst)}) → For {formatShortDate(tomorrowIst)}
+          </span>
+        </div>
       </div>
 
       {/* Clear 2-Rule Summary Banner: Opt-Out vs Dish Choice Polls */}
@@ -184,7 +236,8 @@ export function PollsPage({ token, user, onNotificationsChange }) {
           <p className="mt-1 text-xs leading-relaxed text-amber-900/90">
             Opens <strong>6:00 PM – 10:00 PM IST</strong> the evening before so only students who
             plan to eat tomorrow vote. Switching to <strong>Skipping</strong> blocks voting and
-            removes any open vote automatically.
+            removes any open vote automatically. Clear winners are <strong>auto-approved</strong>{' '}
+            the moment voting ends.
           </p>
         </div>
       </div>
@@ -447,11 +500,15 @@ export function PollsPage({ token, user, onNotificationsChange }) {
                       }`}
                     >
                       {isFinalized
-                        ? 'Winner Set'
+                        ? poll.auto_closed
+                          ? 'Auto-Approved'
+                          : 'Winner Set'
                         : isUpcoming
                           ? 'Opens Soon'
                           : isClosedTime
-                            ? 'Closed'
+                            ? poll.has_tie
+                              ? 'Tie · Review'
+                              : 'Closed'
                             : 'Open'}
                     </span>
                   </div>
@@ -459,7 +516,7 @@ export function PollsPage({ token, user, onNotificationsChange }) {
                   {isFinalized ? (
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
                       <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
-                      Applied
+                      {poll.auto_closed ? 'Auto-Applied' : 'Applied'}
                     </span>
                   ) : isClosedTime ? (
                     <span className="inline-flex items-center gap-1 text-xs font-medium uppercase tracking-wider text-stone-400">
@@ -514,7 +571,8 @@ export function PollsPage({ token, user, onNotificationsChange }) {
                 {isFinalized && poll.winning_label && (
                   <p className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
                     <Trophy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    Winner: {poll.winning_label}
+                    {poll.auto_closed ? 'Auto-Approved Winner: ' : 'Winner: '}
+                    {poll.winning_label}
                   </p>
                 )}
 

@@ -125,6 +125,8 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
 
   useEffect(() => {
     loadSummary();
+    const sync = setInterval(() => loadSummary(), 30000);
+    return () => clearInterval(sync);
   }, [loadSummary]);
 
   const selectedMeal = meals.find((m) => m.id === selectedMealId) ?? null;

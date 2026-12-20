@@ -114,7 +114,8 @@ export const api = {
   markAllNotificationsRead: (token) =>
     apiRequest('/api/notifications/read-all', { method: 'POST', token }),
 
-  // Standard Schedules & Daily Meal Polls
+  // Real-Time Server Clock, Standard Schedules & Daily Meal Polls
+  getServerTime: () => apiRequest('/api/time'),
   getStandardSchedules: () => apiRequest('/api/schedules/standard'),
   getPolls: (token, scope = 'today') =>
     apiRequest(`/api/polls?scope=${encodeURIComponent(scope)}`, { token }),

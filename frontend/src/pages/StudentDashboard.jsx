@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
-import { CalendarDays, Leaf, QrCode, RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { CalendarDays, Clock, Leaf, QrCode, RefreshCw } from 'lucide-react';
 import { api } from '../api';
 import { MealCard } from '../components/MealCard';
 import { TransferMealModal } from '../components/TransferMealModal';
-import { formatRupeesFromPaise, groupMealsByDate } from '../format';
+import { formatIstLiveClock, formatRupeesFromPaise, groupMealsByDate } from '../format';
 
 export function StudentDashboard({ token, onShowQr, onBalanceChange }) {
   const [meals, setMeals] = useState([]);
@@ -14,16 +14,26 @@ export function StudentDashboard({ token, onShowQr, onBalanceChange }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState(null);
   const [updatingId, setUpdatingId] = useState(null);
+  const clockOffsetRef = useRef(0);
+  const prevMealBoundaryRef = useRef('');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const loadMeals = useCallback(async () => {
     setError('');
     try {
-      const [upcoming, wallet, nudge] = await Promise.all([
+      const [upcoming, wallet, nudge, timeData] = await Promise.all([
         api.getUpcomingMeals(token),
         api.getWallet(token),
         api.getNoShowStats(token).catch(() => null),
+        api.getServerTime().catch(() => null),
       ]);
+      if (timeData?.now_utc) {
+        const serverMs = new Date(timeData.now_utc).getTime();
+        if (!Number.isNaN(serverMs)) {
+          clockOffsetRef.current = serverMs - Date.now();
+          setNowMs(serverMs);
+        }
+      }
       setMeals(upcoming);
       setNoShowStats(nudge);
       onBalanceChange?.(wallet.balance_paise);
@@ -39,9 +49,29 @@ export function StudentDashboard({ token, onShowQr, onBalanceChange }) {
   }, [loadMeals]);
 
   useEffect(() => {
-    const timer = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
+    const timer = setInterval(() => setNowMs(Date.now() + clockOffsetRef.current), 1000);
+    const sync = setInterval(() => loadMeals(), 60000);
+    return () => {
+      clearInterval(timer);
+      clearInterval(sync);
+    };
+  }, [loadMeals]);
+
+  useEffect(() => {
+    if (!meals.length) return;
+    const key = meals
+      .map(
+        (m) =>
+          `${m.id}:${nowMs >= new Date(m.cutoff_at).getTime() ? 1 : 0}:${nowMs >= new Date(m.ends_at).getTime() ? 1 : 0}`,
+      )
+      .join('|');
+    if (prevMealBoundaryRef.current && prevMealBoundaryRef.current !== key) {
+      prevMealBoundaryRef.current = key;
+      loadMeals();
+      return;
+    }
+    prevMealBoundaryRef.current = key;
+  }, [nowMs, meals, loadMeals]);
 
   const handleToggle = async (mealId, nextStatus, skipReason = null, skipNote = null) => {
     setNotice(null);
@@ -96,7 +126,7 @@ export function StudentDashboard({ token, onShowQr, onBalanceChange }) {
   };
 
   const nextMeal = meals[0] ?? null;
-  const dateGroups = groupMealsByDate(meals);
+  const dateGroups = groupMealsByDate(meals, nowMs);
   const visibleGroups =
     selectedDate === 'all'
       ? dateGroups
@@ -116,16 +146,22 @@ export function StudentDashboard({ token, onShowQr, onBalanceChange }) {
           </p>
         </div>
 
-        {nextMeal && (
-          <button
-            type="button"
-            onClick={() => onShowQr(nextMeal)}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-emerald-700"
-          >
-            <QrCode className="h-4 w-4" aria-hidden="true" />
-            My Meal QR
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold tabular-nums text-stone-700">
+            <Clock className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+            {formatIstLiveClock(nowMs)}
+          </span>
+          {nextMeal && (
+            <button
+              type="button"
+              onClick={() => onShowQr(nextMeal)}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-emerald-700"
+            >
+              <QrCode className="h-4 w-4" aria-hidden="true" />
+              My Meal QR
+            </button>
+          )}
+        </div>
       </div>
 
       {noShowStats && noShowStats.no_show_count > 0 && (

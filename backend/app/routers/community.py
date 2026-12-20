@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from ..auth import get_current_user, require_manager, require_student
 from ..database import ensure_utc, get_db, get_utc_now
 from ..models import Notification, User
-from ..schedules import get_standard_schedule_reference
+from ..schedules import format_ist_datetime, get_standard_schedule_reference, ist_today
 from ..schemas import (
     NotificationListResponse,
     NotificationOut,
@@ -21,6 +21,7 @@ from ..schemas import (
     PollOptionOut,
     PollOut,
     PollVoteRequest,
+    ServerTimeResponse,
     SpecialRequestCreate,
     SpecialRequestDecisionRequest,
     SpecialRequestFulfillRequest,
@@ -75,6 +76,8 @@ def _to_poll_out(view: PollView) -> PollOut:
         is_user_skipping=view.is_user_skipping,
         winning_option_id=view.winning_option_id,
         winning_label=view.winning_label,
+        auto_closed=view.auto_closed,
+        server_now=view.server_now,
         total_votes=view.total_votes,
         my_option_id=view.my_option_id,
         has_tie=view.has_tie,
@@ -181,7 +184,20 @@ def mark_all_notifications_read(
     return {"updated": int(result.rowcount or 0)}
 
 
-# --- Standard Hostel Schedule ---
+# --- Real-Time Server Clock & Standard Hostel Schedule ---
+
+
+@router.get("/time", response_model=ServerTimeResponse)
+def get_server_time(now_utc: datetime = Depends(get_utc_now)) -> ServerTimeResponse:
+    """Return authoritative real-time UTC and IST timestamps for live UI synchronization."""
+    effective_now = ensure_utc(now_utc)
+    today_ist = ist_today(effective_now)
+    return ServerTimeResponse(
+        now_utc=effective_now,
+        today_ist=today_ist,
+        tomorrow_ist=today_ist + timedelta(days=1),
+        display_ist=format_ist_datetime(effective_now),
+    )
 
 
 @router.get("/schedules/standard", response_model=list[StandardSlotScheduleOut])

@@ -48,6 +48,7 @@ from ..services.checkin import (
 )
 from ..services.forecast import forecast_upcoming_meals
 from ..services.ledger import InsufficientCreditsError, InvalidStateError, NotFoundError
+from ..services.polls import auto_finalize_expired_polls
 
 ESTIMATED_KG_PER_SKIPPED_MEAL = 0.35
 
@@ -61,10 +62,12 @@ def list_meals(
     db: Session = Depends(get_db),
     now_utc: datetime = Depends(get_utc_now),
 ) -> list[MealOut]:
+    effective_now = ensure_utc(now_utc)
+    auto_finalize_expired_polls(db, now_utc=effective_now)
     if scope == "all":
         stmt = select(Meal).order_by(Meal.meal_date.desc(), Meal.starts_at.desc(), Meal.id.desc())
     else:
-        today = ist_today(ensure_utc(now_utc))
+        today = ist_today(effective_now)
         # Manager default schedule strictly shows 7 days (Today + next 6 days).
         end_date = today + timedelta(days=6)
         stmt = (

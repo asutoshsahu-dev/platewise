@@ -187,27 +187,40 @@ export function getMealFormDefaults(dateStr, mealType, schedules = FALLBACK_STAN
 
 const MEAL_ORDER = { breakfast: 0, lunch: 1, snacks: 2, dinner: 3 };
 
-function localDateKey(dateObj) {
-  const y = dateObj.getFullYear();
-  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
-  const d = String(dateObj.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+export function formatIstLiveClock(ms) {
+  const dt = new Date(ms);
+  const datePart = dt.toLocaleDateString('en-IN', {
+    timeZone: IST_TIMEZONE,
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
+  const timePart = dt.toLocaleTimeString('en-IN', {
+    timeZone: IST_TIMEZONE,
+    hour: 'numeric',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+  });
+  return `${datePart} · ${timePart} IST`;
 }
 
-export function formatDayHeading(dateStr) {
-  const dt = new Date(`${dateStr}T00:00:00`);
-  const short = dt.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
-  const now = new Date();
-  const todayKey = localDateKey(now);
-  const tomorrow = new Date(now);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const tomorrowKey = localDateKey(tomorrow);
+export function formatDayHeading(dateStr, nowMs = Date.now()) {
+  const dt = new Date(`${dateStr}T00:00:00+05:30`);
+  const short = dt.toLocaleDateString('en-IN', {
+    timeZone: IST_TIMEZONE,
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
+  const todayKey = getIstDateStr(0, nowMs);
+  const tomorrowKey = getIstDateStr(1, nowMs);
   if (dateStr === todayKey) return `Today · ${short}`;
   if (dateStr === tomorrowKey) return `Tomorrow · ${short}`;
   return short;
 }
 
-export function groupMealsByDate(meals) {
+export function groupMealsByDate(meals, nowMs = Date.now()) {
   const buckets = new Map();
   for (const meal of meals) {
     const key = meal.meal_date;
@@ -218,7 +231,7 @@ export function groupMealsByDate(meals) {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([dateStr, items]) => ({
       date: dateStr,
-      heading: formatDayHeading(dateStr),
+      heading: formatDayHeading(dateStr, nowMs),
       meals: [...items].sort((a, b) => (MEAL_ORDER[a.meal_type] ?? 9) - (MEAL_ORDER[b.meal_type] ?? 9)),
     }));
 }

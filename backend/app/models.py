@@ -394,6 +394,7 @@ class MealPoll(Base):
     closes_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="open")
     winning_option_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    auto_closed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
     closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 

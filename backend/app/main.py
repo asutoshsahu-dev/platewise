@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import logging
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -9,7 +12,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .database import init_db
+from .database import SessionLocal, init_db
 from .routers import (
     auth,
     community,
@@ -20,12 +23,32 @@ from .routers import (
     topups,
     welfare,
 )
+from .services.polls import auto_finalize_expired_polls
+
+logger = logging.getLogger(__name__)
+
+
+async def _poll_auto_finalizer_loop() -> None:
+    """Periodically auto-approve winning options on polls whose voting window ended."""
+    while True:
+        try:
+            with SessionLocal() as db:
+                auto_finalize_expired_polls(db)
+        except Exception:
+            logger.exception("Background poll auto-finalizer failed.")
+        await asyncio.sleep(30)
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     init_db()
-    yield
+    task = asyncio.create_task(_poll_auto_finalizer_loop())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
 
 
 def create_app() -> FastAPI:

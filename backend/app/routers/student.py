@@ -43,6 +43,7 @@ from ..services.ledger import (
     get_user_balance_paise,
     set_meal_preference,
 )
+from ..services.polls import auto_finalize_expired_polls
 from ..services.rescue import get_student_no_show_stats
 
 router = APIRouter(prefix="/api", tags=["student"])
@@ -55,6 +56,7 @@ def list_upcoming_meals(
     now_utc: datetime = Depends(get_utc_now),
 ) -> list[UpcomingMealOut]:
     effective_now = ensure_utc(now_utc)
+    auto_finalize_expired_polls(db, now_utc=effective_now)
     today = ist_today(effective_now)
     # Student meal view strictly shows Today + Next 3 days (4 days total).
     last_date = today + timedelta(days=3)

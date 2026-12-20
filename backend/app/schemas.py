@@ -560,6 +560,13 @@ class AnalyticsResponse(BaseModel):
     top_skipped_meals: list[TopSkippedMealItem]
 
 
+class ServerTimeResponse(BaseModel):
+    now_utc: datetime
+    today_ist: date
+    tomorrow_ist: date
+    display_ist: str
+
+
 # --- Standard Hostel Schedule ---
 
 
@@ -667,6 +674,8 @@ class PollOut(BaseModel):
     is_user_skipping: bool = False
     winning_option_id: int | None
     winning_label: str | None
+    auto_closed: bool = False
+    server_now: datetime | None = None
     total_votes: int
     my_option_id: int | None
     has_tie: bool

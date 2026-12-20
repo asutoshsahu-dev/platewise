@@ -2243,7 +2243,15 @@ def test_ist_standard_meal_and_poll_windows(env: dict[str, object]) -> None:
     assert [p["meal_type"] for p in today_polls] == ["breakfast", "lunch", "snacks", "dinner"]
     assert all(p["meal_date"] == "2026-12-21" for p in today_polls)
     assert all(p["poll_date"] == "2026-12-20" for p in today_polls)
-    assert all(p["window_state"] == "upcoming" for p in today_polls)
+    # Breakfast already hit 22:00 IST earlier in this test and was auto-approved!
+    states = {p["meal_type"]: p["window_state"] for p in today_polls}
+    assert states == {
+        "breakfast": "finalized",
+        "lunch": "upcoming",
+        "snacks": "upcoming",
+        "dinner": "upcoming",
+    }
+    assert today_polls[0]["auto_closed"] is True
 
     # Manager forecast defaults to 7 full days (28 meals).
     forecast = client.get("/api/manager/forecast?days=7", headers=_auth_header(mgr_token)).json()
@@ -2451,3 +2459,91 @@ def test_no_show_rescue_transfers_surplus_buffer_and_nudge(env: dict[str, object
     assert next_fri["safe_prep_plates"] == 18
     assert next_fri["plates_saved_by_buffer"] == 2
     assert "8.5% less" in next_fri["buffer_suggestion"]
+
+
+def test_poll_auto_approve_and_server_time(env: dict[str, object]) -> None:
+    """Verify real-time /api/time and automatic winner approval / tie alert after closes_at."""
+    client: TestClient = env["client"]  # type: ignore[assignment]
+    clock: MutableClock = env["clock"]  # type: ignore[assignment]
+
+    # 1. Server time endpoint returns live UTC + IST today/tomorrow matching injected clock.
+    clock.set(datetime(2026, 12, 20, 12, 30, 0, tzinfo=timezone.utc))  # 18:00 IST
+    t_resp = client.get("/api/time")
+    assert t_resp.status_code == 200
+    assert t_resp.json()["today_ist"] == "2026-12-20"
+    assert t_resp.json()["tomorrow_ist"] == "2026-12-21"
+    assert "IST" in t_resp.json()["display_ist"]
+
+    mgr_token, _ = _register(client, "mgr@platewise.test", role="manager", name="Manager")
+    s1_token, _ = _register(client, "v1@platewise.test", role="student", name="Voter 1")
+    s2_token, _ = _register(client, "v2@platewise.test", role="student", name="Voter 2")
+    s3_token, _ = _register(client, "v3@platewise.test", role="student", name="Voter 3")
+
+    # 2. Poll with clear 2-1 leader (tomorrow Breakfast) auto-approves right at closes_at (22:00 IST).
+    bf_meal = _create_meal(
+        client,
+        mgr_token,
+        meal_date="2026-12-21",
+        meal_type="breakfast",
+        menu_items="Old Breakfast",
+        starts_at="2026-12-21T02:00:00Z",
+        ends_at="2026-12-21T04:00:00Z",
+        cutoff_at="2026-12-20T16:30:00Z",
+    )
+    bf_poll = client.post(
+        "/api/manager/polls",
+        headers=_auth_header(mgr_token),
+        json={
+            "meal_date": "2026-12-21",
+            "meal_type": "breakfast",
+            "title": "Breakfast Poll",
+            "options": ["Poha", "Aloo Paratha"],
+        },
+    ).json()
+    poha_id = bf_poll["options"][0]["id"]
+    paratha_id = bf_poll["options"][1]["id"]
+    client.post(f"/api/polls/{bf_poll['id']}/vote", headers=_auth_header(s1_token), json={"option_id": paratha_id})
+    client.post(f"/api/polls/{bf_poll['id']}/vote", headers=_auth_header(s2_token), json={"option_id": paratha_id})
+    client.post(f"/api/polls/{bf_poll['id']}/vote", headers=_auth_header(s3_token), json={"option_id": poha_id})
+
+    # 3. Poll with exact 1-1 tie (tomorrow Lunch) stays open for manager tie-break and alerts once.
+    ln_poll = client.post(
+        "/api/manager/polls",
+        headers=_auth_header(mgr_token),
+        json={
+            "meal_date": "2026-12-21",
+            "meal_type": "lunch",
+            "title": "Lunch Poll",
+            "options": ["Rajma Chawal", "Chole Bhature"],
+        },
+    ).json()
+    client.post(f"/api/polls/{ln_poll['id']}/vote", headers=_auth_header(s1_token), json={"option_id": ln_poll["options"][0]["id"]})
+    client.post(f"/api/polls/{ln_poll['id']}/vote", headers=_auth_header(s2_token), json={"option_id": ln_poll["options"][1]["id"]})
+
+    # Advance clock to exact closing time (22:00:00 IST = 16:30:00 UTC).
+    clock.set(datetime(2026, 12, 20, 16, 30, 0, tzinfo=timezone.utc))
+    polls_after = client.get("/api/polls", headers=_auth_header(s1_token)).json()
+    by_type = {p["meal_type"]: p for p in polls_after}
+
+    assert by_type["breakfast"]["status"] == "closed"
+    assert by_type["breakfast"]["auto_closed"] is True
+    assert by_type["breakfast"]["winning_label"] == "Aloo Paratha"
+    assert by_type["breakfast"]["server_now"] == "2026-12-20T16:30:00Z"
+
+    # Matching Breakfast meal menu automatically updated!
+    meals = client.get("/api/manager/meals", headers=_auth_header(mgr_token)).json()
+    updated_bf = next(m for m in meals if m["id"] == bf_meal["id"])
+    assert updated_bf["menu_items"] == "Aloo Paratha"
+
+    # Tied Lunch poll stays locked/open for manual tie-break; manager alerted once even on repeat reads.
+    assert by_type["lunch"]["status"] == "open"
+    assert by_type["lunch"]["has_tie"] is True
+    assert by_type["lunch"]["window_state"] == "closed_time"
+    client.get("/api/polls", headers=_auth_header(s2_token))
+    mgr_notifs = client.get("/api/notifications", headers=_auth_header(mgr_token)).json()["items"]
+    tie_notifs = [n for n in mgr_notifs if n["notif_type"] == "poll_tie_needs_review"]
+    assert len(tie_notifs) == 1
+
+    # Students received auto-closed winner notification.
+    stu_notifs = client.get("/api/notifications", headers=_auth_header(s1_token)).json()["items"]
+    assert any("Auto-approved winner: Aloo Paratha" in n["message"] for n in stu_notifs)

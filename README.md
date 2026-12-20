@@ -31,7 +31,7 @@ Built with **FastAPI + SQLAlchemy + PostgreSQL/SQLite** on the backend and **Rea
   - **Gentle No-Show Nudge:** Non-punitive monthly awareness stat inside `Meals`, `Wallet`, and `Account Settings` (`"This month you missed X booked meals (~Y kg food waste)"`, estimated at `0.30 kg/plate`; meals transferred & scanned by a friend never count as no-shows).
 
 ### Student Voice, Special Meals & Accountability
-- **Dish Choice Polls (`Polls` tab):** Open **1 day before serving (`6:00 PM – 10:00 PM IST`, 4 hrs)** for **tomorrow's** 4 meals (`GET /api/polls?scope=today`; managers can toggle `All Poll History` via `?scope=all`). **Only students marked `Eating` for that meal can vote** — skipping blocks voting (`403`) and automatically removes any existing open vote for that meal inside the same transaction. Polls enforce `opens_at <= now < closes_at`, live `Opens in` / `Closes in` countdowns, 2–6 unique options, one changeable vote, `Most Votes` badge, and winner sync onto the matching `Meal` row (`409` tie-breaker when tied).
+- **Dish Choice Polls (`Polls` tab):** Open **1 day before serving (`6:00 PM – 10:00 PM IST`, 4 hrs)** for **tomorrow's** 4 meals (`GET /api/polls?scope=today`; managers can toggle `All Poll History` via `?scope=all`). **Only students marked `Eating` for that meal can vote** — skipping blocks voting (`403`) and automatically removes any existing open vote for that meal inside the same transaction. **After `closes_at`, clear top-voted winners are auto-approved automatically** (via a 30s background worker plus on-read checks in `/api/polls`, `/api/meals/upcoming`, and `/api/manager/meals`), updating the matching `Meal` menu and notifying students (`auto_closed=True`); exact ties remain locked for manager tie-break with a one-time alert. Live IST time is synced from `GET /api/time` with automatic boundary refresh.
 - **Standard Indian Hostel Meal & Poll Timings (`IST` / `Asia/Kolkata`, `GET /api/schedules/standard`):**
 
   | Meal | Serving Window | Opt-Out Cutoff (4-Day Window Open Now) | Dish Choice Poll (1 Day Before) | Total |
@@ -108,7 +108,7 @@ platewise/
 │   │       └── welfare.py             # Charter, care requests & welfare summary
 │   ├── seed.py                        # Idempotent realistic hostel seed data
 │   ├── tests/
-│   │   └── test_platewise.py          # 29 pytest unit, API & concurrency tests
+│   │   └── test_platewise.py          # 30 pytest unit, API & concurrency tests
 │   ├── pytest.ini
 │   └── requirements.txt
 └── frontend/
@@ -166,7 +166,7 @@ platewise/
 | **Meals & Wallet** | `GET /api/meals/upcoming`, `POST /api/meals/{id}/preference`, `GET /api/wallet`, `GET /api/guest-passes`, `POST /api/guest-passes`, `POST /api/guest-passes/{id}/cancel` |
 | **Wallet Top-Ups** | `GET/POST /api/wallet/topups`, `POST /api/wallet/topups/demo-instant` (demo only), `POST /api/wallet/topups/{id}/cancel`, `POST /api/manager/wallet/topups/{id}/review` |
 | **Manager Kitchen** | `GET/POST /api/manager/meals`, `PATCH /api/manager/meals/{id}`, `GET /api/manager/prep-summary`, `POST /api/manager/checkin/verify`, `POST /api/manager/checkin/emergency-walkin`, `GET /api/manager/forecast`, `POST /api/manager/waste`, `GET /api/manager/analytics` |
-| **Polls & Schedules** | `GET /api/schedules/standard`, `GET /api/polls?scope=today\|all`, `POST /api/manager/polls`, `POST /api/polls/{id}/vote`, `POST /api/manager/polls/{id}/close` |
+| **Polls & Schedules** | `GET /api/time`, `GET /api/schedules/standard`, `GET /api/polls?scope=today\|all`, `POST /api/manager/polls`, `POST /api/polls/{id}/vote`, `POST /api/manager/polls/{id}/close` |
 | **Special Requests** | `GET/POST /api/special-requests`, `POST /api/special-requests/{id}/cancel`, `POST /api/special-requests/{id}/pay`, `POST /api/manager/special-requests/{id}/decision`, `POST /api/manager/special-requests/{id}/fulfill` |
 | **Notifications** | `GET /api/notifications`, `POST /api/notifications/{id}/read`, `POST /api/notifications/read-all` |
 | **Complaints & Escalation** | `GET /api/complaints/contacts`, `PATCH /api/manager/complaints/contacts`, `GET/POST /api/complaints`, `POST /api/manager/complaints/{id}/respond`, `POST /api/complaints/{id}/escalate` |
@@ -223,11 +223,12 @@ Open `http://127.0.0.1:5173/` (Vite proxies `/api` requests to `http://127.0.0.1
 ## Verification
 
 ```bash
-# Backend pytest suite (29 tests: cutoff, idempotency, reversal, concurrency,
+# Backend pytest suite (30 tests: cutoff, idempotency, reversal, concurrency,
 # guest passes, QR verification, WMA forecast, polls, special requests,
 # complaints escalation, care requests, skip reasons, medical guide, top-ups,
 # account management, optional diet_preference, 4/7-day meal windows, IST schedules,
-# meal transfers, surplus alerts, smart no-show buffer, gentle no-show nudge)
+# meal transfers, surplus alerts, smart no-show buffer, gentle no-show nudge,
+# poll auto-approval, real-time /api/time sync)
 pytest backend/tests/test_platewise.py
 
 # Backend lint check (ignoring FastAPI's standard B008 Depends() pattern)
@@ -238,7 +239,7 @@ npm run build --prefix frontend
 ```
 
 Latest verified results:
-- `pytest`: **`29 passed, 1 warning`** (upstream Starlette `httpx`/`httpx2` deprecation warning in `TestClient`)
+- `pytest`: **`30 passed, 1 warning`** (upstream Starlette `httpx`/`httpx2` deprecation warning in `TestClient`)
 - `ruff check --ignore B008`: **`All checks passed!`**
 - `vite build`: **`dist/` built cleanly**
 
