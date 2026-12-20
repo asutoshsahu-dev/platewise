@@ -107,7 +107,7 @@ export function StudentMyQrView({ token }) {
           />
 
           <div className="mt-6 flex flex-col items-center rounded-2xl border border-stone-200 bg-stone-50 p-6">
-            <div className="rounded-xl bg-white p-4 shadow-xs">
+            <div className={`rounded-xl bg-white p-4 shadow-xs ${selected.is_ended ? 'opacity-50 grayscale' : ''}`}>
               <QRCodeSVG
                 value={selected.qr_token}
                 size={220}
@@ -122,16 +122,20 @@ export function StudentMyQrView({ token }) {
             </p>
             <p
               className={`mt-1 text-center text-sm font-medium ${
-                selected.status === 'skipped' || selected.active_transfer_code
-                  ? 'text-rose-700'
-                  : 'text-emerald-700'
+                selected.is_ended
+                  ? 'text-stone-400'
+                  : selected.status === 'skipped' || selected.active_transfer_code
+                    ? 'text-rose-700'
+                    : 'text-emerald-700'
               }`}
             >
-              {selected.active_transfer_code
-                ? `Meal transferred to ${selected.active_transfer_to_name || 'a friend'} — your original QR is blocked.`
-                : selected.status === 'skipped'
-                  ? 'You opted out of this meal — counter scan will block entry.'
-                  : 'Confirmed eating — ready to scan at the counter.'}
+              {selected.is_ended
+                ? 'Expired — this meal serving window has ended.'
+                : selected.active_transfer_code
+                  ? `Meal transferred to ${selected.active_transfer_to_name || 'a friend'} — your original QR is blocked.`
+                  : selected.status === 'skipped'
+                    ? 'You opted out of this meal — counter scan will block entry.'
+                    : 'Confirmed eating — ready to scan at the counter.'}
             </p>
           </div>
 
@@ -189,7 +193,7 @@ export function StudentMyQrView({ token }) {
                               ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
                               : tr.status === 'cancelled'
                                 ? 'border-rose-500/25 bg-rose-500/12 text-rose-700'
-                                : 'border-amber-500/25 bg-amber-500/12 text-amber-800'
+                                : 'border-stone-200/80 bg-stone-900/[0.05] text-stone-400'
                           }`}
                         >
                           {tr.status}

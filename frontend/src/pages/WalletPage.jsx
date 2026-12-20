@@ -281,13 +281,15 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                         <span
                           className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold capitalize backdrop-blur-sm ${
                             gp.status === 'active'
-                              ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
+                              ? meal?.is_ended
+                                ? 'border-stone-200/80 bg-stone-900/[0.05] text-stone-400'
+                                : 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
                               : gp.status === 'used'
-                                ? 'border-amber-500/25 bg-amber-500/12 text-amber-800'
+                                ? 'border-stone-200/80 bg-stone-900/[0.05] text-stone-400'
                                 : 'border-rose-500/25 bg-rose-500/12 text-rose-700'
                           }`}
                         >
-                          {gp.status}
+                          {gp.status === 'active' && meal?.is_ended ? 'expired' : gp.status}
                         </span>
                       </div>
 

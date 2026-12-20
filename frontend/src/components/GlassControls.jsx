@@ -33,6 +33,12 @@ export const SEMANTIC_RED_BTN_CLS =
   'rounded-full border border-rose-500/25 bg-rose-500/12 text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-50';
 export const SEMANTIC_NEUTRAL_CLS =
   'border border-stone-200/70 bg-stone-900/[0.04] text-stone-600 backdrop-blur-md';
+export const SEMANTIC_EXPIRED_CLS =
+  'border border-stone-200/80 bg-stone-900/[0.05] text-stone-400 backdrop-blur-sm';
+export const SEMANTIC_EXPIRED_BTN_CLS =
+  'rounded-full border border-stone-200/80 bg-stone-900/[0.05] text-stone-400 backdrop-blur-sm cursor-not-allowed';
+export const SEMANTIC_EXPIRED_CONTAINER_CLS =
+  'rounded-full border border-stone-200/80 bg-stone-900/[0.05] text-stone-400 backdrop-blur-sm cursor-not-allowed';
 
 function activeChipToneClass(tone) {
   if (tone === 'amber') {
@@ -77,8 +83,12 @@ export function GlassSegmented({
             className={`inline-flex ${heightCls} ${
               fullWidth ? 'flex-1' : 'shrink-0'
             } items-center justify-center gap-1.5 whitespace-nowrap font-semibold transition ${
-              active ? GLASS_ACTIVE_CLS : GLASS_INACTIVE_CLS
-            } ${opt.disabled ? 'cursor-not-allowed opacity-50' : ''}`}
+              opt.disabled
+                ? `rounded-full ${SEMANTIC_EXPIRED_CLS} cursor-not-allowed`
+                : active
+                  ? GLASS_ACTIVE_CLS
+                  : GLASS_INACTIVE_CLS
+            }`}
           >
             {Icon && <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
             <span>{opt.label}</span>
@@ -116,10 +126,12 @@ export function GlassChips({
             aria-pressed={active}
             onClick={() => onChange(opt.value)}
             className={`inline-flex ${chipPad} items-center gap-1.5 whitespace-nowrap font-semibold transition backdrop-blur-md ${
-              active
-                ? activeChipToneClass(opt.tone)
-                : 'rounded-full border border-stone-200/70 bg-stone-900/[0.04] text-stone-600 hover:bg-white/70 hover:text-stone-900'
-            } ${disabled || opt.disabled ? 'cursor-not-allowed opacity-50' : ''}`}
+              disabled || opt.disabled
+                ? `rounded-full ${SEMANTIC_EXPIRED_CLS} cursor-not-allowed`
+                : active
+                  ? activeChipToneClass(opt.tone)
+                  : 'rounded-full border border-stone-200/70 bg-stone-900/[0.04] text-stone-600 hover:bg-white/70 hover:text-stone-900'
+            }`}
           >
             {opt.icon && <opt.icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
             {opt.label}

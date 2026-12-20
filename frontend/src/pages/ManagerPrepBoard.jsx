@@ -15,7 +15,12 @@ import {
   Utensils,
 } from 'lucide-react';
 import { api } from '../api';
-import { GlassChips } from '../components/GlassControls';
+import {
+  GlassChips,
+  SEMANTIC_EXPIRED_BTN_CLS,
+  SEMANTIC_EXPIRED_CLS,
+  SEMANTIC_EXPIRED_CONTAINER_CLS,
+} from '../components/GlassControls';
 import { DayTagBadge } from '../components/StatusPill';
 import {
   formatIstTime,
@@ -381,14 +386,22 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                       aria-pressed={active}
                       className={`flex h-full flex-col justify-between rounded-2xl border p-4 text-left backdrop-blur-md transition ${
                         active
-                          ? 'border-emerald-500/40 bg-emerald-500/[0.12] shadow-xs'
-                          : 'border-stone-200/80 bg-white/75 hover:border-stone-300 hover:bg-white'
+                          ? slot.is_locked
+                            ? 'border-stone-300 bg-stone-900/[0.06] shadow-xs'
+                            : 'border-emerald-500/40 bg-emerald-500/[0.12] shadow-xs'
+                          : slot.is_locked
+                            ? 'border-stone-200/80 bg-stone-900/[0.04] text-stone-400 hover:bg-stone-900/[0.06]'
+                            : 'border-stone-200/80 bg-white/75 hover:border-stone-300 hover:bg-white'
                       }`}
                     >
                       <div className="flex w-full items-center justify-between gap-2">
                         <span
                           className={`truncate text-xs font-bold uppercase tracking-wider ${
-                            active ? 'text-emerald-900' : 'text-stone-700'
+                            slot.is_locked
+                              ? 'text-stone-500'
+                              : active
+                                ? 'text-emerald-900'
+                                : 'text-stone-700'
                           }`}
                         >
                           {formatMealType(slot.meal_type)}
@@ -396,11 +409,11 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                         <span
                           className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold backdrop-blur-sm ${
                             slot.is_locked
-                              ? 'border-rose-500/25 bg-rose-500/12 text-rose-700'
+                              ? SEMANTIC_EXPIRED_CLS
                               : 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
                           }`}
                         >
-                          {slot.is_locked ? 'Cutoff Passed' : 'Open'}
+                          {slot.is_locked ? 'Closed' : 'Open'}
                         </span>
                       </div>
 
@@ -418,11 +431,23 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                           {slot.confirmed_eating} eat · {slot.confirmed_skipped} skip
                         </span>
                         {slot.not_responded_count > 0 ? (
-                          <span className="shrink-0 whitespace-nowrap rounded-full border border-amber-500/25 bg-amber-500/12 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-amber-800">
+                          <span
+                            className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+                              slot.is_locked
+                                ? SEMANTIC_EXPIRED_CLS
+                                : 'border-amber-500/25 bg-amber-500/12 text-amber-800'
+                            }`}
+                          >
                             {slot.not_responded_count} pending
                           </span>
                         ) : (
-                          <span className="shrink-0 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                          <span
+                            className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                              slot.is_locked
+                                ? SEMANTIC_EXPIRED_CLS
+                                : 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
+                            }`}
+                          >
                             All confirmed
                           </span>
                         )}
@@ -512,20 +537,34 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
 
                 <div
                   className={`rounded-2xl border p-4 backdrop-blur-sm ${
-                    activeTodaySlot.not_responded_count > 0
-                      ? 'border-amber-500/25 bg-amber-500/12'
-                      : 'border-stone-200/80 bg-white/80'
+                    activeTodaySlot.is_locked
+                      ? 'border-stone-200/80 bg-stone-900/[0.05]'
+                      : activeTodaySlot.not_responded_count > 0
+                        ? 'border-amber-500/25 bg-amber-500/12'
+                        : 'border-stone-200/80 bg-white/80'
                   }`}
                 >
-                  <p className="text-xs font-medium uppercase tracking-wider text-amber-800">
+                  <p
+                    className={`text-xs font-medium uppercase tracking-wider ${
+                      activeTodaySlot.is_locked ? 'text-stone-400' : 'text-amber-800'
+                    }`}
+                  >
                     Not Responded
                   </p>
-                  <p className="pw-heading mt-1.5 text-3xl font-extrabold tabular-nums text-amber-800">
+                  <p
+                    className={`pw-heading mt-1.5 text-3xl font-extrabold tabular-nums ${
+                      activeTodaySlot.is_locked ? 'text-stone-400' : 'text-amber-800'
+                    }`}
+                  >
                     {activeTodaySlot.not_responded_count}
                   </p>
-                  <p className="mt-1 text-xs tabular-nums text-stone-600">
+                  <p
+                    className={`mt-1 text-xs tabular-nums ${
+                      activeTodaySlot.is_locked ? 'text-stone-400' : 'text-stone-600'
+                    }`}
+                  >
                     {activeTodaySlot.is_locked
-                      ? 'Cutoff locked'
+                      ? 'Closed'
                       : `${readyStudents.length} ready to nudge`}
                   </p>
                 </div>
@@ -565,16 +604,22 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                       'bulk',
                     )
                   }
-                  className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                  className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap px-4 text-xs font-semibold transition ${
+                    activeTodaySlot.is_locked || readyStudents.length === 0
+                      ? SEMANTIC_EXPIRED_BTN_CLS
+                      : 'rounded-full border border-emerald-500/25 bg-emerald-500/15 text-emerald-800 backdrop-blur-sm hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50'
+                  }`}
                 >
                   <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                  {nudgingKey === 'bulk'
-                    ? 'Sending...'
-                    : unresponsive.length > 0 && readyStudents.length === 0
-                      ? 'All Nudged (30m Cooldown)'
-                      : readyStudents.length > 0 && readyStudents.length < unresponsive.length
-                        ? `Message All Pending (${readyStudents.length})`
-                        : 'Message All Pending'}
+                  {activeTodaySlot.is_locked
+                    ? 'Closed'
+                    : nudgingKey === 'bulk'
+                      ? 'Sending...'
+                      : unresponsive.length > 0 && readyStudents.length === 0
+                        ? 'All Nudged (30m Cooldown)'
+                        : readyStudents.length > 0 && readyStudents.length < unresponsive.length
+                          ? `Message All Pending (${readyStudents.length})`
+                          : 'Message All Pending'}
                 </button>
               </div>
 
@@ -701,7 +746,11 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                               isBusy
                             }
                             onClick={() => handleNudge([stu.id], 'message', msgKey)}
-                            className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-full border border-stone-200/80 bg-white/80 px-3 text-xs font-semibold text-stone-700 backdrop-blur-md transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+                            className={`inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap px-3 text-xs font-semibold transition ${
+                              activeTodaySlot.is_locked || stu.cooldown_active
+                                ? SEMANTIC_EXPIRED_BTN_CLS
+                                : 'rounded-full border border-stone-200/80 bg-white/80 text-stone-700 backdrop-blur-md hover:bg-white disabled:cursor-not-allowed disabled:opacity-50'
+                            }`}
                           >
                             <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
                             {nudgingKey === msgKey ? 'Sending...' : 'Message'}
@@ -717,7 +766,11 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                               isBusy
                             }
                             onClick={() => handleNudge([stu.id], 'call', callKey)}
-                            className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-full border border-stone-200/80 bg-white/80 px-3 text-xs font-semibold text-stone-700 backdrop-blur-md transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+                            className={`inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap px-3 text-xs font-semibold transition ${
+                              activeTodaySlot.is_locked || stu.cooldown_active || !stu.phone
+                                ? SEMANTIC_EXPIRED_BTN_CLS
+                                : 'rounded-full border border-stone-200/80 bg-white/80 text-stone-700 backdrop-blur-md hover:bg-white disabled:cursor-not-allowed disabled:opacity-50'
+                            }`}
                           >
                             <Phone className="h-3.5 w-3.5" aria-hidden="true" />
                             {nudgingKey === callKey ? 'Dialing...' : 'Call'}
@@ -726,13 +779,21 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                           <div
                             role="group"
                             aria-label={`Quick mark ${stu.name}`}
-                            className="inline-flex items-center gap-0.5 rounded-full border border-stone-200/70 bg-stone-900/[0.04] p-0.5 backdrop-blur-md"
+                            className={`inline-flex items-center gap-0.5 p-0.5 ${
+                              activeTodaySlot.is_locked
+                                ? SEMANTIC_EXPIRED_CONTAINER_CLS
+                                : 'rounded-full border border-stone-200/70 bg-stone-900/[0.04] backdrop-blur-md'
+                            }`}
                           >
                             <button
                               type="button"
                               disabled={activeTodaySlot.is_locked || isBusy}
                               onClick={() => handleQuickMark(stu, 'eating')}
-                              className="min-h-[32px] whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2.5 text-[11px] font-semibold text-emerald-800 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                              className={`min-h-[32px] whitespace-nowrap rounded-full px-2.5 text-[11px] font-semibold transition ${
+                                activeTodaySlot.is_locked
+                                  ? 'cursor-not-allowed border border-transparent text-stone-400'
+                                  : 'border border-emerald-500/25 bg-emerald-500/15 text-emerald-800 hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50'
+                              }`}
                             >
                               Eating
                             </button>
@@ -740,7 +801,11 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                               type="button"
                               disabled={activeTodaySlot.is_locked || isBusy}
                               onClick={() => handleQuickMark(stu, 'skipped')}
-                              className="min-h-[32px] whitespace-nowrap rounded-full border border-rose-500/25 bg-rose-500/12 px-2.5 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                              className={`min-h-[32px] whitespace-nowrap rounded-full px-2.5 text-[11px] font-semibold transition ${
+                                activeTodaySlot.is_locked
+                                  ? 'cursor-not-allowed border border-transparent text-stone-400'
+                                  : 'border border-rose-500/25 bg-rose-500/12 text-rose-700 hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-50'
+                              }`}
                             >
                               Skip
                             </button>
@@ -994,17 +1059,39 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                         }}
                         className={`rounded-2xl border p-4 text-left backdrop-blur-sm transition ${
                           m.id === selectedMealId
-                            ? 'border-emerald-500/40 bg-emerald-500/[0.08]'
-                            : 'border-stone-200/80 bg-white/75 hover:border-stone-300 hover:bg-white'
+                            ? m.is_locked
+                              ? 'border-stone-300 bg-stone-900/[0.06]'
+                              : 'border-emerald-500/40 bg-emerald-500/[0.08]'
+                            : m.is_locked
+                              ? 'border-stone-200/80 bg-stone-900/[0.04] hover:bg-stone-900/[0.06]'
+                              : 'border-stone-200/80 bg-white/75 hover:border-stone-300 hover:bg-white'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+                          <span
+                            className={`text-xs font-bold uppercase tracking-wider ${
+                              m.is_locked ? 'text-stone-400' : 'text-emerald-800'
+                            }`}
+                          >
                             {formatMealType(m.meal_type)}
                           </span>
-                          <DayTagBadge tag={m.day_tag} />
+                          {m.is_locked ? (
+                            <span
+                              className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold ${SEMANTIC_EXPIRED_CLS}`}
+                            >
+                              {m.is_ended ? 'Expired' : 'Closed'}
+                            </span>
+                          ) : (
+                            <DayTagBadge tag={m.day_tag} />
+                          )}
                         </div>
-                        <p className="mt-1.5 line-clamp-2 text-xs text-stone-600">{m.menu_items}</p>
+                        <p
+                          className={`mt-1.5 line-clamp-2 text-xs ${
+                            m.is_locked ? 'text-stone-400' : 'text-stone-600'
+                          }`}
+                        >
+                          {m.menu_items}
+                        </p>
                       </button>
                     ))}
                   </div>

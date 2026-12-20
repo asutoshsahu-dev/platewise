@@ -95,7 +95,13 @@ export function formatPollCountdown(opensAtIso, closesAtIso, nowMs) {
     const cd = formatCountdown(closesAtIso, nowMs);
     return { state: 'open', label: cd.label.replace(/^Locks in /, 'Closes in ') };
   }
-  return { state: 'closed', label: 'Voting closed' };
+  return { state: 'closed', label: 'Closed' };
+}
+
+export function formatVotePct(pct) {
+  const num = Number(pct || 0);
+  if (!Number.isFinite(num)) return '0';
+  return Number.isInteger(num) ? String(num) : num.toFixed(1).replace(/\.0$/, '');
 }
 
 export const FALLBACK_STANDARD_SCHEDULES = [
@@ -290,7 +296,7 @@ export function formatRelativeTimeAgo(isoString, nowMs = Date.now()) {
 
 export function formatCountdown(targetIso, nowMs) {
   const diffSec = Math.floor((new Date(targetIso).getTime() - nowMs) / 1000);
-  if (diffSec <= 0) return { label: 'Cutoff passed', isLocked: true };
+  if (diffSec <= 0) return { label: 'Closed', isLocked: true };
   const days = Math.floor(diffSec / 86400);
   const hours = Math.floor((diffSec % 86400) / 3600);
   const mins = Math.floor((diffSec % 3600) / 60);

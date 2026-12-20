@@ -15,6 +15,8 @@ import {
   GlassSegmented,
   GlassSelect,
   InfoModal,
+  SEMANTIC_EXPIRED_BTN_CLS,
+  SEMANTIC_EXPIRED_CLS,
 } from '../components/GlassControls';
 import { MealSlotBadge } from '../components/MealCard';
 import {
@@ -22,9 +24,9 @@ import {
   addDaysToDateStr,
   formatIstLiveClock,
   formatIstTimeWindow,
-  formatMealType,
   formatPollCountdown,
   formatShortDate,
+  formatVotePct,
   getIstDateStr,
 } from '../format';
 
@@ -318,6 +320,7 @@ export function PollsPage({ token, user, onNotificationsChange }) {
             const isFinalized = poll.status === 'closed';
             const isUpcoming = !isFinalized && countdown.state === 'upcoming';
             const isClosedTime = !isFinalized && countdown.state === 'closed';
+            const isClosedOrFinalized = isFinalized || isClosedTime;
             const isSkipping = !isManager && Boolean(poll.is_user_skipping);
             const votingDisabled =
               isManager ||
@@ -326,52 +329,57 @@ export function PollsPage({ token, user, onNotificationsChange }) {
               isClosedTime ||
               isSkipping ||
               busyId === poll.id;
+            const isZeroVotes = poll.total_votes === 0;
             const maxVotes = Math.max(...poll.options.map((o) => o.votes), 0);
+            const topOptionIds =
+              maxVotes > 0
+                ? new Set(poll.options.filter((o) => o.votes === maxVotes).map((o) => o.id))
+                : new Set();
+            const isTieClosed = isClosedTime && (poll.has_tie || topOptionIds.size > 1);
+            const isZeroVoteClosed = isClosedOrFinalized && isZeroVotes && !poll.winning_option_id;
 
             return (
               <article
                 key={poll.id}
-                className="flex h-full flex-col rounded-2xl border border-stone-200 bg-white p-5 shadow-xs"
+                className={`flex h-full flex-col rounded-2xl border p-5 shadow-xs transition-colors ${
+                  isClosedOrFinalized
+                    ? 'border-stone-200/80 bg-stone-50/50'
+                    : 'border-stone-200 bg-white'
+                }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-1.5">
-                    <MealSlotBadge mealType={poll.meal_type} />
+                    <MealSlotBadge mealType={poll.meal_type} muted={isClosedOrFinalized} />
                     <span
                       className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider backdrop-blur-sm ${
-                        isFinalized
-                          ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
+                        isClosedOrFinalized
+                          ? SEMANTIC_EXPIRED_CLS
                           : isUpcoming
                             ? 'border-stone-200/70 bg-stone-900/[0.04] text-stone-600'
-                            : isClosedTime
-                              ? poll.has_tie
-                                ? 'border-amber-500/25 bg-amber-500/12 text-amber-800'
-                                : 'border-rose-500/25 bg-rose-500/12 text-rose-700'
-                              : 'border-amber-500/25 bg-amber-500/12 text-amber-800'
+                            : 'border-amber-500/25 bg-amber-500/12 text-amber-800'
                       }`}
                     >
-                      {isFinalized
-                        ? poll.auto_closed
-                          ? 'Auto-Approved'
-                          : 'Winner Set'
-                        : isUpcoming
-                          ? 'Upcoming'
-                          : isClosedTime
-                            ? poll.has_tie
-                              ? 'Tie'
-                              : 'Closed'
-                            : 'Open'}
+                      {isClosedOrFinalized ? 'Closed' : isUpcoming ? 'Upcoming' : 'Open'}
                     </span>
                   </div>
 
                   {isFinalized ? (
-                    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold text-emerald-700">
-                      <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
-                      {poll.auto_closed ? 'Auto' : 'Applied'}
+                    <span
+                      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${SEMANTIC_EXPIRED_CLS}`}
+                    >
+                      <Lock className="h-3 w-3" aria-hidden="true" />
+                      {poll.auto_closed ? 'Auto-approved' : 'Finalized'}
+                    </span>
+                  ) : isTieClosed ? (
+                    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-amber-500/25 bg-amber-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 backdrop-blur-sm">
+                      Tie · Manager Pick
                     </span>
                   ) : isClosedTime ? (
-                    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-rose-500/25 bg-rose-500/12 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-rose-700">
+                    <span
+                      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider ${SEMANTIC_EXPIRED_CLS}`}
+                    >
                       <Lock className="h-3 w-3" aria-hidden="true" />
-                      Ended
+                      Expired
                     </span>
                   ) : (
                     <span
@@ -387,7 +395,13 @@ export function PollsPage({ token, user, onNotificationsChange }) {
                   )}
                 </div>
 
-                <h2 className="mt-3 text-base font-bold text-stone-900">{poll.title}</h2>
+                <h2
+                  className={`mt-3 text-base font-bold ${
+                    isZeroVoteClosed ? 'text-stone-500' : 'text-stone-900'
+                  }`}
+                >
+                  {poll.title}
+                </h2>
                 <p className="mt-1 text-xs tabular-nums text-stone-500">
                   For <strong className="text-stone-700">{formatShortDate(poll.meal_date)}</strong>{' '}
                   · {formatIstTimeWindow(poll.serving_starts_at, poll.serving_ends_at)} ·{' '}
@@ -395,17 +409,27 @@ export function PollsPage({ token, user, onNotificationsChange }) {
                   {poll.total_votes === 1 ? 'vote' : 'votes'}
                 </p>
 
-                {isSkipping && !isFinalized && (
+                {isSkipping && !isClosedOrFinalized && (
                   <p className="mt-3 flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50/70 px-3 py-2 text-xs font-medium text-rose-800">
                     <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>Marked Skipping — switch back to Eating to vote.</span>
                   </p>
                 )}
 
-                {isFinalized && poll.winning_label && (
-                  <p className="mt-3 inline-flex items-center gap-1.5 rounded-2xl border border-emerald-500/25 bg-emerald-500/12 px-3 py-2 text-xs font-semibold text-emerald-800">
-                    <Trophy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    {poll.winning_label}
+                {isZeroVoteClosed && (
+                  <p
+                    className={`mt-3 inline-flex items-center gap-1.5 rounded-2xl px-3 py-2 text-xs font-semibold ${SEMANTIC_EXPIRED_CLS}`}
+                  >
+                    <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    No votes · Default menu kept
+                  </p>
+                )}
+
+                {isTieClosed && (
+                  <p className="mt-3 inline-flex items-center gap-1.5 rounded-2xl border border-amber-500/25 bg-amber-500/12 px-3 py-2 text-xs font-semibold text-amber-800 backdrop-blur-sm">
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    Tie · Manager Pick — top dishes tied at {maxVotes}{' '}
+                    {maxVotes === 1 ? 'vote' : 'votes'} each.
                   </p>
                 )}
 
@@ -413,49 +437,143 @@ export function PollsPage({ token, user, onNotificationsChange }) {
                   {poll.options.map((opt) => {
                     const isMine = poll.my_option_id === opt.id;
                     const isLeader = maxVotes > 0 && opt.votes === maxVotes;
+                    const isClearWinner = isFinalized && opt.is_winner && !isZeroVotes;
+                    const isManualZeroWinner = isFinalized && opt.is_winner && isZeroVotes;
+                    const isTiedTop = isTieClosed && topOptionIds.has(opt.id);
+                    const isMutedClosedOption =
+                      isClosedOrFinalized && !isClearWinner && !isManualZeroWinner && !isTiedTop;
+                    const statText = `${formatVotePct(opt.percentage)}% · ${opt.votes} ${
+                      opt.votes === 1 ? 'vote' : 'votes'
+                    }`;
+
+                    const optionSurfaceCls = isClosedOrFinalized
+                      ? isClearWinner
+                        ? 'border-emerald-500/35 bg-emerald-500/[0.08] cursor-not-allowed'
+                        : isManualZeroWinner
+                          ? 'border-emerald-500/25 bg-emerald-500/[0.05] cursor-not-allowed'
+                          : isTiedTop
+                            ? 'border-amber-500/30 bg-amber-500/[0.08] cursor-not-allowed'
+                            : 'border-stone-200/80 bg-stone-900/[0.05] text-stone-400 cursor-not-allowed opacity-60'
+                      : isUpcoming || isSkipping
+                        ? 'border-stone-200/80 bg-stone-900/[0.05] text-stone-400 cursor-not-allowed'
+                        : isMine
+                          ? 'border-emerald-500/40 bg-emerald-50/40 min-h-[46px]'
+                          : 'border-stone-200/80 bg-white/80 hover:border-stone-300 min-h-[46px]';
+
+                    const barFillCls = isClosedOrFinalized
+                      ? isClearWinner || isManualZeroWinner
+                        ? 'bg-emerald-500/18'
+                        : isTiedTop
+                          ? 'bg-amber-500/15'
+                          : 'bg-stone-900/[0.06]'
+                      : isUpcoming || isSkipping
+                        ? 'bg-stone-900/[0.05]'
+                        : isLeader
+                          ? 'bg-emerald-500/15'
+                          : 'bg-stone-900/[0.04]';
+
                     return (
                       <button
                         key={opt.id}
                         type="button"
                         disabled={votingDisabled}
                         onClick={() => !isManager && handleVote(poll.id, opt.id)}
-                        className={`relative w-full overflow-hidden rounded-2xl border p-3 text-left transition ${
-                          opt.is_winner || isMine
-                            ? 'border-emerald-500/40 bg-emerald-50/40'
-                            : 'border-stone-200/80 bg-white/80 hover:border-stone-300'
-                        } ${votingDisabled ? 'cursor-default' : 'min-h-[46px]'}`}
+                        className={`relative w-full overflow-hidden rounded-2xl border p-3 text-left transition ${optionSurfaceCls} ${
+                          isManager && !isClosedOrFinalized ? 'cursor-not-allowed' : ''
+                        }`}
                       >
                         <div
                           aria-hidden="true"
-                          className={`absolute inset-y-0 left-0 transition-all ${
-                            opt.is_winner || isLeader ? 'bg-emerald-500/15' : 'bg-stone-900/[0.04]'
-                          }`}
+                          className={`absolute inset-y-0 left-0 transition-all ${barFillCls}`}
                           style={{ width: `${opt.percentage}%` }}
                         />
-                        <div className="relative flex items-center justify-between gap-2">
-                          <span className="flex items-center gap-1.5 text-sm font-medium text-stone-900">
-                            {isMine && (
-                              <CheckCircle2
-                                className="h-4 w-4 shrink-0 text-emerald-600"
-                                aria-hidden="true"
-                              />
-                            )}
-                            {opt.is_winner && (
-                              <Trophy
-                                className="h-4 w-4 shrink-0 text-emerald-700"
-                                aria-hidden="true"
-                              />
-                            )}
-                            <span>{opt.label}</span>
-                            {!isFinalized && isLeader && (
-                              <span className="shrink-0 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
-                                Leading
-                              </span>
-                            )}
-                          </span>
-                          <span className="shrink-0 text-xs font-semibold tabular-nums text-stone-700">
-                            {opt.votes} ({opt.percentage}%)
-                          </span>
+                        <div className="relative flex flex-col gap-1.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <span
+                              className={`flex min-w-0 items-center gap-1.5 text-sm ${
+                                isClearWinner || isManualZeroWinner
+                                  ? 'font-semibold text-stone-900'
+                                  : isTiedTop
+                                    ? 'font-semibold text-amber-950'
+                                    : isMutedClosedOption || isUpcoming || isSkipping
+                                      ? 'font-medium text-stone-400'
+                                      : 'font-medium text-stone-900'
+                              }`}
+                            >
+                              {isMine && !isClosedOrFinalized && (
+                                <CheckCircle2
+                                  className="h-4 w-4 shrink-0 text-emerald-600"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <span className="min-w-0">{opt.label}</span>
+                            </span>
+                            <span
+                              className={`shrink-0 whitespace-nowrap text-xs tabular-nums ${
+                                isClearWinner || isManualZeroWinner
+                                  ? 'font-bold text-emerald-800'
+                                  : isTiedTop
+                                    ? 'font-semibold text-amber-800'
+                                    : isMutedClosedOption || isUpcoming || isSkipping
+                                      ? 'font-medium text-stone-400'
+                                      : 'font-semibold text-stone-700'
+                              }`}
+                            >
+                              {statText}
+                            </span>
+                          </div>
+
+                          {(isClearWinner ||
+                            isManualZeroWinner ||
+                            isTiedTop ||
+                            (!isClosedOrFinalized && isLeader) ||
+                            (isClosedOrFinalized && isMine) ||
+                            (isClosedTime && !isTieClosed && !isZeroVotes && isLeader)) && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {isClearWinner && (
+                                <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 backdrop-blur-sm">
+                                  <span aria-hidden="true" className="mr-1">
+                                    🏆
+                                  </span>
+                                  Winner · Selected for Menu
+                                </span>
+                              )}
+                              {isManualZeroWinner && (
+                                <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 backdrop-blur-sm">
+                                  <Trophy className="h-3 w-3" aria-hidden="true" />
+                                  Manager Pick · Selected for Menu
+                                </span>
+                              )}
+                              {isTiedTop && (
+                                <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full border border-amber-500/25 bg-amber-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 backdrop-blur-sm">
+                                  Tie · Manager Pick
+                                </span>
+                              )}
+                              {isClosedTime && !isTieClosed && !isZeroVotes && isLeader && (
+                                <span
+                                  className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold ${SEMANTIC_EXPIRED_CLS}`}
+                                >
+                                  Finalizing
+                                </span>
+                              )}
+                              {!isClosedOrFinalized && isLeader && (
+                                <span className="shrink-0 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                                  Leading
+                                </span>
+                              )}
+                              {isClosedOrFinalized && isMine && (
+                                <span
+                                  className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                                    isClearWinner
+                                      ? 'border border-emerald-500/20 bg-emerald-500/10 text-emerald-800'
+                                      : SEMANTIC_EXPIRED_CLS
+                                  }`}
+                                >
+                                  Your vote
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </button>
                     );
@@ -596,9 +714,17 @@ export function PollsPage({ token, user, onNotificationsChange }) {
               <button
                 type="submit"
                 disabled={creating || selectedWindowClosed}
-                className="min-h-[42px] rounded-full bg-emerald-600 px-5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+                className={`min-h-[42px] px-5 text-sm font-semibold transition ${
+                  selectedWindowClosed
+                    ? SEMANTIC_EXPIRED_BTN_CLS
+                    : 'rounded-full bg-emerald-600 text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60'
+                }`}
               >
-                {creating ? 'Publishing...' : 'Publish Poll'}
+                {creating
+                  ? 'Publishing...'
+                  : selectedWindowClosed
+                    ? 'Closed'
+                    : 'Publish Poll'}
               </button>
             </div>
           </div>
