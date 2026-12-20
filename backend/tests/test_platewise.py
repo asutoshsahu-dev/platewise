@@ -12,10 +12,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.auth import create_meal_qr_token, hash_password
+from app.auth import create_access_token, create_meal_qr_token, hash_password
 from app.database import Base, create_db_engine, get_db, get_utc_now
 from app.main import create_app
 from app.models import (
+    CanteenSharedPass,
+    CanteenTransaction,
+    Complaint,
+    ComplaintEscalationLog,
     CreditLedger,
     GuestPass,
     ImmutableLedgerError,
@@ -100,14 +104,35 @@ def _register(
     role: str = "student",
     name: str = "Aarav Sharma",
     password: str = "StrongPass123",
+    hostel_block: str | None = None,
+    room_no: str | None = None,
+    phone: str | None = None,
+    student_id: str | None = None,
+    canteen_balance_paise: int = 0,
 ) -> tuple[str, int]:
-    resp = client.post(
-        "/api/auth/register",
-        json={"name": name, "email": email, "password": password, "role": role},
-    )
-    assert resp.status_code == 201, resp.text
-    body = resp.json()
-    return body["access_token"], body["user"]["id"]
+    """Create a test user directly in the isolated test DB (public self-signup is disabled)."""
+    db_gen = client.app.dependency_overrides[get_db]()  # type: ignore[union-attr]
+    db: Session = next(db_gen)
+    try:
+        user = User(
+            student_id=student_id,
+            name=name,
+            email=email.strip().lower(),
+            password_hash=hash_password(password),
+            role=role,
+            hostel_block=hostel_block,
+            room_no=room_no,
+            phone=phone,
+            canteen_balance_paise=canteen_balance_paise,
+            is_demo=False,
+            created_at=client.app.dependency_overrides[get_utc_now](),  # type: ignore[union-attr]
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+        return create_access_token(user), user.id
+    finally:
+        db.close()
 
 
 def _create_meal(
@@ -1013,11 +1038,25 @@ def test_auth_rbac_and_waste_analytics(env: dict[str, object]) -> None:
     stu_token = demo_stu.json()["access_token"]
     mgr_token = demo_mgr.json()["access_token"]
 
-    # Duplicate email registration returns 409; wrong password returns 401.
-    _register(client, "dup@platewise.test", role="student", password="ValidPassword1")
+    # Public self-signup is disabled (403); manager duplicate email provisioning returns 409.
+    assert (
+        client.post(
+            "/api/auth/register",
+            json={"name": "Blocked", "email": "blocked@platewise.test", "password": "ValidPassword1"},
+        ).status_code
+        == 403
+    )
+    _register(client, "dup@platewise.test", role="student", password="ValidPassword1", student_id="HS-DUP-1")
     dup = client.post(
-        "/api/auth/register",
-        json={"name": "Dup", "email": "DUP@platewise.test", "password": "ValidPassword1"},
+        "/api/manager/users",
+        headers=_auth_header(mgr_token),
+        json={
+            "student_id": "HS-DUP-2",
+            "name": "Dup",
+            "email": "DUP@platewise.test",
+            "password": "ValidPassword1",
+            "role": "student",
+        },
     )
     assert dup.status_code == 409
     assert client.post("/api/auth/login", json={"email": "dup@platewise.test", "password": "wrong"}).status_code == 401
@@ -1180,33 +1219,20 @@ def test_ui_support_endpoints_and_seed_idempotency(env: dict[str, object]) -> No
 
 
 def test_register_confirm_password_validation(env: dict[str, object]) -> None:
-    """Reject mismatched confirm_password with 422 and allow matching or omitted confirmation."""
+    """Public /api/auth/register is disabled (403); only Managers/Admins can provision accounts."""
     client: TestClient = env["client"]  # type: ignore[assignment]
 
-    mismatch = client.post(
+    blocked = client.post(
         "/api/auth/register",
         json={
-            "name": "Mismatch User",
-            "email": "mismatch@platewise.test",
-            "password": "Password123",
-            "confirm_password": "Password124",
-            "role": "student",
-        },
-    )
-    assert mismatch.status_code == 422
-    assert "Passwords do not match" in mismatch.text
-
-    matched = client.post(
-        "/api/auth/register",
-        json={
-            "name": "Matched User",
-            "email": "matched@platewise.test",
+            "name": "Self Signup User",
+            "email": "selfsignup@platewise.test",
             "password": "Password123",
             "confirm_password": "Password123",
             "role": "student",
         },
     )
-    assert matched.status_code == 201
+    assert blocked.status_code == 403
 
 
 def test_daily_meal_polls_notifications_and_tie_handling(env: dict[str, object]) -> None:
@@ -1585,11 +1611,28 @@ def test_complaints_chief_warden_and_odisha_fscw_escalation(env: dict[str, objec
         == 400
     )
 
-    # Manager resolves -> notifies student; cannot escalate resolved complaint.
-    resolved = client.post(
+    # Manager CANNOT mark resolved (422) — only posts Action Taken; student confirms resolution.
+    mgr_resolve_blocked = client.post(
         f"/api/manager/complaints/{cid}/respond",
         headers=_auth_header(mgr_token),
-        json={"status": "resolved", "manager_response": "Cooler sanitized and filter replaced."},
+        json={"status": "resolved", "manager_response": "Trying to close directly."},
+    )
+    assert mgr_resolve_blocked.status_code == 422
+
+    acted = client.post(
+        f"/api/manager/complaints/{cid}/respond",
+        headers=_auth_header(mgr_token),
+        json={"status": "action_taken", "manager_response": "Cooler sanitized and filter replaced."},
+    )
+    # Escalation badge stays preserved until the student confirms resolution.
+    assert acted.status_code == 200
+    assert acted.json()["status"] == "escalated_fscw"
+    assert acted.json()["manager_response"] == "Cooler sanitized and filter replaced."
+
+    resolved = client.post(
+        f"/api/complaints/{cid}/resolve",
+        headers=_auth_header(stu_token),
+        json={"action": "confirm_resolve"},
     )
     assert resolved.status_code == 200 and resolved.json()["status"] == "resolved"
     assert (
@@ -1600,8 +1643,8 @@ def test_complaints_chief_warden_and_odisha_fscw_escalation(env: dict[str, objec
         ).status_code
         == 400
     )
-    stu_notifs = client.get("/api/notifications", headers=_auth_header(stu_token)).json()
-    assert stu_notifs["items"][0]["notif_type"] == "complaint_resolved"
+    mgr_notifs = client.get("/api/notifications", headers=_auth_header(mgr_token)).json()
+    assert mgr_notifs["items"][0]["notif_type"] == "complaint_resolved"
 
 
 def test_skip_reason_missed_meal_care_and_strict_charter(env: dict[str, object]) -> None:
@@ -2561,74 +2604,45 @@ def test_today_prep_unresponsive_nudges_and_mark_response(env: dict[str, object]
     clock.set(datetime(2026, 12, 20, 8, 0, 0, tzinfo=timezone.utc))
 
     mgr_token, _ = _register(client, "mgr@platewise.test", role="manager", name="Manager")
-    s1_reg = client.post(
-        "/api/auth/register",
-        json={
-            "name": "Aarav Sharma",
-            "email": "aarav@platewise.test",
-            "password": "StrongPass123",
-            "confirm_password": "StrongPass123",
-            "role": "student",
-            "hostel_block": "Block A",
-            "room_no": "101",
-            "phone": "+91 98200 10001",
-        },
+    s1_token, s1_id = _register(
+        client,
+        "aarav@platewise.test",
+        role="student",
+        name="Aarav Sharma",
+        hostel_block="Block A",
+        room_no="101",
+        phone="+91 98200 10001",
     )
-    assert s1_reg.status_code == 201
-    s1_token = s1_reg.json()["access_token"]
-    s1_id = s1_reg.json()["user"]["id"]
-    assert s1_reg.json()["user"]["phone"] == "+91 98200 10001"
+    assert client.get("/api/auth/me", headers=_auth_header(s1_token)).json()["phone"] == "+91 98200 10001"
 
-    s2_reg = client.post(
-        "/api/auth/register",
-        json={
-            "name": "Diya Nair",
-            "email": "diya@platewise.test",
-            "password": "StrongPass123",
-            "confirm_password": "StrongPass123",
-            "role": "student",
-            "hostel_block": "Block B",
-            "room_no": "202",
-            "phone": "+91 98200 10002",
-        },
+    s2_token, _ = _register(
+        client,
+        "diya@platewise.test",
+        role="student",
+        name="Diya Nair",
+        hostel_block="Block B",
+        room_no="202",
+        phone="+91 98200 10002",
     )
-    assert s2_reg.status_code == 201
-    s2_token = s2_reg.json()["access_token"]
-
-    s3_reg = client.post(
-        "/api/auth/register",
-        json={
-            "name": "Rohan Verma",
-            "email": "rohan@platewise.test",
-            "password": "StrongPass123",
-            "confirm_password": "StrongPass123",
-            "role": "student",
-            "hostel_block": "Block C",
-            "room_no": "303",
-            "phone": "+91 98200 10003",
-        },
+    s3_token, s3_id = _register(
+        client,
+        "rohan@platewise.test",
+        role="student",
+        name="Rohan Verma",
+        hostel_block="Block C",
+        room_no="303",
+        phone="+91 98200 10003",
     )
-    assert s3_reg.status_code == 201
-    s3_token = s3_reg.json()["access_token"]
-    s3_id = s3_reg.json()["user"]["id"]
-
     # Fourth student stays unresponded until calling mark-response('skipped').
-    s4_reg = client.post(
-        "/api/auth/register",
-        json={
-            "name": "Meera Das",
-            "email": "meera@platewise.test",
-            "password": "StrongPass123",
-            "confirm_password": "StrongPass123",
-            "role": "student",
-            "hostel_block": "Block A",
-            "room_no": "104",
-            "phone": "+91 98200 10004",
-        },
+    s4_token, s4_id = _register(
+        client,
+        "meera@platewise.test",
+        role="student",
+        name="Meera Das",
+        hostel_block="Block A",
+        room_no="104",
+        phone="+91 98200 10004",
     )
-    assert s4_reg.status_code == 201
-    s4_token = s4_reg.json()["access_token"]
-    s4_id = s4_reg.json()["user"]["id"]
 
     # Create all 4 of today's meals (2026-12-20 IST).
     _create_meal(
@@ -3061,3 +3075,374 @@ def test_sde4_audit_rbac_idor_qr_demo_indexes_and_utc(
     assert t_now.endswith(("Z", "+00:00"))
     up_meal = client.get("/api/meals/upcoming", headers=_auth_header(s1_token)).json()[0]
     assert up_meal["cutoff_at"].endswith(("Z", "+00:00"))
+
+
+def test_provisioning_day_scholar_canteen_sla_and_pdf_export(env: dict[str, object]) -> None:
+    """Verify manager-only provisioning, Day Scholar Canteen QR Pass, SLA ownership, and PDF export."""
+    client: TestClient = env["client"]  # type: ignore[assignment]
+    clock: MutableClock = env["clock"]  # type: ignore[assignment]
+    session_factory: sessionmaker[Session] = env["SessionLocal"]  # type: ignore[assignment]
+
+    # 1. Public self-signup disabled (403); Manager provisions Hostel Student & Day Scholar.
+    assert (
+        client.post(
+            "/api/auth/register",
+            json={"name": "Nope", "email": "nope@platewise.test", "password": "StrongPass123"},
+        ).status_code
+        == 403
+    )
+
+    mgr_token, _ = _register(client, "admin@platewise.test", role="manager", name="Admin Manager")
+    hs_resp = client.post(
+        "/api/manager/users",
+        headers=_auth_header(mgr_token),
+        json={
+            "student_id": "HS-2026-101",
+            "name": "Hostel Priya",
+            "email": "priya.hs@platewise.test",
+            "password": "StrongPass123",
+            "role": "student",
+            "hostel_block": "Block A",
+            "room_no": "105",
+        },
+    )
+    assert hs_resp.status_code == 201 and hs_resp.json()["student_id"] == "HS-2026-101"
+
+    ds_resp = client.post(
+        "/api/manager/users",
+        headers=_auth_header(mgr_token),
+        json={
+            "student_id": "DS-2026-101",
+            "name": "Day Scholar Raj",
+            "email": "raj.ds@platewise.test",
+            "password": "StrongPass123",
+            "role": "day_scholar",
+            "initial_canteen_balance_paise": 25000,
+        },
+    )
+    assert ds_resp.status_code == 201 and ds_resp.json()["canteen_balance_paise"] == 25000
+
+    # Duplicate student_id or email -> 409; non-manager cannot provision (403).
+    assert (
+        client.post(
+            "/api/manager/users",
+            headers=_auth_header(mgr_token),
+            json={
+                "student_id": "DS-2026-101",
+                "name": "Dup ID",
+                "email": "dupid@platewise.test",
+                "password": "StrongPass123",
+                "role": "day_scholar",
+            },
+        ).status_code
+        == 409
+    )
+
+    # 2. Login expected_role mismatch returns 403; matching role succeeds.
+    assert (
+        client.post(
+            "/api/auth/login",
+            json={
+                "email": "raj.ds@platewise.test",
+                "password": "StrongPass123",
+                "expected_role": "student",
+            },
+        ).status_code
+        == 403
+    )
+    hs_token = client.post(
+        "/api/auth/login",
+        json={
+            "email": "priya.hs@platewise.test",
+            "password": "StrongPass123",
+            "expected_role": "student",
+        },
+    ).json()["access_token"]
+    ds_token = client.post(
+        "/api/auth/login",
+        json={
+            "email": "raj.ds@platewise.test",
+            "password": "StrongPass123",
+            "expected_role": "day_scholar",
+        },
+    ).json()["access_token"]
+    assert (
+        client.post(
+            "/api/manager/users",
+            headers=_auth_header(hs_token),
+            json={
+                "student_id": "HS-BAD",
+                "name": "Bad",
+                "email": "bad@platewise.test",
+                "password": "StrongPass123",
+                "role": "student",
+            },
+        ).status_code
+        == 403
+    )
+
+    # 3. Strict RBAC separation between Day Scholar and Hostel Student.
+    for hostel_path in (
+        "/api/meals/upcoming",
+        "/api/wallet",
+        "/api/polls",
+        "/api/special-requests",
+        "/api/complaints",
+        "/api/complaints/contacts",
+        "/api/care-requests",
+        "/api/wallet/topups",
+    ):
+        assert client.get(hostel_path, headers=_auth_header(ds_token)).status_code == 403, hostel_path
+    assert client.get("/api/canteen/pass", headers=_auth_header(hs_token)).status_code == 403
+    assert (
+        client.post(
+            "/api/canteen/topup",
+            headers=_auth_header(hs_token),
+            json={"amount_paise": 5000},
+        ).status_code
+        == 403
+    )
+
+    # 4. Day Scholar Canteen QR Pass: top-up, owner scan, rotate QR, freeze/unfreeze, share pass, revoke.
+    ds_pass = client.get("/api/canteen/pass", headers=_auth_header(ds_token)).json()
+    assert ds_pass["pass_status"] == "active" and ds_pass["balance_paise"] == 25000
+    old_qr = ds_pass["qr_token"]
+
+    topped = client.post(
+        "/api/canteen/topup",
+        headers=_auth_header(ds_token),
+        json={"amount_paise": 10000},
+    ).json()
+    assert topped["balance_paise"] == 35000
+
+    scan1 = client.post(
+        "/api/manager/canteen/redeem",
+        headers=_auth_header(mgr_token),
+        json={"code": old_qr, "amount_paise": 6000, "note": "Thali"},
+    )
+    assert scan1.status_code == 200 and scan1.json()["balance_after_paise"] == 29000
+
+    # Rotate QR invalidates old QR screenshot.
+    rotated = client.post("/api/canteen/rotate-qr", headers=_auth_header(ds_token)).json()
+    assert (
+        client.post(
+            "/api/manager/canteen/redeem",
+            headers=_auth_header(mgr_token),
+            json={"code": old_qr, "amount_paise": 2000},
+        ).status_code
+        == 400
+    )
+
+    # Freeze blocks scans until unfrozen.
+    assert client.post("/api/canteen/freeze", headers=_auth_header(ds_token), json={"frozen": True}).json()["pass_status"] == "frozen"
+    assert (
+        client.post(
+            "/api/manager/canteen/redeem",
+            headers=_auth_header(mgr_token),
+            json={"code": rotated["qr_token"], "amount_paise": 2000},
+        ).status_code
+        == 400
+    )
+    client.post("/api/canteen/freeze", headers=_auth_header(ds_token), json={"frozen": False})
+
+    # Shared pass: cap check, single-use redemption, reuse rejection, revoke + IDOR rejection.
+    sp = client.post(
+        "/api/canteen/shares",
+        headers=_auth_header(ds_token),
+        json={"max_amount_paise": 10000, "expires_in_minutes": 60, "single_use": True, "recipient_label": "Friend"},
+    ).json()
+    assert sp["share_code"].startswith("CS-")
+    assert (
+        client.post(
+            "/api/manager/canteen/redeem",
+            headers=_auth_header(mgr_token),
+            json={"code": sp["share_code"], "amount_paise": 15000},
+        ).status_code
+        == 402
+    )
+    used = client.post(
+        "/api/manager/canteen/redeem",
+        headers=_auth_header(mgr_token),
+        json={"code": sp["share_code"], "amount_paise": 8000},
+    )
+    assert used.status_code == 200 and used.json()["balance_after_paise"] == 21000
+    assert (
+        client.post(
+            "/api/manager/canteen/redeem",
+            headers=_auth_header(mgr_token),
+            json={"code": sp["share_code"], "amount_paise": 1000},
+        ).status_code
+        == 400
+    )
+
+    ds2_token, _ = _register(client, "other.ds@platewise.test", role="day_scholar", name="Other DS", canteen_balance_paise=10000)
+    sp2 = client.post(
+        "/api/canteen/shares",
+        headers=_auth_header(ds_token),
+        json={"max_amount_paise": 5000, "expires_in_minutes": 30, "single_use": True},
+    ).json()
+    assert client.post(f"/api/canteen/shares/{sp2['id']}/revoke", headers=_auth_header(ds2_token)).status_code == 403
+    assert client.post(f"/api/canteen/shares/{sp2['id']}/revoke", headers=_auth_header(ds_token)).json()["status"] == "revoked"
+    assert (
+        client.post(
+            "/api/manager/canteen/redeem",
+            headers=_auth_header(mgr_token),
+            json={"code": sp2["share_code"], "amount_paise": 1000},
+        ).status_code
+        == 400
+    )
+
+    # Expired shared pass rejected.
+    with session_factory() as db:
+        exp_sp = CanteenSharedPass(
+            owner_user_id=ds_resp.json()["id"],
+            share_code="CS-EXPIRED-TEST-0001",
+            max_amount_paise=5000,
+            spent_paise=0,
+            single_use=True,
+            expires_at=clock.now() - timedelta(minutes=5),
+            status="active",
+            created_at=clock.now() - timedelta(hours=1),
+        )
+        db.add(exp_sp)
+        db.commit()
+    assert (
+        client.post(
+            "/api/manager/canteen/redeem",
+            headers=_auth_header(mgr_token),
+            json={"code": "CS-EXPIRED-TEST-0001", "amount_paise": 1000},
+        ).status_code
+        == 400
+    )
+
+    # Concurrent double-spend guard on ₹100 balance (2 parallel ₹80 charges -> exactly 1 succeeds).
+    ds2_qr = client.get("/api/canteen/pass", headers=_auth_header(ds2_token)).json()["qr_token"]
+
+    def _charge() -> int:
+        return client.post(
+            "/api/manager/canteen/redeem",
+            headers=_auth_header(mgr_token),
+            json={"code": ds2_qr, "amount_paise": 8000},
+        ).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        statuses = list(pool.map(lambda _i: _charge(), range(2)))
+    assert sorted(statuses) == [200, 402]
+    assert client.get("/api/canteen/pass", headers=_auth_header(ds2_token)).json()["balance_paise"] == 2000
+
+    # Append-only CanteenTransaction immutability guard.
+    with session_factory() as db:
+        tx_row = db.execute(select(CanteenTransaction).limit(1)).scalar_one()
+        tx_row.note = "tampered"
+        with pytest.raises(ImmutableLedgerError):
+            db.flush()
+        db.rollback()
+
+    # 5. Student-controlled issue resolution & 7-day SLA auto-escalation.
+    other_hs_token, _ = _register(client, "other.hs@platewise.test", role="student", name="Other HS")
+    c_new = client.post(
+        "/api/complaints",
+        headers=_auth_header(hs_token),
+        json={
+            "category": "hygiene",
+            "severity": "high",
+            "title": "Plate dryer broken",
+            "description": "Dining hall plate dryer has been non-functional since morning.",
+        },
+    ).json()
+    cid = c_new["id"]
+    # Manager blocked from resolving directly (422), allowed action_taken (200).
+    assert (
+        client.post(
+            f"/api/manager/complaints/{cid}/respond",
+            headers=_auth_header(mgr_token),
+            json={"status": "resolved", "manager_response": "Done"},
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            f"/api/manager/complaints/{cid}/respond",
+            headers=_auth_header(mgr_token),
+            json={"status": "action_taken", "manager_response": "Technician replaced heating coil."},
+        ).json()["status"]
+        == "action_taken"
+    )
+    # IDOR: another student cannot resolve someone else's issue (403).
+    assert (
+        client.post(
+            f"/api/complaints/{cid}/resolve",
+            headers=_auth_header(other_hs_token),
+            json={"action": "confirm_resolve"},
+        ).status_code
+        == 403
+    )
+    # Follow-up reopens to open; confirm_resolve closes to resolved.
+    fu = client.post(
+        f"/api/complaints/{cid}/resolve",
+        headers=_auth_header(hs_token),
+        json={"action": "follow_up", "note": "Still slightly damp on rack 2"},
+    )
+    assert fu.status_code == 200 and fu.json()["status"] == "open"
+    closed = client.post(
+        f"/api/complaints/{cid}/resolve",
+        headers=_auth_header(hs_token),
+        json={"action": "confirm_resolve"},
+    )
+    assert closed.status_code == 200 and closed.json()["status"] == "resolved"
+
+    # Overdue 7-day SLA auto-escalates and pins to top of manager queue.
+    with session_factory() as db:
+        old_c = Complaint(
+            student_id=hs_resp.json()["id"],
+            category="food_quality",
+            severity="urgent",
+            title="Stale breakfast bread",
+            description="Bread served past expiry window eight days ago.",
+            status="open",
+            created_at=clock.now() - timedelta(days=8),
+            updated_at=clock.now() - timedelta(days=8),
+        )
+        db.add(old_c)
+        db.commit()
+        old_cid = old_c.id
+
+    mgr_list = client.get("/api/complaints", headers=_auth_header(mgr_token)).json()
+    assert mgr_list[0]["id"] == old_cid
+    assert mgr_list[0]["status"] == "escalated_overdue"
+    assert mgr_list[0]["is_overdue"] is True
+    assert len(mgr_list[0]["escalation_logs"]) == 1
+    assert mgr_list[0]["escalation_logs"][0]["trigger_type"] == "auto_7day_sla"
+    with session_factory() as db:
+        assert (
+            db.execute(
+                select(ComplaintEscalationLog).where(ComplaintEscalationLog.complaint_id == old_cid)
+            ).scalar_one()
+            is not None
+        )
+
+    # 6. Manager PDF Export: RBAC, date validation, and valid PDF 1.4 bytes for all 3 report types.
+    for non_mgr in (hs_token, ds_token):
+        assert (
+            client.get(
+                "/api/manager/reports/export-pdf?report_type=meals_polls&from_date=2026-12-01&to_date=2026-12-20",
+                headers=_auth_header(non_mgr),
+            ).status_code
+            == 403
+        )
+    assert (
+        client.get(
+            "/api/manager/reports/export-pdf?report_type=meals_polls&from_date=2026-12-25&to_date=2026-12-20",
+            headers=_auth_header(mgr_token),
+        ).status_code
+        == 400
+    )
+    for rtype in ("meals_polls", "canteen_ledger", "issues_sla"):
+        pdf_resp = client.get(
+            f"/api/manager/reports/export-pdf?report_type={rtype}&from_date=2026-12-01&to_date=2026-12-20",
+            headers=_auth_header(mgr_token),
+        )
+        assert pdf_resp.status_code == 200, f"{rtype}: {pdf_resp.text}"
+        assert pdf_resp.headers["content-type"].startswith("application/pdf")
+        assert pdf_resp.content.startswith(b"%PDF-1.4")
+        assert b"%%EOF" in pdf_resp.content[-32:]

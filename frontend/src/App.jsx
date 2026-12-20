@@ -3,10 +3,13 @@ import {
   BarChart3,
   CalendarDays,
   ChefHat,
+  History,
   LayoutDashboard,
   QrCode,
   ScanLine,
+  Share2,
   ShieldAlert,
+  Users,
   UtensilsCrossed,
   Vote,
   Wallet,
@@ -21,8 +24,10 @@ import { useToast } from './context/ToastContext';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { ComplaintsPage } from './pages/ComplaintsPage';
 import { CounterScanner } from './pages/CounterScanner';
+import { DayScholarDashboard } from './pages/DayScholarDashboard';
 import { LoginPage } from './pages/LoginPage';
 import { ManagerPrepBoard } from './pages/ManagerPrepBoard';
+import { ManagerUsersPage } from './pages/ManagerUsersPage';
 import { MenuManagerPage } from './pages/MenuManagerPage';
 import { PollsPage } from './pages/PollsPage';
 import { SpecialRequestsPage } from './pages/SpecialRequestsPage';
@@ -34,6 +39,7 @@ export default function App() {
   const { user, token, isAuthenticated, updateUser, logout } = useAuth();
   const { showToast } = useToast();
   const [studentTab, setStudentTab] = useState('meals');
+  const [dayScholarTab, setDayScholarTab] = useState('pass');
   const [managerTab, setManagerTab] = useState('prep');
   const [scannerMealId, setScannerMealId] = useState(null);
   const [qrModalMeal, setQrModalMeal] = useState(null);
@@ -135,6 +141,7 @@ export default function App() {
     (n) => !n.is_read && n.notif_type.startsWith('poll_'),
   ).length;
   const isManager = user.role === 'manager';
+  const isDayScholar = user.role === 'day_scholar';
   const unreadRequestCount = notifications.items.filter(
     (n) =>
       !n.is_read &&
@@ -145,6 +152,9 @@ export default function App() {
     (n) =>
       !n.is_read &&
       (n.notif_type === 'wallet_topup_approved' || n.notif_type === 'wallet_topup_rejected'),
+  ).length;
+  const unreadCanteenCount = notifications.items.filter(
+    (n) => !n.is_read && n.notif_type.startsWith('canteen_'),
   ).length;
   const unreadComplaintCount = notifications.items.filter(
     (n) =>
@@ -163,18 +173,25 @@ export default function App() {
         { id: 'complaints', label: 'Complaints', icon: ShieldAlert, badge: unreadComplaintCount },
         { id: 'analytics', label: 'Analytics', icon: BarChart3 },
         { id: 'menu', label: 'Menu', icon: UtensilsCrossed },
+        { id: 'users', label: 'Users', icon: Users },
       ]
-    : [
-        { id: 'meals', label: 'Meals', icon: CalendarDays, badge: unreadMealCount },
-        { id: 'polls', label: 'Polls', icon: Vote, badge: unreadPollCount },
-        { id: 'requests', label: 'Requests', icon: ChefHat, badge: unreadRequestCount },
-        { id: 'complaints', label: 'Complaints', icon: ShieldAlert, badge: unreadComplaintCount },
-        { id: 'qr', label: 'My QR', icon: QrCode },
-        { id: 'wallet', label: 'Wallet', icon: Wallet, badge: unreadWalletCount },
-      ];
+    : isDayScholar
+      ? [
+          { id: 'pass', label: 'Canteen Pass', icon: QrCode },
+          { id: 'share', label: 'Share Pass', icon: Share2 },
+          { id: 'transactions', label: 'Transactions', icon: History, badge: unreadCanteenCount },
+        ]
+      : [
+          { id: 'meals', label: 'Meals', icon: CalendarDays, badge: unreadMealCount },
+          { id: 'polls', label: 'Polls', icon: Vote, badge: unreadPollCount },
+          { id: 'requests', label: 'Requests', icon: ChefHat, badge: unreadRequestCount },
+          { id: 'complaints', label: 'Complaints', icon: ShieldAlert, badge: unreadComplaintCount },
+          { id: 'qr', label: 'My QR', icon: QrCode },
+          { id: 'wallet', label: 'Wallet', icon: Wallet, badge: unreadWalletCount },
+        ];
 
-  const activeTab = isManager ? managerTab : studentTab;
-  const onSelectTab = isManager ? setManagerTab : setStudentTab;
+  const activeTab = isManager ? managerTab : isDayScholar ? dayScholarTab : studentTab;
+  const onSelectTab = isManager ? setManagerTab : isDayScholar ? setDayScholarTab : setStudentTab;
 
   return (
     <div className="min-h-screen bg-stone-50 text-stone-900">
@@ -188,12 +205,18 @@ export default function App() {
         notifications={notifications}
         onMarkNotifRead={handleMarkNotifRead}
         onMarkAllNotifRead={handleMarkAllNotifRead}
-        onConfirmMeal={!isManager ? handleConfirmMealFromBell : undefined}
+        onConfirmMeal={!isManager && !isDayScholar ? handleConfirmMealFromBell : undefined}
       />
 
       <main className="pb-20 xl:pb-0">
         <div key={`${user.role}-${activeTab}`} className="animate-fade-in-up">
-          {!isManager ? (
+          {isDayScholar ? (
+            <DayScholarDashboard
+              token={token}
+              activeTab={dayScholarTab}
+              onNotificationsChange={loadNotifications}
+            />
+          ) : !isManager ? (
             <>
               {studentTab === 'meals' && (
                 <StudentDashboard
@@ -266,6 +289,7 @@ export default function App() {
               )}
               {managerTab === 'analytics' && <AnalyticsPage token={token} />}
               {managerTab === 'menu' && <MenuManagerPage token={token} />}
+              {managerTab === 'users' && <ManagerUsersPage token={token} />}
             </>
           )}
         </div>

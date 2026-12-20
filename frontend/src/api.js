@@ -56,8 +56,7 @@ export async function apiRequest(path, { method = 'GET', token, body } = {}) {
 }
 
 export const api = {
-  // Auth
-  register: (payload) => apiRequest('/api/auth/register', { method: 'POST', body: payload }),
+  // Auth (public self-signup is disabled; managers provision accounts via /api/manager/users)
   login: (payload) => apiRequest('/api/auth/login', { method: 'POST', body: payload }),
   demoLogin: (role) => apiRequest('/api/auth/demo', { method: 'POST', body: { role } }),
   getMe: (token) => apiRequest('/api/auth/me', { token }),
@@ -207,6 +206,76 @@ export const api = {
       token,
       body: payload,
     }),
+  resolveComplaintByStudent: (token, complaintId, payload) =>
+    apiRequest(`/api/complaints/${complaintId}/resolve`, {
+      method: 'POST',
+      token,
+      body: payload,
+    }),
+
+  // Admin / Manager User Provisioning
+  getManagedUsers: (token, role = 'all') =>
+    apiRequest(`/api/manager/users?role=${encodeURIComponent(role)}`, { token }),
+  provisionUser: (token, payload) =>
+    apiRequest('/api/manager/users', { method: 'POST', token, body: payload }),
+
+  // Day Scholar Canteen QR Pass
+  getCanteenPass: (token) => apiRequest('/api/canteen/pass', { token }),
+  topupCanteen: (token, amountPaise, note = null) =>
+    apiRequest('/api/canteen/topup', {
+      method: 'POST',
+      token,
+      body: { amount_paise: amountPaise, ...(note ? { note } : {}) },
+    }),
+  freezeCanteenPass: (token, frozen) =>
+    apiRequest('/api/canteen/freeze', {
+      method: 'POST',
+      token,
+      body: { frozen },
+    }),
+  rotateCanteenQr: (token) => apiRequest('/api/canteen/rotate-qr', { method: 'POST', token }),
+  createCanteenShare: (token, payload) =>
+    apiRequest('/api/canteen/shares', { method: 'POST', token, body: payload }),
+  revokeCanteenShare: (token, shareId) =>
+    apiRequest(`/api/canteen/shares/${shareId}/revoke`, { method: 'POST', token }),
+  getCanteenTransactions: (token) => apiRequest('/api/canteen/transactions', { token }),
+  redeemCanteenQr: (token, payload) =>
+    apiRequest('/api/manager/canteen/redeem', { method: 'POST', token, body: payload }),
+  getManagerCanteenLedger: (token) => apiRequest('/api/manager/canteen/ledger', { token }),
+
+  // Manager PDF Report Export
+  exportReportPdf: async (token, reportType, fromDate, toDate) => {
+    const query = new URLSearchParams({
+      report_type: reportType,
+      from_date: fromDate,
+      to_date: toDate,
+    });
+    const response = await fetch(`${API_BASE}/api/manager/reports/export-pdf?${query.toString()}`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/pdf',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    if (!response.ok) {
+      if (response.status === 401 && token && onUnauthorizedHandler) {
+        onUnauthorizedHandler();
+      }
+      let msg = `Export failed (${response.status})`;
+      try {
+        const errJson = await response.json();
+        if (errJson?.detail) msg = String(errJson.detail);
+      } catch {
+        // Fallback to status message.
+      }
+      throw new ApiError(msg, response.status);
+    }
+    const blob = await response.blob();
+    const disp = response.headers.get('Content-Disposition') || '';
+    const match = disp.match(/filename="([^"]+)"/i);
+    const filename = match?.[1] || `platewise-${reportType}-${fromDate}_to_${toDate}.pdf`;
+    return { blob, filename };
+  },
 
   // Strict Charter, Missed-Meal Care & Welfare Summary
   getCharter: () => apiRequest('/api/welfare/charter'),

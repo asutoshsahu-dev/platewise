@@ -11,11 +11,13 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Leaf, RefreshCw, TrendingDown } from 'lucide-react';
+import { FileDown, Leaf, RefreshCw, TrendingDown } from 'lucide-react';
 import { api } from '../api';
+import { ExportPdfModal } from '../components/ExportPdfModal';
 import {
   GLASS_NEUTRAL_BTN_CLS,
   GlassSelect,
+  SEMANTIC_GREEN_BTN_CLS,
   SEMANTIC_GREEN_SUBMIT_CLS,
 } from '../components/GlassControls';
 import { AnalyticsSkeleton } from '../components/Skeletons';
@@ -31,6 +33,7 @@ export function AnalyticsPage({ token }) {
   const [error, setError] = useState('');
   const [wasteForm, setWasteForm] = useState({ mealId: '', cookedKg: '', leftoverKg: '', notes: '' });
   const [saving, setSaving] = useState(false);
+  const [showExportPdf, setShowExportPdf] = useState(false);
 
   const loadAll = useCallback(async () => {
     setError('');
@@ -102,20 +105,33 @@ export function AnalyticsPage({ token }) {
             Smart demand forecast, no-show buffers, and waste trends.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={loadAll}
-          className={`inline-flex min-h-[40px] items-center gap-2 px-4 text-sm font-medium ${GLASS_NEUTRAL_BTN_CLS}`}
-        >
-          <RefreshCw className="h-4 w-4" aria-hidden="true" />
-          Refresh
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowExportPdf(true)}
+            className={`inline-flex min-h-[40px] items-center gap-1.5 px-4 text-sm font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
+          >
+            <FileDown className="h-4 w-4" aria-hidden="true" />
+            Export PDF
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              await loadAll();
+              showToast({ tone: 'stone', text: 'Analytics refreshed.' });
+            }}
+            className={`inline-flex min-h-[40px] items-center gap-2 px-4 text-sm font-medium ${GLASS_NEUTRAL_BTN_CLS}`}
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {error && (
         <p
           role="alert"
-          className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+          className="animate-fade-in-up mt-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
         >
           {error}
         </p>
@@ -128,7 +144,10 @@ export function AnalyticsPage({ token }) {
           <section className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
               <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-stone-500">
-                <Leaf className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                <Leaf
+                  className="h-3.5 w-3.5 text-emerald-600"
+                  aria-hidden="true"
+                />
                 Food Waste Prevented
               </p>
               <p className="pw-heading mt-2 text-3xl font-extrabold tabular-nums text-stone-900">
@@ -149,7 +168,10 @@ export function AnalyticsPage({ token }) {
             </div>
             <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
               <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-stone-500">
-                <TrendingDown className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
+                <TrendingDown
+                  className="h-3.5 w-3.5 text-amber-600"
+                  aria-hidden="true"
+                />
                 Logged Meals Tracked
               </p>
               <p className="pw-heading mt-2 text-3xl font-extrabold tabular-nums text-stone-900">
@@ -160,7 +182,7 @@ export function AnalyticsPage({ token }) {
           </section>
 
           <section className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
+            <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs transition-colors duration-200 hover:border-stone-300">
               <h2 className="text-lg font-semibold text-stone-900">7-Day Demand Forecast</h2>
               <p className="text-xs text-stone-600">
                 Predicted plates (emerald) vs full hostel capacity (dashed stone line).
@@ -172,7 +194,10 @@ export function AnalyticsPage({ token }) {
                   </p>
                 ) : (
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={forecastData} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
+                    <BarChart
+                      data={forecastData}
+                      margin={{ top: 10, right: 12, left: -16, bottom: 0 }}
+                    >
                       <CartesianGrid strokeDasharray="3 3" stroke="#e7e5e4" />
                       <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#57534e' }} />
                       <YAxis
@@ -185,17 +210,27 @@ export function AnalyticsPage({ token }) {
                           y={maxCapacity}
                           stroke="#a8a29e"
                           strokeDasharray="4 4"
-                          label={{ value: 'Capacity', position: 'insideTopRight', fontSize: 11, fill: '#57534e' }}
+                          label={{
+                            value: 'Capacity',
+                            position: 'insideTopRight',
+                            fontSize: 11,
+                            fill: '#57534e',
+                          }}
                         />
                       )}
-                      <Bar dataKey="estimated" name="Predicted Plates" fill="#059669" radius={[6, 6, 0, 0]} />
+                      <Bar
+                        dataKey="estimated"
+                        name="Predicted Plates"
+                        fill="#059669"
+                        radius={[6, 6, 0, 0]}
+                      />
                     </BarChart>
                   </ResponsiveContainer>
                 )}
               </div>
             </div>
 
-            <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
+            <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs transition-colors duration-200 hover:border-stone-300">
               <h2 className="text-lg font-semibold text-stone-900">Food Waste Trend (%)</h2>
               <p className="text-xs text-stone-600">Leftover percentage relative to cooked weight.</p>
               <div className="mt-4 h-64">
@@ -205,7 +240,10 @@ export function AnalyticsPage({ token }) {
                   </p>
                 ) : (
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={wasteData} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
+                    <AreaChart
+                      data={wasteData}
+                      margin={{ top: 10, right: 12, left: -16, bottom: 0 }}
+                    >
                       <defs>
                         <linearGradient id="wasteFill" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="5%" stopColor="#d97706" stopOpacity={0.28} />
@@ -300,7 +338,10 @@ export function AnalyticsPage({ token }) {
               {analytics?.top_skipped_meals.length ? (
                 <ul className="mt-3 divide-y divide-stone-100">
                   {analytics.top_skipped_meals.map((item) => (
-                    <li key={item.meal_id} className="flex items-start justify-between gap-3 py-3">
+                    <li
+                      key={item.meal_id}
+                      className="flex items-start justify-between gap-3 py-3"
+                    >
                       <div>
                         <p className="text-sm font-semibold text-stone-900">
                           {formatShortDate(item.meal_date)} · {formatMealType(item.meal_type)}
@@ -320,7 +361,7 @@ export function AnalyticsPage({ token }) {
 
             <form
               onSubmit={handleLogWaste}
-              className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs"
+              className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs transition-colors duration-200 hover:border-stone-300"
             >
               <h2 className="text-lg font-semibold text-stone-900">Log Post-Meal Waste</h2>
               <div className="mt-3 space-y-3">
@@ -353,11 +394,14 @@ export function AnalyticsPage({ token }) {
                       required
                       value={wasteForm.cookedKg}
                       onChange={(e) => setWasteForm((p) => ({ ...p, cookedKg: e.target.value }))}
-                      className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm tabular-nums text-stone-900"
+                      className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm tabular-nums text-stone-900 transition-colors duration-150 hover:border-stone-300"
                     />
                   </div>
                   <div>
-                    <label htmlFor="leftover-kg" className="block text-sm font-medium text-stone-700">
+                    <label
+                      htmlFor="leftover-kg"
+                      className="block text-sm font-medium text-stone-700"
+                    >
                       Leftover (kg)
                     </label>
                     <input
@@ -368,7 +412,7 @@ export function AnalyticsPage({ token }) {
                       required
                       value={wasteForm.leftoverKg}
                       onChange={(e) => setWasteForm((p) => ({ ...p, leftoverKg: e.target.value }))}
-                      className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm tabular-nums text-stone-900"
+                      className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm tabular-nums text-stone-900 transition-colors duration-150 hover:border-stone-300"
                     />
                   </div>
                 </div>
@@ -382,7 +426,7 @@ export function AnalyticsPage({ token }) {
                     value={wasteForm.notes}
                     onChange={(e) => setWasteForm((p) => ({ ...p, notes: e.target.value }))}
                     placeholder="e.g. Rainy evening"
-                    className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900"
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900 transition-colors duration-150 hover:border-stone-300"
                   />
                 </div>
                 <button
@@ -396,6 +440,13 @@ export function AnalyticsPage({ token }) {
             </form>
           </section>
         </>
+      )}
+      {showExportPdf && (
+        <ExportPdfModal
+          token={token}
+          defaultReportType="meals_polls"
+          onClose={() => setShowExportPdf(false)}
+        />
       )}
     </div>
   );

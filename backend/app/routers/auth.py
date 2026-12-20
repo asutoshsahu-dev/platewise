@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import os
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..auth import (
@@ -17,7 +15,7 @@ from ..auth import (
     hash_password,
     verify_password,
 )
-from ..database import ensure_utc, get_db, get_utc_now
+from ..database import get_db, get_utc_now
 from ..models import User
 from ..schemas import (
     AuthResponse,
@@ -34,50 +32,25 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
 def register(
-    payload: RegisterRequest,
-    db: Session = Depends(get_db),
-    now_utc: datetime = Depends(get_utc_now),
+    _payload: RegisterRequest,
+    _db: Session = Depends(get_db),
+    _now_utc: datetime = Depends(get_utc_now),
 ) -> AuthResponse:
-    if (
-        payload.role == "manager"
-        and os.getenv("ALLOW_MANAGER_REGISTRATION", "true").strip().lower() == "false"
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Self-registration as manager is disabled in this environment.",
-        )
-    effective_now = ensure_utc(now_utc)
-    existing = db.execute(select(User.id).where(User.email == payload.email)).scalar_one_or_none()
-    if existing is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="An account with this email already exists.",
-        )
-
-    user = User(
-        name=payload.name,
-        email=payload.email,
-        password_hash=hash_password(payload.password),
-        role=payload.role,
-        hostel_block=payload.hostel_block,
-        room_no=payload.room_no,
-        phone=payload.phone,
-        is_demo=False,
-        created_at=effective_now,
+    """Public self-registration is strictly disabled; accounts are provisioned by Managers."""
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail=(
+            "Public self-registration is disabled. Ask your Mess Manager / Admin to "
+            "provision your Hostel Student or Day Scholar account."
+        ),
     )
-    db.add(user)
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="An account with this email already exists.",
-        ) from None
-    db.refresh(user)
 
-    token = create_access_token(user)
-    return AuthResponse(access_token=token, user=UserOut.model_validate(user))
+
+_ROLE_LABELS = {
+    "student": "Hostel Student",
+    "day_scholar": "Day Scholar",
+    "manager": "Manager / Admin",
+}
 
 
 @router.post("/login", response_model=AuthResponse)
@@ -90,6 +63,13 @@ def login(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
+        )
+
+    if payload.expected_role is not None and user.role != payload.expected_role:
+        actual_label = _ROLE_LABELS.get(user.role, user.role)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"This account is registered as a {actual_label}. Please switch to the {actual_label} login tab.",
         )
 
     token = create_access_token(user)

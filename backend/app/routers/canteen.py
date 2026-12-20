@@ -1,0 +1,355 @@
+"""API routes for Admin/Manager account provisioning and Day Scholar Canteen QR Pass."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from ..auth import hash_password, require_day_scholar, require_manager
+from ..database import ensure_utc, get_db, get_utc_now
+from ..models import CanteenSharedPass, CanteenTransaction, User
+from ..schemas import (
+    CanteenFreezeRequest,
+    CanteenPassOut,
+    CanteenRedeemOut,
+    CanteenRedeemRequest,
+    CanteenShareCreateRequest,
+    CanteenSharedPassOut,
+    CanteenTopupRequest,
+    CanteenTransactionOut,
+    ProvisionUserRequest,
+    UserOut,
+    format_paise_rupees,
+)
+from ..services.canteen import (
+    LOW_BALANCE_THRESHOLD_PAISE,
+    CanteenPassView,
+    InvalidCanteenQRError,
+    create_shared_canteen_pass,
+    get_canteen_pass_view,
+    list_all_canteen_transactions,
+    redeem_canteen_qr,
+    revoke_shared_canteen_pass,
+    rotate_canteen_qr,
+    set_canteen_freeze,
+    topup_canteen_balance,
+)
+from ..services.ledger import (
+    ForbiddenError,
+    InsufficientCreditsError,
+    InvalidStateError,
+    NotFoundError,
+)
+
+router = APIRouter(prefix="/api", tags=["canteen-and-provisioning"])
+
+
+def _share_out(sp: CanteenSharedPass) -> CanteenSharedPassOut:
+    remaining = max(0, sp.max_amount_paise - sp.spent_paise)
+    return CanteenSharedPassOut(
+        id=sp.id,
+        owner_user_id=sp.owner_user_id,
+        share_code=sp.share_code,
+        recipient_label=sp.recipient_label,
+        max_amount_paise=sp.max_amount_paise,
+        max_amount_rupees=format_paise_rupees(sp.max_amount_paise),
+        spent_paise=sp.spent_paise,
+        spent_rupees=format_paise_rupees(sp.spent_paise),
+        remaining_paise=remaining,
+        remaining_rupees=format_paise_rupees(remaining),
+        single_use=bool(sp.single_use),
+        status=sp.status,
+        expires_at=ensure_utc(sp.expires_at),
+        created_at=ensure_utc(sp.created_at),
+        used_at=ensure_utc(sp.used_at) if sp.used_at else None,
+        revoked_at=ensure_utc(sp.revoked_at) if sp.revoked_at else None,
+    )
+
+
+def _tx_out(
+    tx: CanteenTransaction, *, share_code: str | None = None, student_name: str | None = None
+) -> CanteenTransactionOut:
+    return CanteenTransactionOut(
+        id=tx.id,
+        user_id=tx.user_id,
+        student_name=student_name,
+        shared_pass_id=tx.shared_pass_id,
+        share_code=share_code,
+        delta_paise=tx.delta_paise,
+        delta_rupees=format_paise_rupees(tx.delta_paise),
+        balance_after_paise=tx.balance_after_paise,
+        balance_after_rupees=format_paise_rupees(tx.balance_after_paise),
+        tx_type=tx.tx_type,
+        note=tx.note,
+        created_at=ensure_utc(tx.created_at),
+    )
+
+
+def _pass_out(view: CanteenPassView) -> CanteenPassOut:
+    u = view.user
+    return CanteenPassOut(
+        user_id=u.id,
+        student_id=u.student_id,
+        name=u.name,
+        email=u.email,
+        balance_paise=u.canteen_balance_paise,
+        balance_rupees=format_paise_rupees(u.canteen_balance_paise),
+        is_frozen=bool(u.canteen_frozen),
+        pass_status=view.pass_status,
+        qr_token=view.qr_token,
+        qr_version=int(u.canteen_qr_version or 1),
+        low_balance_threshold_paise=LOW_BALANCE_THRESHOLD_PAISE,
+        shared_passes=[_share_out(sp) for sp in view.shared_passes],
+        transactions=[_tx_out(tx, share_code=code) for tx, code in view.transactions],
+        server_now=view.effective_now,
+    )
+
+
+# --- Admin / Manager Account Provisioning ---
+
+
+@router.get("/manager/users", response_model=list[UserOut])
+def list_managed_users(
+    role: Literal["all", "student", "day_scholar", "manager"] = Query(default="all"),
+    _manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+) -> list[UserOut]:
+    stmt = select(User).order_by(User.created_at.desc(), User.id.desc())
+    if role != "all":
+        stmt = stmt.where(User.role == role)
+    users = db.execute(stmt).scalars().all()
+    return [UserOut.model_validate(u) for u in users]
+
+
+@router.post("/manager/users", response_model=UserOut, status_code=status.HTTP_201_CREATED)
+def provision_student_account(
+    payload: ProvisionUserRequest,
+    manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> UserOut:
+    effective_now = ensure_utc(now_utc)
+    duplicate = db.execute(
+        select(User.id).where(
+            or_(User.email == payload.email, User.student_id == payload.student_id)
+        )
+    ).scalar_one_or_none()
+    if duplicate is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email or Student ID already exists.",
+        )
+
+    starter_paise = payload.initial_canteen_balance_paise if payload.role == "day_scholar" else 0
+    user = User(
+        student_id=payload.student_id,
+        name=payload.name,
+        email=payload.email,
+        password_hash=hash_password(payload.password),
+        role=payload.role,
+        hostel_block=payload.hostel_block if payload.role == "student" else None,
+        room_no=payload.room_no if payload.role == "student" else None,
+        phone=payload.phone,
+        diet_preference=payload.diet_preference,
+        canteen_balance_paise=starter_paise,
+        canteen_frozen=False,
+        canteen_qr_version=1,
+        is_demo=False,
+        created_at=effective_now,
+    )
+    db.add(user)
+    try:
+        db.flush()
+        if starter_paise > 0:
+            db.add(
+                CanteenTransaction(
+                    user_id=user.id,
+                    delta_paise=starter_paise,
+                    balance_after_paise=starter_paise,
+                    tx_type="topup",
+                    note=f"Opening balance provisioned by {manager.name}",
+                    performed_by=manager.id,
+                    created_at=effective_now,
+                )
+            )
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email or Student ID already exists.",
+        ) from None
+    db.refresh(user)
+    return UserOut.model_validate(user)
+
+
+# --- Day Scholar Canteen QR Pass ---
+
+
+@router.get("/canteen/pass", response_model=CanteenPassOut)
+def get_my_canteen_pass(
+    current_user: User = Depends(require_day_scholar),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> CanteenPassOut:
+    view = get_canteen_pass_view(db, current_user.id, now_utc=ensure_utc(now_utc))
+    return _pass_out(view)
+
+
+@router.post("/canteen/topup", response_model=CanteenPassOut)
+def topup_my_canteen_pass(
+    payload: CanteenTopupRequest,
+    current_user: User = Depends(require_day_scholar),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> CanteenPassOut:
+    try:
+        view = topup_canteen_balance(
+            db,
+            user_id=current_user.id,
+            amount_paise=payload.amount_paise,
+            note=payload.note,
+            now_utc=ensure_utc(now_utc),
+        )
+    except InvalidStateError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+    except ForbiddenError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from None
+    return _pass_out(view)
+
+
+@router.post("/canteen/freeze", response_model=CanteenPassOut)
+def toggle_canteen_pass_freeze(
+    payload: CanteenFreezeRequest,
+    current_user: User = Depends(require_day_scholar),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> CanteenPassOut:
+    view = set_canteen_freeze(
+        db, user_id=current_user.id, frozen=payload.frozen, now_utc=ensure_utc(now_utc)
+    )
+    return _pass_out(view)
+
+
+@router.post("/canteen/rotate-qr", response_model=CanteenPassOut)
+def rotate_my_canteen_qr(
+    current_user: User = Depends(require_day_scholar),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> CanteenPassOut:
+    view = rotate_canteen_qr(db, user_id=current_user.id, now_utc=ensure_utc(now_utc))
+    return _pass_out(view)
+
+
+@router.post("/canteen/shares", response_model=CanteenSharedPassOut, status_code=status.HTTP_201_CREATED)
+def create_share_pass(
+    payload: CanteenShareCreateRequest,
+    current_user: User = Depends(require_day_scholar),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> CanteenSharedPassOut:
+    try:
+        sp = create_shared_canteen_pass(
+            db,
+            owner_user_id=current_user.id,
+            max_amount_paise=payload.max_amount_paise,
+            expires_in_minutes=payload.expires_in_minutes,
+            single_use=payload.single_use,
+            recipient_label=payload.recipient_label,
+            now_utc=ensure_utc(now_utc),
+        )
+    except InsufficientCreditsError as exc:
+        raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=str(exc)) from None
+    except InvalidStateError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+    return _share_out(sp)
+
+
+@router.post("/canteen/shares/{share_id}/revoke", response_model=CanteenSharedPassOut)
+def revoke_share_pass(
+    share_id: int,
+    current_user: User = Depends(require_day_scholar),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> CanteenSharedPassOut:
+    try:
+        sp = revoke_shared_canteen_pass(
+            db,
+            owner_user_id=current_user.id,
+            share_id=share_id,
+            now_utc=ensure_utc(now_utc),
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from None
+    except ForbiddenError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from None
+    except InvalidStateError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+    return _share_out(sp)
+
+
+@router.get("/canteen/transactions", response_model=list[CanteenTransactionOut])
+def get_my_canteen_transactions(
+    current_user: User = Depends(require_day_scholar),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> list[CanteenTransactionOut]:
+    view = get_canteen_pass_view(db, current_user.id, now_utc=ensure_utc(now_utc))
+    return [_tx_out(tx, share_code=code) for tx, code in view.transactions]
+
+
+# --- Manager Canteen Redemption & Ledger ---
+
+
+@router.post("/manager/canteen/redeem", response_model=CanteenRedeemOut)
+def redeem_canteen_pass_route(
+    payload: CanteenRedeemRequest,
+    manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> CanteenRedeemOut:
+    try:
+        view = redeem_canteen_qr(
+            db,
+            manager_id=manager.id,
+            code=payload.code,
+            amount_paise=payload.amount_paise,
+            note=payload.note,
+            now_utc=ensure_utc(now_utc),
+        )
+    except InvalidCanteenQRError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+    except InsufficientCreditsError as exc:
+        raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=str(exc)) from None
+    except InvalidStateError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+
+    return CanteenRedeemOut(
+        tx_id=view.tx.id,
+        owner_user_id=view.owner.id,
+        owner_name=view.owner.name,
+        owner_student_id=view.owner.student_id,
+        amount_paise=-view.tx.delta_paise,
+        amount_rupees=format_paise_rupees(-view.tx.delta_paise),
+        balance_after_paise=view.tx.balance_after_paise,
+        balance_after_rupees=format_paise_rupees(view.tx.balance_after_paise),
+        tx_type=view.tx.tx_type,
+        shared_pass_code=view.shared_pass.share_code if view.shared_pass else None,
+        shared_pass_status=view.shared_pass.status if view.shared_pass else None,
+        message=view.message,
+        created_at=ensure_utc(view.tx.created_at),
+    )
+
+
+@router.get("/manager/canteen/ledger", response_model=list[CanteenTransactionOut])
+def get_all_canteen_ledger(
+    _manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+) -> list[CanteenTransactionOut]:
+    rows = list_all_canteen_transactions(db)
+    return [_tx_out(tx, share_code=code, student_name=name) for tx, name, code in rows]

@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { ShieldCheck, Sparkles, UtensilsCrossed } from 'lucide-react';
-import { Collapsible } from '../components/Collapsible';
+import { Lock, ShieldCheck, Sparkles, UtensilsCrossed } from 'lucide-react';
 import {
   GlassSegmented,
   SEMANTIC_GREEN_SUBMIT_CLS,
@@ -10,45 +9,39 @@ import { useAuth } from '../context/AuthContext';
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
-function getUtf8ByteLength(value) {
-  return new TextEncoder().encode(value).length;
-}
+const LOGIN_ROLE_OPTIONS = [
+  { value: 'student', label: 'Hostel Student' },
+  { value: 'day_scholar', label: 'Day Scholar' },
+  { value: 'manager', label: 'Manager' },
+];
+
+const ROLE_PLACEHOLDERS = {
+  student: 'student@hostel.edu',
+  day_scholar: 'dayscholar@college.edu',
+  manager: 'manager@hostel.edu',
+};
+
+const ROLE_SUBTITLES = {
+  student: 'Hostel mess meals, dish polls, transfers, and issue tracking.',
+  day_scholar: 'Prepaid Canteen QR Pass, top-ups, and revocable share codes.',
+  manager: 'Kitchen prep counts, scanners, user provisioning, and PDF reports.',
+};
 
 export function LoginPage() {
-  const { login, register, demoLogin, authNotice, clearAuthNotice } = useAuth();
-  const [mode, setMode] = useState('login');
-  const [name, setName] = useState('');
+  const { login, demoLogin, authNotice, clearAuthNotice } = useAuth();
+  const [selectedRole, setSelectedRole] = useState('student');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [role, setRole] = useState('student');
-  const [hostelBlock, setHostelBlock] = useState('');
-  const [roomNo, setRoomNo] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState('');
   const [loading, setLoading] = useState('');
 
-  const switchMode = (nextMode) => {
-    setMode(nextMode);
-    setConfirmPassword('');
+  const switchRole = (nextRole) => {
+    setSelectedRole(nextRole);
     setFieldErrors({});
     setError('');
     clearAuthNotice?.();
   };
-
-  const liveConfirmError =
-    mode === 'register' && confirmPassword.length > 0 && confirmPassword !== password
-      ? 'Passwords do not match.'
-      : '';
-  const confirmError = fieldErrors.confirmPassword || liveConfirmError;
-  const confirmSuccess =
-    mode === 'register' &&
-    !confirmError &&
-    confirmPassword.length > 0 &&
-    password.length >= 6 &&
-    confirmPassword === password
-      ? 'Passwords match.'
-      : '';
 
   const validateForm = () => {
     const nextErrors = {};
@@ -56,21 +49,7 @@ export function LoginPage() {
     if (!trimmedEmail || !EMAIL_RE.test(trimmedEmail)) {
       nextErrors.email = 'Please enter a valid email address.';
     }
-    if (mode === 'register') {
-      if (!name.trim()) {
-        nextErrors.name = 'Please enter your full name.';
-      }
-      if (password.length < 6) {
-        nextErrors.password = 'Password must be at least 6 characters.';
-      } else if (getUtf8ByteLength(password) > 72) {
-        nextErrors.password = 'Password must be at most 72 bytes.';
-      }
-      if (!confirmPassword) {
-        nextErrors.confirmPassword = 'Please confirm your password.';
-      } else if (confirmPassword !== password) {
-        nextErrors.confirmPassword = 'Passwords do not match.';
-      }
-    } else if (!password) {
+    if (!password) {
       nextErrors.password = 'Please enter your password.';
     }
     setFieldErrors(nextErrors);
@@ -84,21 +63,9 @@ export function LoginPage() {
 
     setLoading('form');
     try {
-      if (mode === 'login') {
-        await login(email.trim(), password);
-      } else {
-        await register({
-          name: name.trim(),
-          email: email.trim(),
-          password,
-          confirm_password: confirmPassword,
-          role,
-          hostel_block: hostelBlock.trim() || null,
-          room_no: roomNo.trim() || null,
-        });
-      }
+      await login(email.trim(), password, selectedRole);
     } catch (err) {
-      setError(err.message || 'Authentication failed.');
+      setError(err.message || 'Sign in failed.');
     } finally {
       setLoading('');
     }
@@ -119,7 +86,7 @@ export function LoginPage() {
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-stone-50 px-4 py-10">
-      <div className="w-full max-w-md">
+      <div className="w-full max-w-lg">
         <div className="mb-6 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-xs">
             <UtensilsCrossed className="h-6 w-6" aria-hidden="true" />
@@ -128,21 +95,20 @@ export function LoginPage() {
             PlateWise
           </h1>
           <p className="mt-1 text-sm text-stone-600">
-            Cut hostel food waste with cutoff-locked opt-outs and an immutable rebate ledger.
+            {ROLE_SUBTITLES[selectedRole]}
           </p>
         </div>
 
         <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-xs">
           <div className="mb-5">
             <GlassSegmented
-              ariaLabel="Authentication mode"
-              value={mode}
-              onChange={switchMode}
+              ariaLabel="Account type"
+              value={selectedRole}
+              onChange={switchRole}
               fullWidth
-              options={[
-                { value: 'login', label: 'Sign In' },
-                { value: 'register', label: 'Create Account' },
-              ]}
+              nowrap
+              size="sm"
+              options={LOGIN_ROLE_OPTIONS}
             />
           </div>
 
@@ -156,81 +122,6 @@ export function LoginPage() {
           )}
 
           <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
-            <Collapsible open={mode === 'register'} innerClassName="space-y-3.5">
-              <div>
-                <label htmlFor="auth-name" className="block text-sm font-medium text-stone-700">
-                  Full Name
-                </label>
-                <input
-                  id="auth-name"
-                  type="text"
-                  required={mode === 'register'}
-                  value={name}
-                  onChange={(e) => {
-                    setName(e.target.value);
-                    setFieldErrors((p) => ({ ...p, name: '' }));
-                  }}
-                  placeholder="Aarav Sharma"
-                  aria-invalid={Boolean(fieldErrors.name)}
-                  className={`mt-1 min-h-[44px] w-full rounded-xl border bg-white px-3 text-sm text-stone-900 transition-colors duration-150 ${
-                    fieldErrors.name
-                      ? 'border-rose-300 bg-rose-50/30'
-                      : 'border-stone-200'
-                  }`}
-                />
-                {fieldErrors.name && (
-                  <p role="alert" className="animate-fade-in-up mt-1 text-xs font-medium text-rose-700">
-                    {fieldErrors.name}
-                  </p>
-                )}
-              </div>
-              <div className="space-y-2.5">
-                <div>
-                  <p className="block text-sm font-medium text-stone-700">Role</p>
-                  <GlassSegmented
-                    ariaLabel="Select account role"
-                    value={role}
-                    onChange={setRole}
-                    size="sm"
-                    fullWidth
-                    options={[
-                      { value: 'student', label: 'Student' },
-                      { value: 'manager', label: 'Manager' },
-                    ]}
-                    className="mt-1"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label htmlFor="auth-block" className="block text-sm font-medium text-stone-700">
-                      Block
-                    </label>
-                    <input
-                      id="auth-block"
-                      type="text"
-                      value={hostelBlock}
-                      onChange={(e) => setHostelBlock(e.target.value)}
-                      placeholder="Block A"
-                      className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="auth-room" className="block text-sm font-medium text-stone-700">
-                      Room
-                    </label>
-                    <input
-                      id="auth-room"
-                      type="text"
-                      value={roomNo}
-                      onChange={(e) => setRoomNo(e.target.value)}
-                      placeholder="204"
-                      className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900"
-                    />
-                  </div>
-                </div>
-              </div>
-            </Collapsible>
-
             <div>
               <label htmlFor="auth-email" className="block text-sm font-medium text-stone-700">
                 Email
@@ -245,7 +136,7 @@ export function LoginPage() {
                   setEmail(e.target.value);
                   setFieldErrors((p) => ({ ...p, email: '' }));
                 }}
-                placeholder="you@hostel.edu"
+                placeholder={ROLE_PLACEHOLDERS[selectedRole]}
                 aria-invalid={Boolean(fieldErrors.email)}
                 className={`mt-1 min-h-[44px] w-full rounded-xl border bg-white px-3 text-sm text-stone-900 transition-colors duration-150 ${
                   fieldErrors.email
@@ -266,29 +157,12 @@ export function LoginPage() {
               value={password}
               onChange={(e) => {
                 setPassword(e.target.value);
-                setFieldErrors((p) => ({ ...p, password: '', confirmPassword: '' }));
+                setFieldErrors((p) => ({ ...p, password: '' }));
               }}
-              minLength={mode === 'register' ? 6 : 1}
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              minLength={1}
+              autoComplete="current-password"
               error={fieldErrors.password}
             />
-
-            <Collapsible open={mode === 'register'}>
-              <PasswordInput
-                id="auth-confirm-password"
-                label="Confirm Password"
-                required={mode === 'register'}
-                value={confirmPassword}
-                onChange={(e) => {
-                  setConfirmPassword(e.target.value);
-                  setFieldErrors((p) => ({ ...p, confirmPassword: '' }));
-                }}
-                minLength={6}
-                autoComplete="new-password"
-                error={confirmError}
-                success={confirmSuccess}
-              />
-            </Collapsible>
 
             {error && (
               <p
@@ -305,47 +179,57 @@ export function LoginPage() {
               className={`min-h-[44px] w-full px-4 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
             >
               {loading === 'form'
-                ? 'Please wait...'
-                : mode === 'login'
-                  ? 'Sign In'
-                  : 'Create Account'}
+                ? 'Signing in...'
+                : `Sign In as ${LOGIN_ROLE_OPTIONS.find((r) => r.value === selectedRole)?.label}`}
             </button>
           </form>
+
+          <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-xs text-stone-500">
+            <Lock className="h-3.5 w-3.5 shrink-0 text-stone-400" aria-hidden="true" />
+            Accounts are provisioned by your Mess Manager / Admin.
+          </p>
         </section>
 
         <section
-          aria-label="Instant Recruiter Demo"
+          aria-label="Instant Demo Access"
           className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5 backdrop-blur-sm"
         >
           <div className="flex items-center gap-2 text-sm font-semibold text-emerald-900">
             <Sparkles className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-            Instant Recruiter Demo
+            Instant Demo Access
           </div>
           <p className="mt-1 text-xs text-stone-600">
-            Explore every student toggle, ledger transaction, QR scanner, and forecast chart in one
-            click.
+            Jump straight into any role with pre-seeded live data in one click.
           </p>
-          <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
             <button
               type="button"
               disabled={loading !== ''}
               onClick={() => handleDemo('student')}
-              className="pw-press min-h-[42px] rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="pw-press min-h-[40px] rounded-full bg-emerald-600 px-3 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {loading === 'student' ? 'Opening...' : 'Try Demo Student'}
+              {loading === 'student' ? 'Opening...' : 'Demo Hostel Student'}
+            </button>
+            <button
+              type="button"
+              disabled={loading !== ''}
+              onClick={() => handleDemo('day_scholar')}
+              className="pw-press min-h-[40px] rounded-full border border-emerald-500/30 bg-white/90 px-3 text-xs font-semibold text-emerald-800 shadow-xs hover:bg-emerald-500/15 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {loading === 'day_scholar' ? 'Opening...' : 'Demo Day Scholar'}
             </button>
             <button
               type="button"
               disabled={loading !== ''}
               onClick={() => handleDemo('manager')}
-              className="pw-press min-h-[42px] rounded-full bg-stone-900 px-4 text-sm font-semibold text-white shadow-xs hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-60"
+              className="pw-press min-h-[40px] rounded-full bg-stone-900 px-3 text-xs font-semibold text-white shadow-xs hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {loading === 'manager' ? 'Opening...' : 'Try Demo Manager'}
+              {loading === 'manager' ? 'Opening...' : 'Demo Manager'}
             </button>
           </div>
           <p className="mt-3 flex items-center gap-1.5 text-[11px] text-stone-600">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
-            All wallet balances are stored in integer paise using an append-only ledger.
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
+            Role-locked access &amp; append-only integer-paise ledgers enforced on server.
           </p>
         </section>
       </div>

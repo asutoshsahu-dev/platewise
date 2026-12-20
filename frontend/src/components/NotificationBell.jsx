@@ -48,6 +48,8 @@ export function NotificationBell({
     if (!item.is_read) onMarkRead?.(item.id);
     if (item.notif_type === 'meal_confirmation_nudge') {
       onNavigate?.('meals');
+    } else if (item.notif_type.startsWith('canteen_')) {
+      onNavigate?.('pass');
     } else if (item.notif_type.startsWith('poll_')) {
       onNavigate?.('polls');
     } else if (item.notif_type === 'wallet_topup_requested') {

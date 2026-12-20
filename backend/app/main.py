@@ -15,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .database import SessionLocal, get_db_utc_now, init_db
 from .routers import (
     auth,
+    canteen,
     community,
     complaints,
     manager,
@@ -23,26 +24,29 @@ from .routers import (
     topups,
     welfare,
 )
+from .services.complaints import auto_escalate_overdue_complaints
 from .services.polls import auto_finalize_expired_polls
 
 logger = logging.getLogger(__name__)
 
 
-async def _poll_auto_finalizer_loop() -> None:
-    """Periodically auto-approve winning options on polls whose voting window ended."""
+async def _background_maintenance_loop() -> None:
+    """Periodically auto-finalize expired polls and escalate 7-day overdue complaints."""
     while True:
         try:
             with SessionLocal() as db:
-                auto_finalize_expired_polls(db, now_utc=get_db_utc_now(db))
+                now_utc = get_db_utc_now(db)
+                auto_finalize_expired_polls(db, now_utc=now_utc)
+                auto_escalate_overdue_complaints(db, now_utc=now_utc)
         except Exception:
-            logger.exception("Background poll auto-finalizer failed.")
+            logger.exception("Background maintenance loop failed.")
         await asyncio.sleep(30)
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     init_db()
-    task = asyncio.create_task(_poll_auto_finalizer_loop())
+    task = asyncio.create_task(_background_maintenance_loop())
     try:
         yield
     finally:
@@ -75,6 +79,7 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(auth.router)
+    app.include_router(canteen.router)
     app.include_router(student.router)
     app.include_router(manager.router)
     app.include_router(community.router)

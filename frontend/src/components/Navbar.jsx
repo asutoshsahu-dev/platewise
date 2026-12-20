@@ -30,7 +30,11 @@ export function Navbar({
               PlateWise
             </span>
             <span className="block text-[11px] font-medium uppercase tracking-wider text-stone-500">
-              {user.role === 'manager' ? 'Kitchen Console' : 'Student Mess'}
+              {user.role === 'manager'
+                ? 'Kitchen Console'
+                : user.role === 'day_scholar'
+                  ? 'Canteen Pass'
+                  : 'Student Mess'}
             </span>
           </div>
         </div>
@@ -93,8 +97,11 @@ export function Navbar({
                 {user.name}
               </span>
               <span className="block text-xs text-stone-500">
-                {user.hostel_block || (user.role === 'manager' ? 'Main Mess' : 'Resident')}
-                {user.room_no ? ` · ${user.room_no}` : ''}
+                {user.role === 'manager'
+                  ? user.student_id || 'Main Mess'
+                  : user.role === 'day_scholar'
+                    ? user.student_id || 'Day Scholar'
+                    : `${user.hostel_block || 'Resident'}${user.room_no ? ` · ${user.room_no}` : ''}`}
               </span>
             </span>
           </button>

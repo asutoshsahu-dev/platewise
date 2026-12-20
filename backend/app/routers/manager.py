@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import desc, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -67,6 +67,7 @@ from ..services.ledger import (
     InvalidStateError,
     NotFoundError,
 )
+from ..services.pdf_reports import ReportType, generate_manager_report_pdf
 from ..services.polls import auto_finalize_expired_polls
 
 ESTIMATED_KG_PER_SKIPPED_MEAL = 0.35
@@ -595,4 +596,41 @@ def get_analytics(
         total_skipped_meals=total_skipped_meals,
         estimated_food_saved_kg=round(total_skipped_meals * ESTIMATED_KG_PER_SKIPPED_MEAL, 2),
         top_skipped_meals=top_skipped_meals,
+    )
+
+
+@router.get("/reports/export-pdf")
+def export_manager_report_pdf_route(
+    report_type: ReportType = Query(default="meals_polls"),
+    from_date: date = Query(...),
+    to_date: date = Query(...),
+    _manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> Response:
+    if from_date > to_date:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="from_date must be on or before to_date.",
+        )
+    if (to_date - from_date).days > 366:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Date range cannot exceed 366 days.",
+        )
+    pdf_bytes = generate_manager_report_pdf(
+        db=db,
+        report_type=report_type,
+        from_date=from_date,
+        to_date=to_date,
+        now_utc=ensure_utc(now_utc),
+    )
+    filename = f"platewise-{report_type}-{from_date.isoformat()}_to_{to_date.isoformat()}.pdf"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
     )

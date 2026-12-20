@@ -9,7 +9,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from ..auth import get_current_user, require_manager, require_student
+from ..auth import (
+    get_current_user,
+    require_hostel_or_manager,
+    require_manager,
+    require_student,
+)
 from ..database import ensure_utc, get_db, get_utc_now
 from ..models import Notification, User
 from ..schedules import format_ist_datetime, get_standard_schedule_reference, ist_today
@@ -212,7 +217,7 @@ def get_standard_schedules() -> list[StandardSlotScheduleOut]:
 @router.get("/polls", response_model=list[PollOut])
 def get_polls(
     scope: Literal["today", "all"] = Query(default="today"),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_hostel_or_manager),
     db: Session = Depends(get_db),
     now_utc: datetime = Depends(get_utc_now),
 ) -> list[PollOut]:
@@ -301,7 +306,7 @@ def close_meal_poll(
 
 @router.get("/special-requests", response_model=list[SpecialRequestOut])
 def get_special_requests(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_hostel_or_manager),
     db: Session = Depends(get_db),
 ) -> list[SpecialRequestOut]:
     views = list_special_requests(db, current_user)

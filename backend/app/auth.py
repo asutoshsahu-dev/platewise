@@ -83,6 +83,21 @@ def create_meal_qr_token(
     return jwt.encode(payload, SECRET_KEY, algorithm=JWT_ALGORITHM)
 
 
+def create_canteen_qr_token(
+    user: User, now_utc: datetime | None = None
+) -> str:
+    """Create a signed Canteen QR Pass token bound to the user's current qr_version."""
+    issued = (now_utc or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    payload = {
+        "typ": "canteen_qr",
+        "sub": str(user.id),
+        "qv": int(user.canteen_qr_version or 1),
+        "iat": issued,
+        "exp": issued + timedelta(hours=24),
+    }
+    return jwt.encode(payload, SECRET_KEY, algorithm=JWT_ALGORITHM)
+
+
 def decode_typed_token(
     token: str, expected_type: str, now_utc: datetime | None = None
 ) -> dict[str, Any]:
@@ -135,17 +150,37 @@ def get_current_user(
 
 
 def require_student(current_user: User = Depends(get_current_user)) -> User:
-    """Restrict an endpoint to student accounts."""
+    """Restrict an endpoint to Hostel Student accounts."""
     if current_user.role != "student":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Student access required.",
+            detail="Hostel Student access required.",
+        )
+    return current_user
+
+
+def require_day_scholar(current_user: User = Depends(get_current_user)) -> User:
+    """Restrict an endpoint strictly to Day Scholar accounts."""
+    if current_user.role != "day_scholar":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Day Scholar access required.",
+        )
+    return current_user
+
+
+def require_hostel_or_manager(current_user: User = Depends(get_current_user)) -> User:
+    """Allow Hostel Students and Managers, strictly blocking Day Scholars."""
+    if current_user.role not in ("student", "manager"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Hostel Student or Manager access required.",
         )
     return current_user
 
 
 def require_manager(current_user: User = Depends(get_current_user)) -> User:
-    """Restrict an endpoint to mess manager accounts."""
+    """Restrict an endpoint to mess manager / admin accounts."""
     if current_user.role != "manager":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -155,16 +190,27 @@ def require_manager(current_user: User = Depends(get_current_user)) -> User:
 
 
 def get_or_create_demo_user(db: Session, role: str) -> User:
-    """Idempotently provision the demo student or demo mess manager account."""
+    """Idempotently provision demo Hostel Student, Day Scholar, or Manager accounts."""
+    canteen_starter_paise = 0
     if role == "student":
         email = "demo.student@platewise.local"
         name = "Demo Student"
+        student_id = "HS-2026-DEMO"
         hostel_block = "Block A"
         room_no = "204"
         phone = "+91 98000 00001"
+    elif role == "day_scholar":
+        email = "demo.dayscholar@platewise.local"
+        name = "Demo Day Scholar"
+        student_id = "DS-2026-DEMO"
+        hostel_block = None
+        room_no = None
+        phone = "+91 98000 00002"
+        canteen_starter_paise = 25000
     elif role == "manager":
         email = "demo.manager@platewise.local"
         name = "Demo Mess Manager"
+        student_id = "MGR-2026-001"
         hostel_block = "Main Mess"
         room_no = None
         phone = "+91 98000 00099"
@@ -174,6 +220,7 @@ def get_or_create_demo_user(db: Session, role: str) -> User:
     user = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
     if user is None:
         user = User(
+            student_id=student_id,
             name=name,
             email=email,
             password_hash=hash_password(secrets.token_urlsafe(24)),
@@ -181,13 +228,35 @@ def get_or_create_demo_user(db: Session, role: str) -> User:
             hostel_block=hostel_block,
             room_no=room_no,
             phone=phone,
+            canteen_balance_paise=canteen_starter_paise,
             is_demo=True,
         )
         db.add(user)
+        db.flush()
+        if role == "day_scholar" and canteen_starter_paise > 0:
+            from .models import CanteenTransaction
+
+            db.add(
+                CanteenTransaction(
+                    user_id=user.id,
+                    delta_paise=canteen_starter_paise,
+                    balance_after_paise=canteen_starter_paise,
+                    tx_type="topup",
+                    note="Welcome demo canteen balance",
+                    performed_by=user.id,
+                )
+            )
         db.commit()
         db.refresh(user)
-    elif not user.phone:
-        user.phone = phone
-        db.commit()
-        db.refresh(user)
+    else:
+        dirty = False
+        if not user.phone:
+            user.phone = phone
+            dirty = True
+        if not user.student_id:
+            user.student_id = student_id
+            dirty = True
+        if dirty:
+            db.commit()
+            db.refresh(user)
     return user

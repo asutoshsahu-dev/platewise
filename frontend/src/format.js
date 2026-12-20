@@ -399,10 +399,32 @@ export const COMPLAINT_CATEGORY_LABELS = {
 
 export const COMPLAINT_STATUS_META = {
   open: { label: 'Open', tone: 'amber' },
-  in_review: { label: 'In Review', tone: 'amber' },
+  in_review: { label: 'In Progress', tone: 'amber' },
+  action_taken: { label: 'Action Taken', tone: 'blue' },
   resolved: { label: 'Resolved', tone: 'emerald' },
+  escalated_overdue: { label: 'Escalated (Overdue)', tone: 'rose' },
   escalated_warden: { label: 'Escalated · Chief Warden', tone: 'rose' },
   escalated_fscw: { label: 'Escalated · FS&CW Odisha', tone: 'rose' },
+};
+
+export const CANTEEN_PASS_STATUS_META = {
+  active: { label: 'Active', tone: 'emerald' },
+  low_balance: { label: 'Low Balance', tone: 'amber' },
+  frozen: { label: 'Frozen', tone: 'rose' },
+  empty: { label: 'Empty', tone: 'rose' },
+};
+
+export const CANTEEN_TX_LABELS = {
+  topup: { label: 'Top-Up', tone: 'emerald' },
+  canteen_scan: { label: 'Canteen Scan', tone: 'rose' },
+  shared_scan: { label: 'Shared Pass Scan', tone: 'amber' },
+  refund: { label: 'Refund', tone: 'emerald' },
+};
+
+export const ROLE_LABELS = {
+  student: 'Hostel Student',
+  day_scholar: 'Day Scholar',
+  manager: 'Manager / Admin',
 };
 
 export function buildComplaintMailto(contacts, complaint) {

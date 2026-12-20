@@ -23,7 +23,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base, UTCDateTime, utc_now_default
 
-VALID_ROLES = ("student", "manager")
+VALID_ROLES = ("student", "day_scholar", "manager")
 VALID_DIET_PREFERENCES = ("veg", "non_veg", "eggetarian", "jain")
 VALID_MEAL_TYPES = ("breakfast", "lunch", "snacks", "dinner")
 VALID_DAY_TAGS = ("normal", "exam_week", "holiday")
@@ -88,10 +88,15 @@ VALID_COMPLAINT_SEVERITIES = ("normal", "high", "urgent")
 VALID_COMPLAINT_STATUSES = (
     "open",
     "in_review",
+    "action_taken",
     "resolved",
+    "escalated_overdue",
     "escalated_warden",
     "escalated_fscw",
 )
+VALID_CANTEEN_TX_TYPES = ("topup", "canteen_scan", "shared_scan", "refund")
+VALID_SHARED_PASS_STATUSES = ("active", "used", "expired", "revoked")
+VALID_ESCALATION_TRIGGERS = ("auto_7day_sla", "student_warden", "student_fscw")
 
 
 class ImmutableLedgerError(RuntimeError):
@@ -101,14 +106,16 @@ class ImmutableLedgerError(RuntimeError):
 class User(Base):
     __tablename__ = "users"
     __table_args__ = (
-        CheckConstraint("role IN ('student', 'manager')", name="ck_users_role"),
+        CheckConstraint("role IN ('student', 'day_scholar', 'manager')", name="ck_users_role"),
         CheckConstraint(
             "diet_preference IS NULL OR diet_preference IN ('veg', 'non_veg', 'eggetarian', 'jain')",
             name="ck_users_diet_pref",
         ),
+        CheckConstraint("canteen_balance_paise >= 0", name="ck_users_canteen_balance_nonneg"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    student_id: Mapped[str | None] = mapped_column(String(40), unique=True, nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     email: Mapped[str] = mapped_column(String(150), unique=True, nullable=False, index=True)
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
@@ -117,6 +124,9 @@ class User(Base):
     room_no: Mapped[str | None] = mapped_column(String(20), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
     diet_preference: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    canteen_balance_paise: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    canteen_frozen: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    canteen_qr_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
 
@@ -553,8 +563,8 @@ class Complaint(Base):
             name="ck_complaints_severity",
         ),
         CheckConstraint(
-            "status IN ('open', 'in_review', 'resolved', "
-            "'escalated_warden', 'escalated_fscw')",
+            "status IN ('open', 'in_review', 'action_taken', 'resolved', "
+            "'escalated_overdue', 'escalated_warden', 'escalated_fscw')",
             name="ck_complaints_status",
         ),
     )
@@ -680,3 +690,97 @@ class MealConfirmationNudge(Base):
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
+
+
+class ComplaintEscalationLog(Base):
+    """Audit trail for automatic 7-day SLA breaches and manual student escalations."""
+
+    __tablename__ = "complaint_escalation_logs"
+    __table_args__ = (
+        CheckConstraint(
+            "trigger_type IN ('auto_7day_sla', 'student_warden', 'student_fscw')",
+            name="ck_complaint_esc_logs_trigger",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    complaint_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("complaints.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    trigger_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    previous_status: Mapped[str] = mapped_column(String(30), nullable=False)
+    new_status: Mapped[str] = mapped_column(String(30), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
+
+
+class CanteenSharedPass(Base):
+    """Time-limited, spending-limited, revocable shared QR pass for Day Scholars."""
+
+    __tablename__ = "canteen_shared_passes"
+    __table_args__ = (
+        CheckConstraint("max_amount_paise > 0", name="ck_canteen_shared_max_pos"),
+        CheckConstraint("spent_paise >= 0", name="ck_canteen_shared_spent_nonneg"),
+        CheckConstraint("spent_paise <= max_amount_paise", name="ck_canteen_shared_spent_le_max"),
+        CheckConstraint(
+            "status IN ('active', 'used', 'expired', 'revoked')",
+            name="ck_canteen_shared_status",
+        ),
+        Index("ix_canteen_shared_owner_status", "owner_user_id", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    owner_user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    share_code: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    recipient_label: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    max_amount_paise: Mapped[int] = mapped_column(Integer, nullable=False)
+    spent_paise: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    single_use: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
+    used_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class CanteenTransaction(Base):
+    """Immutable append-only ledger for Day Scholar Canteen QR Pass top-ups and scans."""
+
+    __tablename__ = "canteen_transactions"
+    __table_args__ = (
+        CheckConstraint("delta_paise != 0", name="ck_canteen_tx_delta_nonzero"),
+        CheckConstraint("balance_after_paise >= 0", name="ck_canteen_tx_balance_nonneg"),
+        CheckConstraint(
+            "tx_type IN ('topup', 'canteen_scan', 'shared_scan', 'refund')",
+            name="ck_canteen_tx_type",
+        ),
+        Index("ix_canteen_tx_user_created", "user_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    shared_pass_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("canteen_shared_passes.id", ondelete="SET NULL"), nullable=True
+    )
+    delta_paise: Mapped[int] = mapped_column(Integer, nullable=False)
+    balance_after_paise: Mapped[int] = mapped_column(Integer, nullable=False)
+    tx_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    performed_by: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
+
+
+@event.listens_for(CanteenTransaction, "before_update", propagate=True)
+def _block_canteen_tx_update(_mapper: Any, _connection: Any, _target: Any) -> None:
+    raise ImmutableLedgerError("canteen_transactions is append-only; UPDATE is forbidden.")
+
+
+@event.listens_for(CanteenTransaction, "before_delete", propagate=True)
+def _block_canteen_tx_delete(_mapper: Any, _connection: Any, _target: Any) -> None:
+    raise ImmutableLedgerError("canteen_transactions is append-only; DELETE is forbidden.")

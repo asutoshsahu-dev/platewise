@@ -12,6 +12,8 @@ from sqlalchemy.orm import Session
 from app.auth import get_or_create_demo_user, hash_password
 from app.database import SessionLocal, init_db
 from app.models import (
+    CanteenSharedPass,
+    CanteenTransaction,
     Complaint,
     CreditLedger,
     EscalationSettings,
@@ -39,6 +41,7 @@ from app.schedules import (
     ist_today,
     meal_date_for_poll_day,
 )
+from app.services.complaints import auto_escalate_overdue_complaints
 
 MENU_CATALOG: dict[str, list[str]] = {
     "breakfast": [
@@ -105,15 +108,18 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
     try:
         demo_student = get_or_create_demo_user(db, "student")
         demo_manager = get_or_create_demo_user(db, "manager")
+        demo_day_scholar = get_or_create_demo_user(db, "day_scholar")
 
         student_password_hash = hash_password("Student@123")
         students: list[User] = [demo_student]
         for idx, name in enumerate(STUDENT_NAMES, start=1):
             email = f"student{idx:02d}@platewise.local"
             demo_phone = f"+91 98200 100{idx:02d}"
+            stu_code = f"HS-2026-{idx:03d}"
             user = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
             if user is None:
                 user = User(
+                    student_id=stu_code,
                     name=name,
                     email=email,
                     password_hash=student_password_hash,
@@ -126,9 +132,100 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                 )
                 db.add(user)
                 db.flush()
-            elif not user.phone:
-                user.phone = demo_phone
+            else:
+                if not user.phone:
+                    user.phone = demo_phone
+                if not user.student_id:
+                    user.student_id = stu_code
             students.append(user)
+
+        # Seed realistic Day Scholar accounts with Canteen QR Pass balances & history.
+        ds_password_hash = hash_password("DayScholar@123")
+        day_scholar_specs = [
+            ("DS-2026-001", "Riya Mohapatra", "ds01@platewise.local", "+91 98200 20001", 32000),
+            ("DS-2026-002", "Arpit Sahoo", "ds02@platewise.local", "+91 98200 20002", 4000),
+        ]
+        seeded_ds: list[User] = []
+        for ds_code, ds_name, ds_email, ds_phone, ds_bal in day_scholar_specs:
+            ds_user = db.execute(select(User).where(User.email == ds_email)).scalar_one_or_none()
+            if ds_user is None:
+                ds_user = User(
+                    student_id=ds_code,
+                    name=ds_name,
+                    email=ds_email,
+                    password_hash=ds_password_hash,
+                    role="day_scholar",
+                    phone=ds_phone,
+                    canteen_balance_paise=ds_bal,
+                    canteen_frozen=False,
+                    canteen_qr_version=1,
+                    is_demo=False,
+                    created_at=now - timedelta(days=20),
+                )
+                db.add(ds_user)
+                db.flush()
+                db.add(
+                    CanteenTransaction(
+                        user_id=ds_user.id,
+                        delta_paise=ds_bal,
+                        balance_after_paise=ds_bal,
+                        tx_type="topup",
+                        note="Opening canteen balance",
+                        performed_by=demo_manager.id,
+                        created_at=now - timedelta(days=10),
+                    )
+                )
+            seeded_ds.append(ds_user)
+
+        # Seed demo Day Scholar canteen scan + active shared pass so UI is rich immediately.
+        if (
+            db.execute(
+                select(CanteenSharedPass.id)
+                .where(CanteenSharedPass.owner_user_id == demo_day_scholar.id)
+                .limit(1)
+            ).scalar_one_or_none()
+            is None
+        ):
+            scan_amt = 6500
+            if demo_day_scholar.canteen_balance_paise >= scan_amt:
+                demo_day_scholar.canteen_balance_paise -= scan_amt
+                db.add(
+                    CanteenTransaction(
+                        user_id=demo_day_scholar.id,
+                        delta_paise=-scan_amt,
+                        balance_after_paise=demo_day_scholar.canteen_balance_paise,
+                        tx_type="canteen_scan",
+                        note="Veg Thali & Cold Coffee (Demo scan)",
+                        performed_by=demo_manager.id,
+                        created_at=now - timedelta(hours=5),
+                    )
+                )
+            db.add(
+                CanteenSharedPass(
+                    owner_user_id=demo_day_scholar.id,
+                    share_code="CS-DEMO-SHARE-ACTIVE01",
+                    recipient_label="Ananya (Lab Partner)",
+                    max_amount_paise=8000,
+                    spent_paise=0,
+                    single_use=True,
+                    expires_at=now + timedelta(hours=4),
+                    status="active",
+                    created_at=now - timedelta(minutes=25),
+                )
+            )
+            db.add(
+                CanteenSharedPass(
+                    owner_user_id=demo_day_scholar.id,
+                    share_code="CS-DEMO-SHARE-EXPIRED1",
+                    recipient_label="Friend (Yesterday)",
+                    max_amount_paise=5000,
+                    spent_paise=0,
+                    single_use=True,
+                    expires_at=now - timedelta(hours=6),
+                    status="expired",
+                    created_at=now - timedelta(hours=10),
+                )
+            )
 
         # Seed 14 days of past history + today + next 6 days (21 days total).
         demo_skip_count = 0
@@ -597,7 +694,10 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                 )
             )
 
-        # Seed 1 unresolved sample complaint (26 hours old) to showcase escalation path.
+        # Seed 3 sample complaints to showcase full SLA lifecycle:
+        # 1) 2 days old, action_taken -> Student sees Confirm & Resolve / Follow Up
+        # 2) 26 hours old, open -> SLA countdown & escalation path
+        # 3) 9 days old, open -> auto-escalates to escalated_overdue and pins to top of queue
         if db.execute(select(Complaint.id).limit(1)).scalar_one_or_none() is None:
             sample_complaint = Complaint(
                 student_id=demo_student.id,
@@ -606,11 +706,34 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                 severity="high",
                 title="Drinking water cooler near dining hall needs cleaning",
                 description="The stainless steel water cooler next to counter 2 has not been cleaned since yesterday morning and tastes stale.",
+                status="action_taken",
+                manager_response="Filtered tank flushed and cooler UV lamp replaced. Please check the water and confirm resolution.",
+                created_at=now - timedelta(hours=50),
+                updated_at=now - timedelta(hours=3),
+            )
+            open_complaint = Complaint(
+                student_id=demo_student.id,
+                meal_id=None,
+                category="quantity",
+                severity="normal",
+                title="Evening snack chutney ran out before 5:30 PM",
+                description="Students arriving at 5:30 PM were told mint chutney was finished despite being opted in.",
                 status="open",
                 created_at=now - timedelta(hours=26),
                 updated_at=now - timedelta(hours=26),
             )
-            db.add(sample_complaint)
+            overdue_complaint = Complaint(
+                student_id=students[1].id,
+                meal_id=None,
+                category="food_quality",
+                severity="urgent",
+                title="Undercooked rice reported during Block B late dinner",
+                description="Multiple tables received half-cooked rice during the last 30 minutes of dinner service nine days ago.",
+                status="open",
+                created_at=now - timedelta(days=9),
+                updated_at=now - timedelta(days=9),
+            )
+            db.add_all([sample_complaint, open_complaint, overdue_complaint])
             db.flush()
             db.add(
                 Notification(
@@ -620,7 +743,18 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                     message="Demo Student reported a hygiene issue.",
                     is_read=False,
                     related_id=sample_complaint.id,
-                    created_at=now - timedelta(hours=26),
+                    created_at=now - timedelta(hours=50),
+                )
+            )
+            db.add(
+                Notification(
+                    user_id=demo_student.id,
+                    notif_type="complaint_updated",
+                    title="Action Taken: Drinking water cooler near dining hall needs cleaning",
+                    message="Filtered tank flushed and cooler UV lamp replaced. Please check and confirm resolution.",
+                    is_read=False,
+                    related_id=sample_complaint.id,
+                    created_at=now - timedelta(hours=3),
                 )
             )
 
@@ -676,6 +810,7 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
             )
 
         db.commit()
+        auto_escalate_overdue_complaints(db, now_utc=now)
     except Exception:
         db.rollback()
         raise

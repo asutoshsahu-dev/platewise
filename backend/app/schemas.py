@@ -12,7 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 PHONE_RE = re.compile(r"^[+\d\s\-()]{7,25}$")
 
-Role = Literal["student", "manager"]
+Role = Literal["student", "day_scholar", "manager"]
+StudentAccountRole = Literal["student", "day_scholar"]
 MealType = Literal["breakfast", "lunch", "snacks", "dinner"]
 DayTag = Literal["normal", "exam_week", "holiday"]
 DietPreference = Literal["veg", "non_veg", "eggetarian", "jain"]
@@ -86,6 +87,7 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: str = Field(min_length=3, max_length=150)
     password: str = Field(min_length=1, max_length=72)
+    expected_role: Role | None = None
 
     @field_validator("email")
     @classmethod
@@ -101,6 +103,7 @@ class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    student_id: str | None = None
     name: str
     email: str
     role: Role
@@ -108,6 +111,8 @@ class UserOut(BaseModel):
     room_no: str | None
     phone: str | None = None
     diet_preference: DietPreference | None = None
+    canteen_balance_paise: int = 0
+    canteen_frozen: bool = False
     is_demo: bool
     created_at: datetime
 
@@ -829,7 +834,9 @@ ComplaintSeverity = Literal["normal", "high", "urgent"]
 ComplaintStatus = Literal[
     "open",
     "in_review",
+    "action_taken",
     "resolved",
+    "escalated_overdue",
     "escalated_warden",
     "escalated_fscw",
 ]
@@ -913,7 +920,7 @@ class ComplaintCreateRequest(BaseModel):
 
 
 class ComplaintRespondRequest(BaseModel):
-    status: Literal["in_review", "resolved"]
+    status: Literal["in_review", "action_taken"]
     manager_response: str = Field(min_length=3, max_length=2000)
 
     @field_validator("manager_response")
@@ -923,6 +930,20 @@ class ComplaintRespondRequest(BaseModel):
         if len(cleaned) < 3:
             raise ValueError("Response must be at least 3 characters.")
         return cleaned
+
+
+class ComplaintStudentResolveRequest(BaseModel):
+    action: Literal["confirm_resolve", "follow_up"]
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class ComplaintEscalationLogOut(BaseModel):
+    id: int
+    trigger_type: Literal["auto_7day_sla", "student_warden", "student_fscw"]
+    previous_status: str
+    new_status: str
+    message: str
+    created_at: datetime
 
 
 class ComplaintEscalateRequest(BaseModel):
@@ -943,7 +964,11 @@ class ComplaintOut(BaseModel):
     manager_response: str | None
     escalation_note: str | None
     hours_open: int
+    days_open: int = 0
+    sla_days_remaining: int = 7
+    is_overdue: bool = False
     escalation_recommended: bool
+    escalation_logs: list[ComplaintEscalationLogOut] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
     resolved_at: datetime | None
@@ -1177,3 +1202,153 @@ class MarkStudentResponseRequest(BaseModel):
 class MarkStudentResponseOut(PreferenceResponse):
     user_id: int
     prep_slot: TodayPrepSlotOut | None = None
+
+
+# --- Admin/Manager Account Provisioning ---
+
+
+class ProvisionUserRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    student_id: str = Field(min_length=2, max_length=40)
+    name: str = Field(min_length=1, max_length=100)
+    email: str = Field(min_length=3, max_length=150)
+    password: str = Field(min_length=6, max_length=72)
+    role: StudentAccountRole = "student"
+    hostel_block: str | None = Field(default=None, max_length=30)
+    room_no: str | None = Field(default=None, max_length=20)
+    phone: str | None = Field(default=None, max_length=30)
+    diet_preference: DietPreference | None = None
+    initial_canteen_balance_paise: int = Field(default=0, ge=0, le=500000)
+
+    @field_validator("student_id", "name")
+    @classmethod
+    def strip_required(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Field cannot be blank.")
+        return cleaned
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if not EMAIL_RE.match(normalized):
+            raise ValueError("Invalid email address format.")
+        return normalized
+
+    @field_validator("phone")
+    @classmethod
+    def validate_phone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        if not PHONE_RE.match(cleaned):
+            raise ValueError("Enter a valid phone number (7-25 digits/symbols).")
+        return cleaned
+
+    @field_validator("password")
+    @classmethod
+    def validate_pw_bytes(cls, value: str) -> str:
+        if len(value.encode("utf-8")) > 72:
+            raise ValueError("Password must be at most 72 UTF-8 bytes.")
+        return value
+
+
+# --- Day Scholar Canteen QR Pass & Shared Pass ---
+
+
+CanteenPassStatus = Literal["active", "low_balance", "frozen", "empty"]
+CanteenTxType = Literal["topup", "canteen_scan", "shared_scan", "refund"]
+SharedPassStatus = Literal["active", "used", "expired", "revoked"]
+
+
+class CanteenTransactionOut(BaseModel):
+    id: int
+    user_id: int
+    student_name: str | None = None
+    shared_pass_id: int | None
+    share_code: str | None = None
+    delta_paise: int
+    delta_rupees: str
+    balance_after_paise: int
+    balance_after_rupees: str
+    tx_type: CanteenTxType
+    note: str | None
+    created_at: datetime
+
+
+class CanteenSharedPassOut(BaseModel):
+    id: int
+    owner_user_id: int
+    share_code: str
+    recipient_label: str | None
+    max_amount_paise: int
+    max_amount_rupees: str
+    spent_paise: int
+    spent_rupees: str
+    remaining_paise: int
+    remaining_rupees: str
+    single_use: bool
+    status: SharedPassStatus
+    expires_at: datetime
+    created_at: datetime
+    used_at: datetime | None
+    revoked_at: datetime | None
+
+
+class CanteenPassOut(BaseModel):
+    user_id: int
+    student_id: str | None
+    name: str
+    email: str
+    balance_paise: int
+    balance_rupees: str
+    is_frozen: bool
+    pass_status: CanteenPassStatus
+    qr_token: str
+    qr_version: int
+    low_balance_threshold_paise: int
+    shared_passes: list[CanteenSharedPassOut]
+    transactions: list[CanteenTransactionOut]
+    server_now: datetime
+
+
+class CanteenTopupRequest(BaseModel):
+    amount_paise: int = Field(ge=100, le=500000)
+    note: str | None = Field(default=None, max_length=160)
+
+
+class CanteenFreezeRequest(BaseModel):
+    frozen: bool
+
+
+class CanteenShareCreateRequest(BaseModel):
+    recipient_label: str | None = Field(default=None, max_length=100)
+    max_amount_paise: int = Field(ge=100, le=500000)
+    expires_in_minutes: int = Field(ge=5, le=1440)
+    single_use: bool = True
+
+
+class CanteenRedeemRequest(BaseModel):
+    code: str = Field(min_length=4, max_length=2048)
+    amount_paise: int = Field(ge=100, le=500000)
+    note: str | None = Field(default=None, max_length=200)
+
+
+class CanteenRedeemOut(BaseModel):
+    tx_id: int
+    owner_user_id: int
+    owner_name: str
+    owner_student_id: str | None
+    amount_paise: int
+    amount_rupees: str
+    balance_after_paise: int
+    balance_after_rupees: str
+    tx_type: CanteenTxType
+    shared_pass_code: str | None = None
+    shared_pass_status: SharedPassStatus | None = None
+    message: str
+    created_at: datetime

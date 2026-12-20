@@ -11,7 +11,8 @@ Built with **FastAPI + SQLAlchemy + PostgreSQL/SQLite** on the backend and **Rea
 ## Key Features
 
 ### Core Meal & Wallet Engine
-- **Auth, Account Management & 1-Click Recruiter Demo:** Email/password registration and login (`bcrypt` + typed `PyJWT`), password visibility toggles (`Eye` / `EyeOff`, independent on Password & Confirm Password), client + server `confirm_password` validation (`422` on mismatch), and instant **`Try Demo Student`** / **`Try Demo Manager`** buttons. Users can click their profile button in the header to edit **Name**, **Hostel Block**, **Room No**, **Phone Number** (optional, used for meal confirmation follow-ups), optional **`diet_preference`** (`veg`, `non_veg`, `eggetarian`, `jain`), and change password (`POST /api/auth/change-password`, disabled for shared demo accounts).
+- **Admin/Manager-Only Provisioning, 3-Role Login & Instant Demo:** Public student self-signup is disabled (`POST /api/auth/register` returns `403`). Managers/Admins provision **Hostel Student** (`student`) and **Day Scholar** (`day_scholar`) accounts from `Users` (`POST /api/manager/users`) with unique `student_id`, initial password, optional phone/block/room/`diet_preference`, and optional opening Canteen Pass balance. The login screen offers 3 role tabs (**Hostel Student**, **Day Scholar**, **Manager**) with server-side `expected_role` verification, plus 1-click **`Demo Hostel Student`**, **`Demo Day Scholar`**, and **`Demo Manager`** buttons. Users can click their profile button in the header to edit details, optional **`diet_preference`** (`veg`, `non_veg`, `eggetarian`, `jain`), and change password (`POST /api/auth/change-password`, disabled for shared demo accounts).
+- **Day Scholar Canteen QR Pass (`day_scholar` role):** Strictly separated from Hostel Mess screens (`Meals`, `Polls`, `Requests`, `Complaints`, `My QR`, `Wallet` return `403` for Day Scholars). Includes a scannable `canteen_qr` JWT pass bound to `canteen_qr_version`, Green (`Active`) / Amber (`Low Balance < ₹50`) / Red (`Frozen` / `Empty`) pass status, instant **Freeze / Unfreeze** and **Rotate QR** (invalidating old screenshots), quick/custom **Add Balance** top-ups, revocable **Share Pass** codes (`CS-...`, spending-capped, time-limited, optional single-use), and an append-only `canteen_transactions` ledger (`before_update`/`before_delete` guards). Managers can redeem owner QRs and `CS-...` codes directly from `Scanner` (`Canteen QR Pass` mode).
 - **Date Windows & Privacy-by-Design Meal Planning:** Student `Meals` (`GET /api/meals/upcoming`) strictly displays **Today + next 3 days (4 days total)** — **`Eating / Skipping` is immediately open for all 4 days** and locks individually at each meal's own `cutoff_at` (e.g., tomorrow's Breakfast locks tonight at `10:00 PM IST`, day-after locks tomorrow night at `10:00 PM IST`). Manager `Prep Board`, `Menu Manager` (`GET /api/manager/meals`), and `Demand Forecast` (`GET /api/manager/forecast?days=7`) default to **7 days (Today + next 6 days)** (`?scope=all` available for past-meal waste logging). By design, PlateWise **does not collect religion or other sensitive personal data** — kitchens only use optional `diet_preference` (`Veg`, `Non-Veg`, `Eggetarian`, `Jain`) and `meals.dietary_options` for meal planning, while existing `day_tag` (`normal`, `exam_week`, `holiday`) handles turnout shifts in the forecaster.
 - **Strict UTC Cutoff Enforcement:** Students toggle `Eating` ↔ `Skipping` before `cutoff_at`. The backend strictly enforces `UTC_NOW < meal.cutoff_at` (`403 Forbidden` at or after cutoff, including exact equality) with timezone-aware UTC storage on both PostgreSQL and SQLite (`UTCDateTime`).
 - **Structured Skip Reasons & Wellbeing Alerts:** Skipping lets students pick a reason (`going_home`, `eating_out`, `unwell_sick`, `fasting`, `exam_study`, `late_class_lab`, `menu_preference`, `other`) plus an optional note. Picking `unwell_sick` triggers a manager wellbeing notification and points the student to sick-care/infirmary support.
@@ -46,9 +47,12 @@ Built with **FastAPI + SQLAlchemy + PostgreSQL/SQLite** on the backend and **Rea
   3. Student pays atomically from their wallet (`paid` → `special_request_debit`, non-negative balance guard).
   4. Manager prepares (`preparing` → `prepared`) **or** marks **`not_prepared` with a required reason**, automatically refunding the exact debit (`special_request_refund`) and notifying the student with why the meal wasn't made and the refunded amount.
 - **In-App Notifications:** Bell dropdown with unread count badge, click-to-navigate (`Polls`, `Requests`, `Complaints`), mark read / mark all read, and per-tab unread badges.
-- **Complaints & Two-Level Escalation (`Complaints` tab):**
-  - **Level 1 — College Chief Warden:** Editable phone, email, and SLA window (`24h` default) stored in `escalation_settings` (never ships fake placeholder numbers/emails). Once configured, students get direct one-tap `tel:` and pre-filled `mailto:` links.
+- **Complaints, Student-Controlled Resolution & 7-Day SLA Auto-Escalation (`Complaints` tab):**
+  - **Student-Owned Resolution:** Managers can only mark issues **`In Progress`** (`in_review`, Amber) or **`Action Taken`** (`action_taken`, Blue) — marking `resolved` is blocked on both UI and API (`422`). Only the student who filed the issue can click **`Confirm & Resolve`** (`resolved`, Green) or **`Not Resolved / Follow Up`** (reopens with note).
+  - **7-Day Auto-Escalation SLA:** Each open ticket displays a subtle age/SLA countdown (`Open Xd · Yd left`). After 7 days unresolved, PlateWise automatically transitions it to **`Escalated (Overdue)`** (Red), writes a `ComplaintEscalationLog` entry (`auto_7day_sla`), notifies managers + student, and pins it to the top of the manager queue (manager responses never clear an escalated flag).
+  - **Level 1 — College Chief Warden:** Editable phone, email, and SLA window (`24h` default) stored in `escalation_settings` with direct `tel:` and pre-filled `mailto:` links.
   - **Level 2 — Government Portal:** Direct escalation card and one-click **Copy Summary** button for the **Food Supplies & Consumer Welfare Department (FS&CW), Government of Odisha** portal (`https://food.odisha.gov.in`).
+- **Manager PDF Data Export (`Prep` / `Analytics` → `Export PDF`):** Zero-dependency pure-Python PDF 1.4 generator (`GET /api/manager/reports/export-pdf`) exporting print-ready A4 reports with emerald header, KPI boxes, and paginated tables for **Meal Counts & Poll Summary** (`meals_polls`), **Canteen QR Pass & Top-Up Ledger** (`canteen_ledger`), and **Issues & 7-Day Escalation Log** (`issues_sla`) over any IST date range.
 - **Missed-Meal Care, Sick-Care / Emergency Doctor & Strict Charter:**
   - Compliant students who stayed `Eating` and still missed food (`food_shortage` / `late_arrival_valid`) can request backup food or verified `missed_meal_compensation` credit (blocked for opted-out or already-checked-in meals, max one compensation per `(student, meal)`).
   - Unwell students can request light sick-care diet (khichdi, dal soup, toast, fruit, ORS, warm milk) and **infirmary / first-aid referral** (with a one-tap **Report Suspected Food Poisoning (Urgent Referral)** shortcut that triggers an urgent alert).
@@ -82,7 +86,7 @@ platewise/
 │   ├── app/
 │   │   ├── main.py                    # FastAPI app, CORS, router mounts
 │   │   ├── database.py                # Engine/session factory, UTCDateTime, SQLite WAL
-│   │   ├── models.py                  # 19 SQLAlchemy ORM tables + immutability guards
+│   │   ├── models.py                  # 22 SQLAlchemy ORM tables + immutability guards
 │   │   ├── schedules.py               # Canonical IST hostel meal & poll windows
 │   │   ├── schemas.py                 # Pydantic v2 schemas & paise formatting helpers
 │   │   ├── auth.py                    # bcrypt hashing, typed JWTs, demo provisioning
@@ -94,12 +98,15 @@ platewise/
 │   │   │   ├── notifications.py       # Atomic single-user & role broadcast helpers
 │   │   │   ├── polls.py               # Daily polls, voting, tie-break & winner sync
 │   │   │   ├── special_requests.py    # Approval, wallet payment, prepare/refund flow
-│   │   │   ├── complaints.py          # Chief Warden contacts & FS&CW escalation
+│   │   │   ├── complaints.py          # Student-owned resolution, 7-day SLA, escalation logs
+│   │   │   ├── canteen.py             # Day Scholar QR Pass, top-ups, revocable share codes
+│   │   │   ├── pdf_reports.py         # Pure-Python PDF 1.4 A4 report exporter
 │   │   │   ├── topups.py              # Wallet top-up requests & demo sandbox top-up
 │   │   │   ├── rescue.py              # Meal transfers, surplus alerts, no-show stats
 │   │   │   └── welfare.py             # Strict charter, care requests & compensation
 │   │   └── routers/
 │   │       ├── auth.py
+│   │       ├── canteen.py             # Manager user provisioning & Day Scholar Canteen Pass
 │   │       ├── student.py
 │   │       ├── manager.py
 │   │       ├── community.py           # Notifications, polls, special requests
@@ -109,7 +116,7 @@ platewise/
 │   │       └── welfare.py             # Charter, care requests & welfare summary
 │   ├── seed.py                        # Idempotent realistic hostel seed data
 │   ├── tests/
-│   │   └── test_platewise.py          # 32 pytest unit, API & concurrency tests
+│   │   └── test_platewise.py          # 33 pytest unit, API & concurrency tests
 │   ├── pytest.ini
 │   └── requirements.txt
 └── frontend/
@@ -132,6 +139,7 @@ platewise/
     │   │   ├── SpecialRequestCard.jsx
     │   │   ├── EscalationContactsPanel.jsx
     │   │   ├── ComplaintCard.jsx
+    │   │   ├── ExportPdfModal.jsx
     │   │   ├── EmergencyDoctorGuide.jsx
     │   │   ├── WelfareCareSection.jsx
     │   │   ├── StrictCharterSection.jsx
@@ -142,6 +150,8 @@ platewise/
     │   │   ├── StudentMyQrView.jsx
     │   │   ├── WalletPage.jsx
     │   │   ├── ManagerPrepBoard.jsx
+    │   │   ├── ManagerUsersPage.jsx
+    │   │   ├── DayScholarDashboard.jsx
     │   │   ├── CounterScanner.jsx
     │   │   ├── AnalyticsPage.jsx
     │   │   ├── MenuManagerPage.jsx
@@ -163,14 +173,15 @@ platewise/
 
 | Group | Endpoints |
 | :--- | :--- |
-| **Auth** | `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/demo`, `GET/PATCH /api/auth/me`, `POST /api/auth/change-password` |
+| **Auth & Provisioning** | `POST /api/auth/login`, `POST /api/auth/demo` (`student` / `day_scholar` / `manager`), `GET/PATCH /api/auth/me`, `POST /api/auth/change-password`, `GET/POST /api/manager/users` (`POST /api/auth/register` disabled `403`) |
+| **Day Scholar Canteen Pass** | `GET /api/canteen/pass`, `POST /api/canteen/topup`, `POST /api/canteen/freeze`, `POST /api/canteen/rotate-qr`, `POST /api/canteen/shares`, `POST /api/canteen/shares/{id}/revoke`, `GET /api/canteen/transactions`, `POST /api/manager/canteen/redeem`, `GET /api/manager/canteen/ledger` |
 | **Meals & Wallet** | `GET /api/meals/upcoming`, `POST /api/meals/{id}/preference`, `GET /api/wallet`, `GET /api/guest-passes`, `POST /api/guest-passes`, `POST /api/guest-passes/{id}/cancel` |
 | **Wallet Top-Ups** | `GET/POST /api/wallet/topups`, `POST /api/wallet/topups/demo-instant` (demo only), `POST /api/wallet/topups/{id}/cancel`, `POST /api/manager/wallet/topups/{id}/review` |
-| **Manager Kitchen** | `GET/POST /api/manager/meals`, `PATCH /api/manager/meals/{id}`, `GET /api/manager/today-prep`, `GET /api/manager/meals/{id}/unresponsive`, `POST /api/manager/meals/{id}/nudge`, `POST /api/manager/meals/{id}/mark-response`, `GET /api/manager/prep-summary`, `POST /api/manager/checkin/verify`, `POST /api/manager/checkin/emergency-walkin`, `GET /api/manager/forecast`, `POST /api/manager/waste`, `GET /api/manager/analytics` |
+| **Manager Kitchen & PDF** | `GET/POST /api/manager/meals`, `PATCH /api/manager/meals/{id}`, `GET /api/manager/today-prep`, `GET /api/manager/meals/{id}/unresponsive`, `POST /api/manager/meals/{id}/nudge`, `POST /api/manager/meals/{id}/mark-response`, `GET /api/manager/prep-summary`, `POST /api/manager/checkin/verify`, `POST /api/manager/checkin/emergency-walkin`, `GET /api/manager/forecast`, `POST /api/manager/waste`, `GET /api/manager/analytics`, `GET /api/manager/reports/export-pdf` |
 | **Polls & Schedules** | `GET /api/time`, `GET /api/schedules/standard`, `GET /api/polls?scope=today\|all`, `POST /api/manager/polls`, `POST /api/polls/{id}/vote`, `POST /api/manager/polls/{id}/close` |
 | **Special Requests** | `GET/POST /api/special-requests`, `POST /api/special-requests/{id}/cancel`, `POST /api/special-requests/{id}/pay`, `POST /api/manager/special-requests/{id}/decision`, `POST /api/manager/special-requests/{id}/fulfill` |
 | **Notifications** | `GET /api/notifications`, `POST /api/notifications/{id}/read`, `POST /api/notifications/read-all` |
-| **Complaints & Escalation** | `GET /api/complaints/contacts`, `PATCH /api/manager/complaints/contacts`, `GET/POST /api/complaints`, `POST /api/manager/complaints/{id}/respond`, `POST /api/complaints/{id}/escalate` |
+| **Complaints & SLA** | `GET /api/complaints/contacts`, `PATCH /api/manager/complaints/contacts`, `GET/POST /api/complaints`, `POST /api/manager/complaints/{id}/respond` (`in_review`/`action_taken`), `POST /api/complaints/{id}/resolve` (student only), `POST /api/complaints/{id}/escalate` |
 | **Care & Charter** | `GET /api/welfare/charter`, `GET /api/welfare/medical-guide`, `GET/POST /api/care-requests`, `POST /api/manager/care-requests/{id}/resolve`, `GET /api/manager/welfare/summary` |
 | **No-Show Rescue** | `GET/POST /api/transfers`, `POST /api/transfers/{id}/cancel`, `GET /api/student/no-show-stats`, `GET/POST /api/manager/surplus-alerts`, `PATCH /api/manager/surplus-alerts/{id}` |
 | **Health** | `GET /health` |
@@ -225,13 +236,15 @@ Open `http://127.0.0.1:5173/` (Vite proxies `/api` requests to `http://127.0.0.1
 ## Verification
 
 ```bash
-# Backend pytest suite (32 tests: cutoff, idempotency, reversal, concurrency,
+# Backend pytest suite (33 tests: cutoff, idempotency, reversal, concurrency,
 # guest passes, QR verification, WMA forecast, polls, special requests,
 # complaints escalation, care requests, skip reasons, medical guide, top-ups,
 # account management, optional diet_preference, 4/7-day meal windows, IST schedules,
 # meal transfers, surplus alerts, smart no-show buffer, gentle no-show nudge,
 # poll auto-approval, real-time /api/time sync, today live headcounts & nudges,
-# and SDE-4 RBAC/IDOR/QR-forgery/demo-guard/DB-index/UTC audit proofs)
+# SDE-4 RBAC/IDOR/QR-forgery/demo-guard/DB-index/UTC audit proofs, manager-only
+# provisioning, Day Scholar Canteen QR Pass & shared-pass guards, student-only
+# complaint resolution, 7-day SLA auto-escalation, and PDF report export)
 pytest backend/tests/test_platewise.py
 
 # Backend lint check (ignoring FastAPI's standard B008 Depends() pattern)
@@ -242,7 +255,7 @@ npm run build --prefix frontend
 ```
 
 Latest verified results:
-- `pytest`: **`32 passed, 1 warning`** (upstream Starlette `httpx`/`httpx2` deprecation warning in `TestClient`)
+- `pytest`: **`33 passed, 1 warning`** (upstream Starlette `httpx`/`httpx2` deprecation warning in `TestClient`)
 - `ruff check --ignore B008`: **`All checks passed!`**
 - `vite build`: **`dist/` built cleanly**
 

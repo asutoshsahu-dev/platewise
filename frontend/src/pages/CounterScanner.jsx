@@ -5,35 +5,60 @@ import {
   Camera,
   CameraOff,
   CheckCircle2,
+  QrCode,
   ScanLine,
   XOctagon,
 } from 'lucide-react';
 import { api } from '../api';
 import {
+  GlassSegmented,
   GlassSelect,
   SEMANTIC_GREEN_SUBMIT_CLS,
   SEMANTIC_RED_BTN_CLS,
 } from '../components/GlassControls';
 import {
+  CANTEEN_TX_LABELS,
   formatMealType,
+  formatRupeesFromPaise,
   formatRupeesWhole,
   formatShortDate,
   formatTimestamp,
+  rupeesStringToPaise,
 } from '../format';
 
 const SCANNER_REGION_ID = 'platewise-qr-reader';
 
 export function CounterScanner({ token, initialMealId }) {
+  const [scanMode, setScanMode] = useState('hostel');
   const [meals, setMeals] = useState([]);
   const [mealId, setMealId] = useState(initialMealId ?? '');
   const [manualCode, setManualCode] = useState('');
+  const [canteenAmount, setCanteenAmount] = useState('60');
+  const [canteenNote, setCanteenNote] = useState('');
+  const [canteenLedger, setCanteenLedger] = useState([]);
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [result, setResult] = useState(null);
+  const [scanSeq, setScanSeq] = useState(0);
   const [walkinBusy, setWalkinBusy] = useState(false);
   const scannerRef = useRef(null);
   const lastScanRef = useRef({ code: '', ts: 0 });
+  const modeRef = useRef(scanMode);
+  const amountRef = useRef(canteenAmount);
+  const noteRef = useRef(canteenNote);
+  modeRef.current = scanMode;
+  amountRef.current = canteenAmount;
+  noteRef.current = canteenNote;
+
+  const loadCanteenLedger = useCallback(async () => {
+    try {
+      const rows = await api.getManagerCanteenLedger(token);
+      setCanteenLedger(rows.slice(0, 12));
+    } catch {
+      // Keep scanner usable even if ledger preview momentarily fails.
+    }
+  }, [token]);
 
   useEffect(() => {
     api
@@ -48,7 +73,8 @@ export function CounterScanner({ token, initialMealId }) {
         }
       })
       .catch((err) => setCameraError(err.message || 'Could not load meals.'));
-  }, [token, initialMealId]);
+    loadCanteenLedger();
+  }, [token, initialMealId, loadCanteenLedger]);
 
   const stopCamera = useCallback(async () => {
     const instance = scannerRef.current;
@@ -69,22 +95,66 @@ export function CounterScanner({ token, initialMealId }) {
   const verifyPayload = useCallback(
     async (payload) => {
       const cleaned = payload.trim();
-      if (!cleaned || !mealId) return;
+      if (!cleaned) return;
+      if (modeRef.current === 'canteen') {
+        const paise = rupeesStringToPaise(amountRef.current);
+        if (!paise || paise < 100 || paise > 500000) {
+          setResult({
+            outcome: 'INVALID_QR',
+            allowed: false,
+            message: 'Enter a valid canteen charge amount between ₹1 and ₹5,000.',
+          });
+          setScanSeq((s) => s + 1);
+          return;
+        }
+        setVerifying(true);
+        try {
+          const res = await api.redeemCanteenQr(token, {
+            code: cleaned,
+            amount_paise: paise,
+            note: noteRef.current.trim() || null,
+          });
+          setResult({
+            outcome: 'VERIFIED',
+            allowed: true,
+            subject_name: `${res.owner_name} (${res.owner_student_id || 'Day Scholar'})`,
+            message: `${res.message} Remaining balance: ${formatRupeesFromPaise(res.balance_after_paise)}.`,
+            checked_in_at: res.created_at,
+          });
+          setScanSeq((s) => s + 1);
+          setCanteenNote('');
+          await loadCanteenLedger();
+        } catch (err) {
+          setResult({
+            outcome: 'INVALID_QR',
+            allowed: false,
+            message: err.message || 'Canteen pass redemption failed.',
+          });
+          setScanSeq((s) => s + 1);
+        } finally {
+          setVerifying(false);
+        }
+        return;
+      }
+
+      if (!mealId) return;
       setVerifying(true);
       try {
         const res = await api.verifyCheckin(token, Number(mealId), cleaned);
         setResult(res);
+        setScanSeq((s) => s + 1);
       } catch (err) {
         setResult({
           outcome: 'INVALID_QR',
           allowed: false,
           message: err.message || 'Invalid QR code.',
         });
+        setScanSeq((s) => s + 1);
       } finally {
         setVerifying(false);
       }
     },
-    [token, mealId],
+    [token, mealId, loadCanteenLedger],
   );
 
   const startCamera = async () => {
@@ -139,6 +209,7 @@ export function CounterScanner({ token, initialMealId }) {
         checkin_type: 'emergency_walkin',
         checked_in_at: res.checked_in_at,
       });
+      setScanSeq((s) => s + 1);
     } catch (err) {
       setResult({
         ...result,
@@ -153,36 +224,92 @@ export function CounterScanner({ token, initialMealId }) {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6">
-      <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
-        Counter QR Scanner
-      </h1>
-      <p className="mt-0.5 text-sm text-stone-600">
-        Blocks ghost opt-outs and duplicate plates in real time.
-      </p>
-
-      <div className="mt-5">
-        <label htmlFor="scanner-meal" className="block text-sm font-medium text-stone-700">
-          Active Meal Session
-        </label>
-        <GlassSelect
-          id="scanner-meal"
-          ariaLabel="Active meal session"
-          value={String(mealId ?? '')}
-          onChange={(val) => {
-            setMealId(Number(val));
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
+            Counter QR Scanner
+          </h1>
+          <p className="mt-0.5 text-sm text-stone-600">
+            {scanMode === 'canteen'
+              ? 'Charge Day Scholar Canteen QR Passes and shared CS- codes.'
+              : 'Blocks ghost opt-outs and duplicate plates in real time.'}
+          </p>
+        </div>
+        <GlassSegmented
+          ariaLabel="Scanner mode"
+          size="sm"
+          nowrap
+          value={scanMode}
+          onChange={(next) => {
+            setScanMode(next);
             setResult(null);
           }}
-          options={meals.slice(0, 30).map((m) => ({
-            value: String(m.id),
-            label: `${formatShortDate(m.meal_date)} · ${formatMealType(m.meal_type)}`,
-          }))}
-          className="mt-1.5"
+          options={[
+            { value: 'hostel', label: 'Hostel Meal QR' },
+            { value: 'canteen', label: 'Canteen QR Pass' },
+          ]}
         />
+      </div>
+
+      <div key={scanMode} className="animate-fade-in-up">
+      {scanMode === 'hostel' ? (
+        <div className="mt-5">
+          <label htmlFor="scanner-meal" className="block text-sm font-medium text-stone-700">
+            Active Meal Session
+          </label>
+          <GlassSelect
+            id="scanner-meal"
+            ariaLabel="Active meal session"
+            value={String(mealId ?? '')}
+            onChange={(val) => {
+              setMealId(Number(val));
+              setResult(null);
+            }}
+            options={meals.slice(0, 30).map((m) => ({
+              value: String(m.id),
+              label: `${formatShortDate(m.meal_date)} · ${formatMealType(m.meal_type)}`,
+            }))}
+            className="mt-1.5"
+          />
+        </div>
+      ) : (
+        <div className="mt-5 grid grid-cols-1 gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-xs sm:grid-cols-2">
+          <div>
+            <label htmlFor="canteen-amt" className="block text-xs font-medium text-stone-600">
+              Charge Amount (₹)
+            </label>
+            <input
+              id="canteen-amt"
+              type="number"
+              min="1"
+              max="5000"
+              step="1"
+              value={canteenAmount}
+              onChange={(e) => setCanteenAmount(e.target.value)}
+              className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm tabular-nums text-stone-900"
+            />
+          </div>
+          <div>
+            <label htmlFor="canteen-note" className="block text-xs font-medium text-stone-600">
+              Order Note (Optional)
+            </label>
+            <input
+              id="canteen-note"
+              type="text"
+              maxLength={120}
+              value={canteenNote}
+              onChange={(e) => setCanteenNote(e.target.value)}
+              placeholder="e.g. Veg Thali + Chai"
+              className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900"
+            />
+          </div>
+        </div>
+      )}
       </div>
 
       {result && (
         <section
-          key={`${result.outcome}-${result.user_id ?? ''}-${result.checked_in_at ?? result.opted_out_at ?? ''}-${result.message ?? ''}`}
+          key={`${scanSeq}-${result.outcome}`}
           role={result.outcome === 'VERIFIED' ? 'status' : 'alert'}
           className={`mt-5 rounded-2xl border p-5 backdrop-blur-sm ${
             result.outcome === 'VERIFIED'
@@ -204,12 +331,12 @@ export function CounterScanner({ token, initialMealId }) {
             <div className="min-w-0 flex-1">
               <p className="text-lg font-bold">
                 {result.outcome === 'VERIFIED'
-                  ? `${result.subject_name || 'Guest'} — Plate Approved`
+                  ? `${result.subject_name || 'Guest'} — ${scanMode === 'canteen' ? 'Payment Approved' : 'Plate Approved'}`
                   : result.outcome === 'OPTED_OUT_BLOCK'
                     ? `Blocked: ${result.subject_name || 'Student'} Opted Out`
                     : result.outcome === 'DUPLICATE_SCAN'
                       ? 'Duplicate Scan Blocked'
-                      : 'Invalid QR Code'}
+                      : 'Scan Rejected'}
               </p>
               <p className="mt-1 text-sm">
                 {result.outcome === 'OPTED_OUT_BLOCK' && result.opted_out_at
@@ -223,7 +350,7 @@ export function CounterScanner({ token, initialMealId }) {
                 <p className="mt-2 text-xs font-semibold text-rose-700">{result.walkinError}</p>
               )}
 
-              {result.outcome === 'OPTED_OUT_BLOCK' && result.user_id && (
+              {scanMode === 'hostel' && result.outcome === 'OPTED_OUT_BLOCK' && result.user_id && (
                 <button
                   type="button"
                   disabled={walkinBusy}
@@ -277,8 +404,9 @@ export function CounterScanner({ token, initialMealId }) {
         >
           {!cameraActive && (
             <p className="px-4 text-center text-sm text-stone-400">
-              Click &ldquo;Start Camera&rdquo; to scan a student QR or guest pass, or paste the
-              code below.
+              {scanMode === 'canteen'
+                ? 'Start the camera to scan a Day Scholar QR or CS- shared code, or paste below.'
+                : 'Click “Start Camera” to scan a student QR or guest pass, or paste the code below.'}
             </p>
           )}
         </div>
@@ -295,7 +423,9 @@ export function CounterScanner({ token, initialMealId }) {
         className="mt-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs"
       >
         <label htmlFor="manual-qr" className="block text-sm font-medium text-stone-700">
-          Manual Code / QR Token Fallback
+          {scanMode === 'canteen'
+            ? 'Day Scholar QR / Shared Code Input'
+            : 'Manual Code / QR Token Fallback'}
         </label>
         <div className="mt-2 flex flex-col gap-2.5 sm:flex-row">
           <input
@@ -303,18 +433,79 @@ export function CounterScanner({ token, initialMealId }) {
             type="text"
             value={manualCode}
             onChange={(e) => setManualCode(e.target.value)}
-            placeholder="Paste student QR JWT or GP-..."
+            placeholder={
+              scanMode === 'canteen'
+                ? 'Paste Day Scholar QR JWT or CS-...'
+                : 'Paste student QR JWT or GP-...'
+            }
             className="min-h-[44px] flex-1 rounded-xl border border-stone-200 bg-white px-3 font-mono text-sm text-stone-900 placeholder:font-sans placeholder:text-stone-400"
           />
           <button
             type="submit"
-            disabled={verifying || !manualCode.trim() || !mealId}
+            disabled={verifying || !manualCode.trim() || (scanMode === 'hostel' && !mealId)}
             className={`min-h-[44px] px-6 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
           >
-            {verifying ? 'Verifying...' : 'Verify Plate'}
+            {verifying
+              ? 'Processing...'
+              : scanMode === 'canteen'
+                ? `Charge ₹${canteenAmount || '0'}`
+                : 'Verify Plate'}
           </button>
         </div>
       </form>
+
+      {scanMode === 'canteen' && (
+        <section className="mt-5 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
+          <h2 className="flex items-center gap-2 text-sm font-bold text-stone-900">
+            <QrCode className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+            Recent Canteen Transactions
+          </h2>
+          {canteenLedger.length === 0 ? (
+            <p className="mt-2 text-xs text-stone-500">No canteen scans yet.</p>
+          ) : (
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full min-w-[480px] text-left text-xs">
+                <thead className="border-b border-stone-200 text-stone-500">
+                  <tr>
+                    <th className="py-2 pr-3">Time</th>
+                    <th className="py-2 pr-3">Day Scholar</th>
+                    <th className="py-2 pr-3">Type</th>
+                    <th className="py-2 text-right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {canteenLedger.map((tx) => {
+                    const meta = CANTEEN_TX_LABELS[tx.tx_type] || { label: tx.tx_type };
+                    return (
+                      <tr key={tx.id}>
+                        <td className="py-2 pr-3 tabular-nums text-stone-500">
+                          {formatTimestamp(tx.created_at)}
+                        </td>
+                        <td className="py-2 pr-3 font-medium text-stone-800">
+                          {tx.student_name || `User #${tx.user_id}`}
+                          {tx.share_code && (
+                            <span className="ml-1 font-mono text-[10px] text-stone-500">
+                              ({tx.share_code})
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2 pr-3 text-stone-600">{meta.label}</td>
+                        <td
+                          className={`py-2 text-right font-semibold tabular-nums ${
+                            tx.delta_paise > 0 ? 'text-emerald-700' : 'text-rose-700'
+                          }`}
+                        >
+                          {formatRupeesFromPaise(tx.delta_paise, { showSign: true })}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

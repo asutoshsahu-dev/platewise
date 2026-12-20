@@ -7,14 +7,16 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from ..auth import get_current_user, require_manager, require_student
+from ..auth import require_hostel_or_manager, require_manager, require_student
 from ..database import ensure_utc, get_db, get_utc_now
 from ..models import User
 from ..schemas import (
     ComplaintCreateRequest,
     ComplaintEscalateRequest,
+    ComplaintEscalationLogOut,
     ComplaintOut,
     ComplaintRespondRequest,
+    ComplaintStudentResolveRequest,
     EscalationContactsOut,
     EscalationContactsUpdateRequest,
 )
@@ -25,6 +27,7 @@ from ..services.complaints import (
     get_or_create_escalation_settings,
     list_complaints,
     respond_to_complaint,
+    student_resolve_complaint,
     update_escalation_settings,
 )
 from ..services.ledger import ForbiddenError, InvalidStateError, NotFoundError
@@ -47,7 +50,21 @@ def _to_out(view: ComplaintView) -> ComplaintOut:
         manager_response=c.manager_response,
         escalation_note=c.escalation_note,
         hours_open=view.hours_open,
+        days_open=view.days_open,
+        sla_days_remaining=view.sla_days_remaining,
+        is_overdue=view.is_overdue,
         escalation_recommended=view.escalation_recommended,
+        escalation_logs=[
+            ComplaintEscalationLogOut(
+                id=entry.id,
+                trigger_type=entry.trigger_type,
+                previous_status=entry.previous_status,
+                new_status=entry.new_status,
+                message=entry.message,
+                created_at=ensure_utc(entry.created_at),
+            )
+            for entry in view.escalation_logs
+        ],
         created_at=ensure_utc(c.created_at),
         updated_at=ensure_utc(c.updated_at),
         resolved_at=ensure_utc(c.resolved_at) if c.resolved_at else None,
@@ -57,7 +74,7 @@ def _to_out(view: ComplaintView) -> ComplaintOut:
 
 @router.get("/complaints/contacts", response_model=EscalationContactsOut)
 def get_escalation_contacts(
-    _current_user: User = Depends(get_current_user),
+    _current_user: User = Depends(require_hostel_or_manager),
     db: Session = Depends(get_db),
     now_utc: datetime = Depends(get_utc_now),
 ) -> EscalationContactsOut:
@@ -121,7 +138,7 @@ def patch_escalation_contacts(
 
 @router.get("/complaints", response_model=list[ComplaintOut])
 def get_complaints(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_hostel_or_manager),
     db: Session = Depends(get_db),
     now_utc: datetime = Depends(get_utc_now),
 ) -> list[ComplaintOut]:
@@ -189,6 +206,32 @@ def escalate_complaint_route(
             student_id=current_user.id,
             complaint_id=complaint_id,
             target=payload.target,
+            note=payload.note,
+            now_utc=ensure_utc(now_utc),
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from None
+    except ForbiddenError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from None
+    except InvalidStateError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+    return _to_out(view)
+
+
+@router.post("/complaints/{complaint_id}/resolve", response_model=ComplaintOut)
+def resolve_complaint_by_student_route(
+    complaint_id: int,
+    payload: ComplaintStudentResolveRequest,
+    current_user: User = Depends(require_student),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> ComplaintOut:
+    try:
+        view = student_resolve_complaint(
+            db,
+            student_id=current_user.id,
+            complaint_id=complaint_id,
+            action=payload.action,
             note=payload.note,
             now_utc=ensure_utc(now_utc),
         )

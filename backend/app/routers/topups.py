@@ -7,7 +7,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from ..auth import get_current_user, require_manager, require_student
+from ..auth import require_hostel_or_manager, require_manager, require_student
 from ..database import ensure_utc, get_db, get_utc_now
 from ..models import User
 from ..schemas import (
@@ -53,7 +53,7 @@ def _to_out(view: TopupView) -> WalletTopupOut:
 
 @router.get("/wallet/topups", response_model=list[WalletTopupOut])
 def get_wallet_topups(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_hostel_or_manager),
     db: Session = Depends(get_db),
 ) -> list[WalletTopupOut]:
     return [_to_out(v) for v in list_topups(db, current_user)]

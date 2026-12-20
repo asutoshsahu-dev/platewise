@@ -33,12 +33,14 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = useCallback(
-    async (email, password) => persist(await api.login({ email, password })),
-    [persist],
-  );
-
-  const register = useCallback(
-    async (payload) => persist(await api.register(payload)),
+    async (email, password, expectedRole = null) =>
+      persist(
+        await api.login({
+          email,
+          password,
+          ...(expectedRole ? { expected_role: expectedRole } : {}),
+        }),
+      ),
     [persist],
   );
 
@@ -85,12 +87,11 @@ export function AuthProvider({ children }) {
       authNotice,
       clearAuthNotice: () => setAuthNotice(''),
       login,
-      register,
       demoLogin,
       updateUser,
       logout: () => logout(''),
     }),
-    [session, authNotice, login, register, demoLogin, updateUser, logout],
+    [session, authNotice, login, demoLogin, updateUser, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
