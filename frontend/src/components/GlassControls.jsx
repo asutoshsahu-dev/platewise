@@ -4,41 +4,39 @@ import { useAnimatedPresence } from '../hooks/useAnimatedPresence';
 import { ModalShell } from './ModalShell';
 
 /**
- * Shared rounded-transparent ("glass") UI primitives with crisp motion & hover-only color states:
- * - GlassSegmented: tabs, sub-tabs, and segmented switches with a GPU sliding active pill
- * - GlassChips: 1-tap toggle chips (neutral monochrome at rest, semantic tone on hover)
- * - GlassSelect: animated custom dropdown with rotating chevron and hover-only emerald highlight
- * - InfoModal: compact neutral trigger + animated ModalShell dialog
+ * Shared rounded-transparent ("glass") UI primitives following DESIGN.md
+ * ("Fresh Emerald & Warm Stone") with GPU motion and button-only hover states.
  */
 
 export const GLASS_CONTAINER_CLS =
-  'rounded-full bg-stone-900/[0.045] backdrop-blur-md border border-stone-200/75 p-1';
+  'rounded-full bg-stone-900/[0.04] backdrop-blur-md border border-stone-200/70 p-1';
 export const GLASS_ACTIVE_CLS =
-  'rounded-full bg-white text-stone-900 border border-stone-200/90 shadow-xs hover:border-emerald-500/30 hover:bg-emerald-500/12 hover:text-emerald-800';
+  'rounded-full bg-emerald-500/15 text-emerald-800 border border-emerald-500/25 shadow-xs backdrop-blur-sm';
 export const GLASS_INACTIVE_CLS =
-  'rounded-full border border-transparent text-stone-600 hover:bg-white/75 hover:text-stone-900';
+  'rounded-full border border-transparent text-stone-600 hover:bg-white/70 hover:text-stone-900';
 
-// Hover-only semantic action buttons: calm monochrome glass at rest, color blooms on hover/focus-visible
-const BASE_GLASS_BTN =
-  'pw-press rounded-full border border-stone-200/80 bg-white/80 text-stone-700 backdrop-blur-md disabled:cursor-not-allowed disabled:opacity-50';
+export const GLASS_NEUTRAL_BTN_CLS =
+  'pw-press rounded-full border border-stone-200/80 bg-white/80 text-stone-700 backdrop-blur-md hover:border-stone-300 hover:bg-white hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-50';
 
-export const GLASS_NEUTRAL_BTN_CLS = `${BASE_GLASS_BTN} hover:border-stone-300 hover:bg-white hover:text-stone-900`;
-
+// Fresh Emerald & Warm Stone semantic tokens (visible at rest, richer on button hover)
 export const SEMANTIC_GREEN_CLS =
-  'border border-stone-200/80 bg-stone-900/[0.04] text-stone-700 backdrop-blur-sm';
-export const SEMANTIC_GREEN_BTN_CLS = `${BASE_GLASS_BTN} hover:border-emerald-500/35 hover:bg-emerald-500/15 hover:text-emerald-800 focus-visible:border-emerald-500/35 focus-visible:bg-emerald-500/12 focus-visible:text-emerald-800`;
+  'border border-emerald-500/25 bg-emerald-500/15 text-emerald-800 backdrop-blur-sm';
+export const SEMANTIC_GREEN_BTN_CLS =
+  'pw-press rounded-full border border-emerald-500/25 bg-emerald-500/15 text-emerald-800 backdrop-blur-sm hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50';
 export const SEMANTIC_GREEN_SUBMIT_CLS =
-  'pw-press rounded-full border border-stone-900 bg-stone-900 text-white hover:border-emerald-600 hover:bg-emerald-600 hover:text-white focus-visible:border-emerald-600 focus-visible:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-55';
+  'pw-press rounded-full bg-emerald-600 text-white shadow-xs hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60';
 
 export const SEMANTIC_AMBER_CLS =
-  'border border-stone-200/80 bg-stone-900/[0.04] text-stone-700 backdrop-blur-sm';
-export const SEMANTIC_AMBER_BTN_CLS = `${BASE_GLASS_BTN} hover:border-amber-500/35 hover:bg-amber-500/14 hover:text-amber-800 focus-visible:border-amber-500/35 focus-visible:bg-amber-500/12 focus-visible:text-amber-800`;
+  'border border-amber-500/25 bg-amber-500/12 text-amber-800 backdrop-blur-sm';
+export const SEMANTIC_AMBER_BTN_CLS =
+  'pw-press rounded-full border border-amber-500/25 bg-amber-500/12 text-amber-800 backdrop-blur-sm hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-50';
 
 export const SEMANTIC_RED_CLS =
-  'border border-stone-200/80 bg-stone-900/[0.04] text-stone-700 backdrop-blur-sm';
-export const SEMANTIC_RED_BTN_CLS = `${BASE_GLASS_BTN} hover:border-rose-500/35 hover:bg-rose-500/12 hover:text-rose-700 focus-visible:border-rose-500/35 focus-visible:bg-rose-500/12 focus-visible:text-rose-700`;
+  'border border-rose-500/25 bg-rose-500/12 text-rose-700 backdrop-blur-sm';
+export const SEMANTIC_RED_BTN_CLS =
+  'pw-press rounded-full border border-rose-500/25 bg-rose-500/12 text-rose-700 backdrop-blur-sm hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-50';
 export const SEMANTIC_RED_SUBMIT_CLS =
-  'pw-press rounded-full border border-stone-900 bg-stone-900 text-white hover:border-rose-600 hover:bg-rose-600 hover:text-white focus-visible:border-rose-600 focus-visible:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-55';
+  'pw-press rounded-full bg-rose-600 text-white shadow-xs hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60';
 
 export const SEMANTIC_NEUTRAL_CLS =
   'border border-stone-200/70 bg-stone-900/[0.04] text-stone-600 backdrop-blur-md';
@@ -51,12 +49,12 @@ export const SEMANTIC_EXPIRED_CONTAINER_CLS =
 
 function activeChipToneClass(tone) {
   if (tone === 'amber') {
-    return 'rounded-full border border-stone-900 bg-stone-900 text-white shadow-xs hover:border-amber-600 hover:bg-amber-600';
+    return 'rounded-full border border-amber-500/25 bg-amber-500/12 text-amber-800 shadow-xs hover:bg-amber-500/20';
   }
   if (tone === 'rose') {
-    return 'rounded-full border border-stone-900 bg-stone-900 text-white shadow-xs hover:border-rose-600 hover:bg-rose-600';
+    return 'rounded-full border border-rose-500/25 bg-rose-500/12 text-rose-700 shadow-xs hover:bg-rose-500/20';
   }
-  return 'rounded-full border border-stone-900 bg-stone-900 text-white shadow-xs hover:border-emerald-600 hover:bg-emerald-600';
+  return 'rounded-full border border-emerald-500/25 bg-emerald-500/15 text-emerald-800 shadow-xs hover:bg-emerald-500/25';
 }
 
 function inactiveChipToneHoverClass(tone) {
@@ -120,12 +118,18 @@ export function GlassSegmented({
   }, [value, options.length, fullWidth, size, nowrap]);
 
   const activeOpt = options.find((o) => String(o.value) === String(value));
-  const activeToneHover =
+  const indicatorToneCls =
     activeOpt?.tone === 'rose'
-      ? 'hover:border-rose-500/35 hover:bg-rose-500/12 hover:text-rose-700'
+      ? 'border-rose-500/25 bg-rose-500/12'
       : activeOpt?.tone === 'amber'
-        ? 'hover:border-amber-500/35 hover:bg-amber-500/12 hover:text-amber-800'
-        : 'hover:border-emerald-500/30 hover:bg-emerald-500/12 hover:text-emerald-800';
+        ? 'border-amber-500/25 bg-amber-500/12'
+        : 'border-emerald-500/25 bg-emerald-500/15';
+  const activeTextCls =
+    activeOpt?.tone === 'rose'
+      ? 'text-rose-700'
+      : activeOpt?.tone === 'amber'
+        ? 'text-amber-800'
+        : 'text-emerald-800';
 
   return (
     <div
@@ -139,9 +143,9 @@ export function GlassSegmented({
       {indicator.visible && (
         <span
           aria-hidden="true"
-          className={`pointer-events-none absolute left-0 top-0 rounded-full border border-stone-200/90 bg-white shadow-xs ${
+          className={`pointer-events-none absolute left-0 top-0 rounded-full border shadow-xs backdrop-blur-sm ${indicatorToneCls} ${
             indicator.ready
-              ? 'transition-[transform,width,height,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]'
+              ? 'transition-[transform,width,height,opacity,background-color,border-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]'
               : ''
           }`}
           style={{
@@ -159,7 +163,7 @@ export function GlassSegmented({
             ? 'hover:bg-rose-500/10 hover:text-rose-700'
             : opt.tone === 'amber'
               ? 'hover:bg-amber-500/10 hover:text-amber-800'
-              : 'hover:bg-emerald-500/10 hover:text-emerald-800';
+              : 'hover:bg-white/65 hover:text-stone-900';
         return (
           <button
             key={String(opt.value)}
@@ -178,7 +182,7 @@ export function GlassSegmented({
               opt.disabled
                 ? `${SEMANTIC_EXPIRED_CLS} cursor-not-allowed`
                 : active
-                  ? `text-stone-900 ${activeToneHover}`
+                  ? activeTextCls
                   : `text-stone-600 ${inactiveHover}`
             }`}
           >
@@ -375,22 +379,15 @@ export function GlassSelect({
                 onMouseEnter={() => setActiveIndex(idx)}
                 onMouseLeave={() => setActiveIndex(-1)}
                 onClick={() => handleSelect(opt)}
-                className={`group/opt flex min-h-[40px] cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm transition-[background-color,color,transform] duration-150 active:scale-[0.985] ${
-                  isKeyboardActive
-                    ? 'bg-emerald-500/12 text-emerald-800'
-                    : 'text-stone-700 hover:bg-emerald-500/12 hover:text-emerald-800'
-                } ${isSelected ? 'font-semibold text-stone-900' : ''}`}
+                className={`flex min-h-[40px] cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm transition-[background-color,color,transform] duration-150 active:scale-[0.985] ${
+                  isSelected || isKeyboardActive
+                    ? 'bg-emerald-500/12 font-semibold text-emerald-800'
+                    : 'text-stone-700 hover:bg-emerald-500/10 hover:text-emerald-800'
+                }`}
               >
                 <span className="truncate">{opt.label}</span>
                 {isSelected && (
-                  <Check
-                    className={`h-4 w-4 shrink-0 transition-colors duration-150 ${
-                      isKeyboardActive
-                        ? 'text-emerald-700'
-                        : 'text-stone-700 group-hover/opt:text-emerald-700'
-                    }`}
-                    aria-hidden="true"
-                  />
+                  <Check className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
                 )}
               </li>
             );
@@ -409,12 +406,9 @@ export function InfoModal({ label, title, subtitle = null, children, maxWidth = 
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={`group inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap px-3.5 text-xs font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
+        className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap px-3.5 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
       >
-        <Info
-          className="h-3.5 w-3.5 text-stone-500 transition-colors duration-150 group-hover:text-emerald-600"
-          aria-hidden="true"
-        />
+        <Info className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
         {label}
       </button>
 

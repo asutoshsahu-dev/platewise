@@ -22,21 +22,17 @@ import { DayTagBadge } from './StatusPill';
 
 export function MealSlotBadge({ mealType, muted = false, compact = false }) {
   const styles = {
-    breakfast: Sunrise,
-    lunch: Sun,
-    snacks: Coffee,
-    dinner: Moon,
+    breakfast: { Icon: Sunrise, cls: 'border-amber-500/25 bg-amber-500/12 text-amber-800' },
+    lunch: { Icon: Sun, cls: 'border-emerald-500/25 bg-emerald-500/12 text-emerald-800' },
+    snacks: { Icon: Coffee, cls: 'border-stone-200/80 bg-stone-900/[0.06] text-stone-700' },
+    dinner: { Icon: Moon, cls: 'border-stone-900 bg-stone-900/90 text-white' },
   };
-  const Icon = styles[mealType] || Sun;
+  const { Icon, cls } = styles[mealType] || styles.lunch;
   return (
     <span
       className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full border font-bold uppercase tracking-wider backdrop-blur-sm ${
         compact ? 'gap-1 px-2.5 py-0.5 text-[10px]' : 'gap-1.5 px-3 py-1 text-[11px]'
-      } ${
-        muted
-          ? SEMANTIC_EXPIRED_CLS
-          : 'border-stone-200/80 bg-stone-900/[0.04] text-stone-700'
-      }`}
+      } ${muted ? SEMANTIC_EXPIRED_CLS : cls}`}
     >
       <Icon className="h-3.5 w-3.5" aria-hidden="true" />
       {formatMealType(mealType)}
@@ -79,13 +75,15 @@ function MealStatusToggle({ mealType, isEating, locked, isUpdating, onEat, onSki
     >
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute left-0 top-1 rounded-full border ${
+        className={`pointer-events-none absolute left-0 top-1 rounded-full border shadow-xs ${
           locked
             ? 'border-stone-200/80 bg-stone-900/[0.07]'
-            : 'border-stone-200/90 bg-white shadow-xs'
+            : isEating
+              ? 'border-emerald-600 bg-emerald-600'
+              : 'border-rose-200 bg-rose-50'
         } ${
           pill.ready
-            ? 'transition-[transform,width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]'
+            ? 'transition-[transform,width,background-color,border-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]'
             : ''
         }`}
         style={{
@@ -106,8 +104,8 @@ function MealStatusToggle({ mealType, isEating, locked, isUpdating, onEat, onSki
               ? 'cursor-not-allowed text-stone-500'
               : 'cursor-not-allowed text-stone-400'
             : isEating
-              ? 'text-stone-900 hover:border-emerald-500/35 hover:bg-emerald-500/15 hover:text-emerald-800'
-              : 'text-stone-500 hover:border-emerald-500/30 hover:bg-emerald-500/12 hover:text-emerald-800'
+              ? 'text-white hover:bg-emerald-700/90'
+              : 'text-stone-600 hover:bg-emerald-500/12 hover:text-emerald-800'
         } ${isUpdating ? 'cursor-not-allowed opacity-60' : ''}`}
       >
         Eating
@@ -124,8 +122,8 @@ function MealStatusToggle({ mealType, isEating, locked, isUpdating, onEat, onSki
               ? 'cursor-not-allowed text-stone-500'
               : 'cursor-not-allowed text-stone-400'
             : !isEating
-              ? 'text-stone-900 hover:border-rose-500/35 hover:bg-rose-500/12 hover:text-rose-700'
-              : 'text-stone-500 hover:border-rose-500/30 hover:bg-rose-500/10 hover:text-rose-700'
+              ? 'text-rose-700 hover:bg-rose-100/80'
+              : 'text-stone-600 hover:bg-rose-500/10 hover:text-rose-700'
         } ${isUpdating ? 'cursor-not-allowed opacity-60' : ''}`}
       >
         Skipping
@@ -166,7 +164,7 @@ export function MealCard({
           ? 'border-stone-200/80 bg-stone-50/70'
           : isEating
             ? 'border-stone-200 bg-white'
-            : 'border-stone-300/80 bg-stone-50/60'
+            : 'border-rose-200 bg-rose-50/20'
       }`}
     >
       {/* Single pinned header row so badges never wrap or shift card heights */}
@@ -184,7 +182,7 @@ export function MealCard({
             {lockedLabel}
           </span>
         ) : (
-          <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full border border-stone-200/80 bg-stone-900/[0.04] px-2.5 py-1 text-[11px] font-semibold tabular-nums text-stone-700 backdrop-blur-sm">
+          <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-emerald-800 backdrop-blur-sm">
             Skip to earn {formatRupeesWhole(meal.credit_value_paise)}
           </span>
         )}
@@ -198,8 +196,8 @@ export function MealCard({
       </h3>
       {meal.dietary_options && (
         <p
-          className={`mt-0.5 text-xs font-medium transition-colors duration-200 ${
-            locked ? 'text-stone-400' : 'text-stone-500'
+          className={`mt-0.5 text-xs font-medium ${
+            locked ? 'text-stone-400' : 'text-emerald-700'
           }`}
         >
           Options: {meal.dietary_options}
@@ -222,7 +220,7 @@ export function MealCard({
           className={`animate-fade-in-up mt-3 flex flex-wrap items-center gap-2 rounded-2xl border px-3 py-2 text-xs transition-colors duration-200 ${
             locked
               ? 'border-stone-200/80 bg-stone-900/[0.04] text-stone-400'
-              : 'border-stone-200/90 bg-stone-100/70 text-stone-700'
+              : 'border-rose-200/80 bg-rose-50/70 text-rose-800'
           }`}
         >
           <span className="font-semibold">
@@ -249,7 +247,7 @@ export function MealCard({
       <Collapsible open={showSkipForm && !locked}>
         <form
           onSubmit={handleConfirmSkip}
-          className="mt-3 rounded-2xl border border-stone-200/90 bg-stone-50/90 p-3.5"
+          className="mt-3 rounded-2xl border border-rose-200/80 bg-rose-50/50 p-3.5"
         >
           <p className="text-xs font-semibold text-stone-800">Quick reason</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -263,8 +261,8 @@ export function MealCard({
                   onClick={() => setReason(opt.value)}
                   className={`pw-press min-h-[34px] rounded-full border px-3 text-xs font-semibold backdrop-blur-sm ${
                     selected
-                      ? 'border-stone-900 bg-stone-900 text-white hover:border-rose-600 hover:bg-rose-600'
-                      : 'border-stone-200/80 bg-white/80 text-stone-600 hover:border-rose-500/35 hover:bg-rose-500/12 hover:text-rose-700'
+                      ? 'border-rose-500/25 bg-rose-500/12 text-rose-700 hover:bg-rose-500/20'
+                      : 'border-stone-200/70 bg-stone-900/[0.04] text-stone-600 hover:bg-white/75'
                   }`}
                 >
                   {opt.label}
@@ -299,7 +297,7 @@ export function MealCard({
             <button
               type="submit"
               disabled={isUpdating}
-              className="pw-press min-h-[36px] rounded-full border border-stone-900 bg-stone-900 px-4 text-xs font-semibold text-white hover:border-rose-600 hover:bg-rose-600 disabled:opacity-60"
+              className="pw-press min-h-[36px] rounded-full bg-rose-600 px-4 text-xs font-semibold text-white shadow-xs hover:bg-rose-700 disabled:opacity-60"
             >
               {isUpdating ? 'Saving...' : 'Confirm Skip'}
             </button>
@@ -375,7 +373,7 @@ export function MealCard({
       </div>
 
       {meal.active_transfer_code && (
-        <div className="animate-fade-in-up mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-200/80 bg-stone-50/80 px-3 py-2 text-xs text-stone-700">
+        <div className="animate-fade-in-up mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900">
           <span>
             Passed to <strong>{meal.active_transfer_to_name || 'a friend'}</strong> (
             <span className="font-mono font-semibold">{meal.active_transfer_code}</span> ·{' '}

@@ -169,8 +169,8 @@ export function TransferMealModal({ token, meal, onTransferred, onClose }) {
                     onClick={() => setPurpose('friend_eating')}
                     className={`pw-press min-h-[40px] rounded-full border px-3 text-xs font-semibold backdrop-blur-md ${
                       purpose === 'friend_eating'
-                        ? 'border-stone-900 bg-stone-900 text-white shadow-xs hover:border-emerald-600 hover:bg-emerald-600'
-                        : 'border-stone-200/80 bg-white/80 text-stone-600 hover:border-emerald-500/35 hover:bg-emerald-500/12 hover:text-emerald-800'
+                        ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800 shadow-xs hover:bg-emerald-500/25'
+                        : 'border-stone-200/70 bg-stone-900/[0.04] text-stone-600 hover:bg-white/80 hover:text-stone-900'
                     }`}
                   >
                     Friend opted out
@@ -181,8 +181,8 @@ export function TransferMealModal({ token, meal, onTransferred, onClose }) {
                     onClick={() => setPurpose('friend_guest')}
                     className={`pw-press min-h-[40px] rounded-full border px-3 text-xs font-semibold backdrop-blur-md ${
                       purpose === 'friend_guest'
-                        ? 'border-stone-900 bg-stone-900 text-white shadow-xs hover:border-emerald-600 hover:bg-emerald-600'
-                        : 'border-stone-200/80 bg-white/80 text-stone-600 hover:border-emerald-500/35 hover:bg-emerald-500/12 hover:text-emerald-800'
+                        ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800 shadow-xs hover:bg-emerald-500/25'
+                        : 'border-stone-200/70 bg-stone-900/[0.04] text-stone-600 hover:bg-white/80 hover:text-stone-900'
                     }`}
                   >
                     Friend has a guest

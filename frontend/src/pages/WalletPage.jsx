@@ -6,6 +6,7 @@ import { AddBalanceModal } from '../components/AddBalanceModal';
 import {
   GLASS_NEUTRAL_BTN_CLS,
   SEMANTIC_GREEN_BTN_CLS,
+  SEMANTIC_GREEN_SUBMIT_CLS,
   SEMANTIC_RED_BTN_CLS,
 } from '../components/GlassControls';
 import { GuestPassModal } from '../components/GuestPassModal';
@@ -165,7 +166,7 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
             <div className="relative flex flex-wrap items-center justify-between gap-4">
               <div>
                 <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-stone-500">
-                  <WalletIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                  <WalletIcon className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
                   Current Credit Balance
                 </p>
                 <p
@@ -198,7 +199,7 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                 <button
                   type="button"
                   onClick={() => setShowModal(true)}
-                  className={`inline-flex min-h-[42px] items-center gap-2 px-4 text-sm font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
+                  className={`inline-flex min-h-[42px] items-center gap-2 px-4 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   Issue Guest Pass
@@ -223,7 +224,17 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                           <span className="font-semibold tabular-nums text-stone-900">
                             {formatRupeesFromPaise(t.amount_paise)}
                           </span>
-                          <span className="rounded-full border border-stone-200/80 bg-stone-900/[0.04] px-2 py-0.5 text-xs font-medium text-stone-700">
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-xs font-semibold backdrop-blur-sm ${
+                              meta.tone === 'emerald'
+                                ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
+                                : meta.tone === 'rose'
+                                  ? 'border-rose-500/25 bg-rose-500/12 text-rose-700'
+                                  : meta.tone === 'amber'
+                                    ? 'border-amber-500/25 bg-amber-500/12 text-amber-800'
+                                    : 'border-stone-200/70 bg-stone-900/[0.04] text-stone-600'
+                            }`}
+                          >
                             {meta.label}
                           </span>
                         </div>
@@ -283,14 +294,14 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                           <p className="mt-2 font-mono text-xs text-stone-600">{gp.pass_code}</p>
                         </div>
                         <span
-                          className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold capitalize backdrop-blur-sm transition-colors duration-200 ${
+                          className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold capitalize backdrop-blur-sm ${
                             gp.status === 'active'
                               ? meal?.is_ended
                                 ? 'border-stone-200/80 bg-stone-900/[0.05] text-stone-400'
-                                : 'border-stone-200/80 bg-stone-900/[0.04] text-stone-700'
+                                : 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
                               : gp.status === 'used'
                                 ? 'border-stone-200/80 bg-stone-900/[0.05] text-stone-400'
-                                : 'border-stone-200/80 bg-stone-900/[0.04] text-stone-600'
+                                : 'border-rose-500/25 bg-rose-500/12 text-rose-700'
                           }`}
                         >
                           {gp.status === 'active' && meal?.is_ended ? 'expired' : gp.status}

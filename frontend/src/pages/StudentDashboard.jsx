@@ -188,7 +188,7 @@ export function StudentDashboard({
           <button
             type="button"
             onClick={() => onShowQr(nextMeal)}
-            className={`inline-flex min-h-[42px] shrink-0 items-center gap-2 whitespace-nowrap px-4 text-sm font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
+            className="pw-press inline-flex min-h-[42px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white shadow-xs hover:bg-emerald-700"
           >
             <QrCode className="h-4 w-4" aria-hidden="true" />
             My Meal QR

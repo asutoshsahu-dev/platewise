@@ -179,9 +179,9 @@ export function StudentMyQrView({ token }) {
       {(transfers.received.length > 0 || transfers.sent.length > 0) && (
         <section className="mt-6 space-y-4">
           {transfers.received.length > 0 && (
-            <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
+            <div className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-xs">
               <h2 className="flex items-center gap-2 text-base font-bold text-stone-900">
-                <Send className="h-4 w-4 text-stone-500" aria-hidden="true" />
+                <Send className="h-4 w-4 text-emerald-600" aria-hidden="true" />
                 Meal Passes Received from Friends
               </h2>
               <div className="mt-3 space-y-3">
@@ -205,11 +205,11 @@ export function StudentMyQrView({ token }) {
                           {formatShortDate(tr.meal_date)} · {formatMealType(tr.meal_type)}
                         </p>
                         <span
-                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase backdrop-blur-sm transition-colors duration-200 ${
+                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase backdrop-blur-sm ${
                             tr.status === 'active'
-                              ? 'border-stone-200/80 bg-stone-900/[0.04] text-stone-700'
+                              ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
                               : tr.status === 'cancelled'
-                                ? 'border-stone-200/80 bg-stone-900/[0.04] text-stone-600'
+                                ? 'border-rose-500/25 bg-rose-500/12 text-rose-700'
                                 : 'border-stone-200/80 bg-stone-900/[0.05] text-stone-400'
                           }`}
                         >

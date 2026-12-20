@@ -80,7 +80,7 @@ export function NotificationBell({
         aria-expanded={open}
         className={`pw-press group relative inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full border backdrop-blur-md ${
           open
-            ? 'border-stone-300 bg-white text-stone-900 shadow-xs'
+            ? 'border-emerald-500/30 bg-emerald-500/12 text-emerald-800 shadow-xs'
             : 'border-stone-200/80 bg-white/80 text-stone-600 hover:border-amber-500/35 hover:bg-amber-500/12 hover:text-amber-800'
         }`}
       >
@@ -92,7 +92,7 @@ export function NotificationBell({
         {unreadCount > 0 && (
           <span
             key={`badge-${unreadCount}`}
-            className="pw-badge-pop absolute -right-1 -top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-stone-900 px-1 text-[10px] font-bold tabular-nums text-white shadow-xs transition-colors duration-150 group-hover:bg-amber-600"
+            className="pw-badge-pop absolute -right-1 -top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-600 px-1 text-[10px] font-bold tabular-nums text-white shadow-xs"
           >
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
@@ -144,7 +144,7 @@ export function NotificationBell({
                         {!item.is_read && (
                           <span
                             aria-hidden="true"
-                            className="mt-1 h-2 w-2 shrink-0 rounded-full bg-stone-900 transition-colors duration-150 group-hover/item:bg-emerald-600"
+                            className="mt-1 h-2 w-2 shrink-0 rounded-full bg-emerald-600"
                           />
                         )}
                       </div>

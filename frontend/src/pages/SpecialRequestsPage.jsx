@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { ChefHat, Plus, Wallet } from 'lucide-react';
 import { api } from '../api';
 import {
-  GLASS_NEUTRAL_BTN_CLS,
   GlassChips,
   GlassSegmented,
+  SEMANTIC_GREEN_CLS,
   SEMANTIC_GREEN_SUBMIT_CLS,
 } from '../components/GlassControls';
 import { ManagerTopupsSection } from '../components/ManagerTopupsSection';
@@ -103,7 +103,7 @@ export function SpecialRequestsPage({ token, user, onNotificationsChange }) {
         </div>
 
         {!isManager && walletBalance != null && (
-          <span className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap px-4 text-sm font-bold tabular-nums ${GLASS_NEUTRAL_BTN_CLS}`}>
+          <span className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-sm font-bold tabular-nums ${SEMANTIC_GREEN_CLS}`}>
             <Wallet className="h-4 w-4" aria-hidden="true" />
             Wallet · {formatRupeesFromPaise(walletBalance)}
           </span>

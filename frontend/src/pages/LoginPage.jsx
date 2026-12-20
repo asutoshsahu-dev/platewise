@@ -2,9 +2,7 @@ import { useState } from 'react';
 import { ShieldCheck, Sparkles, UtensilsCrossed } from 'lucide-react';
 import { Collapsible } from '../components/Collapsible';
 import {
-  GLASS_NEUTRAL_BTN_CLS,
   GlassSegmented,
-  SEMANTIC_GREEN_BTN_CLS,
   SEMANTIC_GREEN_SUBMIT_CLS,
 } from '../components/GlassControls';
 import { PasswordInput } from '../components/PasswordInput';
@@ -123,7 +121,7 @@ export function LoginPage() {
     <main className="flex min-h-screen flex-col items-center justify-center bg-stone-50 px-4 py-10">
       <div className="w-full max-w-md">
         <div className="mb-6 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-stone-900 text-white shadow-xs">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-xs">
             <UtensilsCrossed className="h-6 w-6" aria-hidden="true" />
           </div>
           <h1 className="pw-heading mt-3 text-2xl font-bold tracking-tight text-stone-900">
@@ -317,13 +315,10 @@ export function LoginPage() {
 
         <section
           aria-label="Instant Recruiter Demo"
-          className="mt-4 rounded-2xl border border-stone-200/90 bg-white/80 p-5 backdrop-blur-sm"
+          className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5 backdrop-blur-sm"
         >
-          <div className="flex items-center gap-2 text-sm font-semibold text-stone-900">
-            <Sparkles
-              className="h-4 w-4 text-stone-500"
-              aria-hidden="true"
-            />
+          <div className="flex items-center gap-2 text-sm font-semibold text-emerald-900">
+            <Sparkles className="h-4 w-4 text-emerald-700" aria-hidden="true" />
             Instant Recruiter Demo
           </div>
           <p className="mt-1 text-xs text-stone-600">
@@ -335,7 +330,7 @@ export function LoginPage() {
               type="button"
               disabled={loading !== ''}
               onClick={() => handleDemo('student')}
-              className={`min-h-[42px] px-4 text-sm font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
+              className="pw-press min-h-[42px] rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading === 'student' ? 'Opening...' : 'Try Demo Student'}
             </button>
@@ -343,16 +338,13 @@ export function LoginPage() {
               type="button"
               disabled={loading !== ''}
               onClick={() => handleDemo('manager')}
-              className={`min-h-[42px] px-4 text-sm font-semibold ${GLASS_NEUTRAL_BTN_CLS} hover:border-stone-900 hover:bg-stone-900 hover:text-white`}
+              className="pw-press min-h-[42px] rounded-full bg-stone-900 px-4 text-sm font-semibold text-white shadow-xs hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading === 'manager' ? 'Opening...' : 'Try Demo Manager'}
             </button>
           </div>
           <p className="mt-3 flex items-center gap-1.5 text-[11px] text-stone-600">
-            <ShieldCheck
-              className="h-3.5 w-3.5 text-stone-500"
-              aria-hidden="true"
-            />
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
             All wallet balances are stored in integer paise using an append-only ledger.
           </p>
         </section>

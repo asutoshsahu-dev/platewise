@@ -14,24 +14,22 @@ export function MobileBottomNav({ tabs, activeTab, onSelectTab }) {
               type="button"
               onClick={() => onSelectTab(tab.id)}
               aria-current={active ? 'page' : undefined}
-              className={`pw-press group relative flex min-h-[60px] min-w-[60px] flex-1 shrink-0 flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-medium ${
-                active
-                  ? 'text-stone-900 hover:text-emerald-800'
-                  : 'text-stone-500 hover:text-emerald-800'
+              className={`pw-press relative flex min-h-[60px] min-w-[60px] flex-1 shrink-0 flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-medium ${
+                active ? 'font-semibold text-emerald-800' : 'text-stone-500 hover:text-stone-900'
               }`}
             >
               <span
-                className={`relative flex h-7 w-10 items-center justify-center rounded-full border transition-[background-color,border-color,color,transform] duration-200 ${
+                className={`relative flex h-7 w-10 items-center justify-center rounded-full border ${
                   active
-                    ? 'border-stone-300/85 bg-stone-900/[0.08] text-stone-900 group-hover:border-emerald-500/35 group-hover:bg-emerald-500/15 group-hover:text-emerald-800'
-                    : 'border-transparent group-hover:bg-emerald-500/10 group-hover:text-emerald-800'
+                    ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
+                    : 'border-transparent'
                 }`}
               >
                 <Icon className="h-4 w-4" aria-hidden="true" />
                 {tab.badge > 0 && (
                   <span
                     key={tab.badge}
-                    className="pw-badge-pop absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-stone-900 px-1 text-[9px] font-bold tabular-nums text-white transition-colors duration-150 group-hover:bg-amber-600"
+                    className="pw-badge-pop absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-600 px-1 text-[9px] font-bold tabular-nums text-white"
                   >
                     {tab.badge}
                   </span>

@@ -122,8 +122,8 @@ export function AddBalanceModal({
                       }}
                       className={`pw-press min-h-[38px] rounded-full border px-3 text-xs font-semibold tabular-nums backdrop-blur-sm ${
                         active
-                          ? 'border-stone-900 bg-stone-900 text-white hover:border-emerald-600 hover:bg-emerald-600'
-                          : 'border-stone-200/80 bg-white/80 text-stone-600 hover:border-emerald-500/35 hover:bg-emerald-500/12 hover:text-emerald-800'
+                          ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800 hover:bg-emerald-500/25'
+                          : 'border-stone-200/70 bg-stone-900/[0.04] text-stone-600 hover:bg-white/80 hover:text-stone-900'
                       }`}
                     >
                       +₹{amt}
@@ -200,8 +200,8 @@ export function AddBalanceModal({
             </button>
 
             {isDemo && (
-              <div className="rounded-2xl border border-stone-200/80 bg-stone-50 p-3">
-                <p className="flex items-center gap-1.5 text-xs font-semibold text-stone-700">
+              <div className="rounded-2xl border border-amber-500/25 bg-amber-500/10 p-3">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-800">
                   <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                   Demo Sandbox Mode (No Real Money)
                 </p>
