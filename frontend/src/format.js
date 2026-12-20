@@ -24,6 +24,17 @@ export function formatMealType(mealType) {
   return map[mealType] || mealType;
 }
 
+export function toTitleCase(input) {
+  const raw = String(input || '').trim();
+  if (!raw) return '';
+  return raw.replace(/\S+/g, (word) => {
+    if (word.length <= 2 && /^[a-z]+$/i.test(word) && ['of', 'to', 'in', 'on', 'at', 'by', 'or'].includes(word.toLowerCase())) {
+      return word.toLowerCase();
+    }
+    return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+  });
+}
+
 export const IST_TIMEZONE = 'Asia/Kolkata';
 
 export function getIstDateStr(offsetDays = 0, baseMs = Date.now()) {

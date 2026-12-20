@@ -13,6 +13,7 @@ import {
 } from 'recharts';
 import { Leaf, RefreshCw, TrendingDown } from 'lucide-react';
 import { api } from '../api';
+import { GlassSelect } from '../components/GlassControls';
 import { formatMealType, formatRupeesFromPaise, formatShortDate } from '../format';
 
 export function AnalyticsPage({ token }) {
@@ -93,13 +94,13 @@ export function AnalyticsPage({ token }) {
             Forecast &amp; Waste Analytics
           </h1>
           <p className="mt-0.5 text-sm text-stone-600">
-            Weighted Moving Average demand predictions and post-meal waste impact.
+            Smart demand forecast, no-show buffers, and waste trends.
           </p>
         </div>
         <button
           type="button"
           onClick={loadAll}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-stone-200 bg-white px-4 text-sm font-medium text-stone-700 hover:bg-stone-50"
+          className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-stone-200/80 bg-white/75 px-4 text-sm font-medium text-stone-700 backdrop-blur-md transition hover:bg-white"
         >
           <RefreshCw className="h-4 w-4" aria-hidden="true" />
           Refresh
@@ -325,18 +326,17 @@ export function AnalyticsPage({ token }) {
                   <label htmlFor="waste-meal" className="block text-sm font-medium text-stone-700">
                     Meal
                   </label>
-                  <select
+                  <GlassSelect
                     id="waste-meal"
-                    value={wasteForm.mealId}
-                    onChange={(e) => setWasteForm((p) => ({ ...p, mealId: e.target.value }))}
-                    className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900"
-                  >
-                    {meals.slice(0, 30).map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {formatShortDate(m.meal_date)} · {formatMealType(m.meal_type)}
-                      </option>
-                    ))}
-                  </select>
+                    ariaLabel="Meal for waste log"
+                    value={String(wasteForm.mealId ?? '')}
+                    onChange={(val) => setWasteForm((p) => ({ ...p, mealId: val }))}
+                    options={meals.slice(0, 30).map((m) => ({
+                      value: String(m.id),
+                      label: `${formatShortDate(m.meal_date)} · ${formatMealType(m.meal_type)}`,
+                    }))}
+                    className="mt-1"
+                  />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>

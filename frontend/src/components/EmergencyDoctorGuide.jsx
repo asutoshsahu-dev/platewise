@@ -70,7 +70,7 @@ export function EmergencyDoctorGuide({
                 </p>
               ) : (
                 <p className="mt-0.5 text-xs text-stone-500">
-                  Infirmary location not configured yet
+                  Location — not set
                 </p>
               )}
             </div>
@@ -100,7 +100,7 @@ export function EmergencyDoctorGuide({
                 ) : (
                   <span className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 text-xs text-stone-600">
                     <Phone className="h-3.5 w-3.5 text-stone-400" aria-hidden="true" />
-                    Doctor phone not configured yet
+                    Phone — not set
                   </span>
                 )}
                 {contacts?.campus_doctor_email ? (
@@ -116,7 +116,7 @@ export function EmergencyDoctorGuide({
                 ) : (
                   <span className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 text-xs text-stone-600">
                     <Mail className="h-3.5 w-3.5 text-stone-400" aria-hidden="true" />
-                    Doctor email not configured yet
+                    Email — not set
                   </span>
                 )}
               </div>

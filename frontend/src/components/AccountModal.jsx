@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Leaf, Save, UserCircle2, X } from 'lucide-react';
 import { api } from '../api';
 import { DIET_PREFERENCE_OPTIONS } from '../format';
+import { GlassChips } from './GlassControls';
 import { PasswordInput } from './PasswordInput';
 
 export function AccountModal({ token, user, onUserUpdated, onClose }) {
@@ -144,19 +145,13 @@ export function AccountModal({ token, user, onUserUpdated, onClose }) {
         </div>
 
         {user.role === 'student' && noShowStats && (
-          <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
-            <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-900">
-              <Leaf className="h-3.5 w-3.5" aria-hidden="true" />
-              Food-Waste Awareness · {noShowStats.month_label}
-            </p>
-            <p className="mt-1 text-sm font-bold tabular-nums text-stone-900">
-              {noShowStats.no_show_count} missed booked{' '}
-              {noShowStats.no_show_count === 1 ? 'meal' : 'meals'} (~
-              {noShowStats.estimated_waste_kg} kg food waste)
-            </p>
-            <p className="mt-0.5 text-xs text-amber-900/90">
-              Zero fine — just a gentle reminder to skip before cutoff or pass your QR to a friend.
-            </p>
+          <div className="mt-4 flex items-center gap-2 rounded-full border border-amber-500/20 bg-amber-500/[0.08] px-3.5 py-2 text-xs text-amber-900">
+            <Leaf className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+            <span className="tabular-nums">
+              <strong>{noShowStats.no_show_count}</strong> missed{' '}
+              {noShowStats.no_show_count === 1 ? 'meal' : 'meals'} this month · ~
+              <strong>{noShowStats.estimated_waste_kg} kg</strong> food waste
+            </span>
           </div>
         )}
 
@@ -208,25 +203,18 @@ export function AccountModal({ token, user, onUserUpdated, onClose }) {
           </div>
 
           <div>
-            <label htmlFor="acc-diet" className="block text-sm font-medium text-stone-700">
-              Dietary Preference (Optional)
-            </label>
-            <select
-              id="acc-diet"
+            <p className="block text-sm font-medium text-stone-700">Dietary Preference</p>
+            <GlassChips
+              ariaLabel="Dietary preference"
               value={dietPreference}
-              onChange={(e) => setDietPreference(e.target.value)}
-              className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm"
-            >
-              {DIET_PREFERENCE_OPTIONS.map((opt) => (
-                <option key={opt.value || 'none'} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-            <p className="mt-1 text-xs text-stone-500">
-              Used only for kitchen meal planning (no religion or sensitive personal data is
-              collected).
-            </p>
+              onChange={setDietPreference}
+              clearLabel="Clear"
+              options={DIET_PREFERENCE_OPTIONS.filter((opt) => opt.value).map((opt) => ({
+                value: opt.value,
+                label: opt.value === 'jain' ? 'Jain' : opt.label,
+              }))}
+              className="mt-2"
+            />
           </div>
 
           {profileNotice && (

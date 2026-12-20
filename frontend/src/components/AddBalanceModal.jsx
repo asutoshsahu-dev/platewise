@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
 import { formatRupeesFromPaise, rupeesStringToPaise } from '../format';
+import { GlassChips } from './GlassControls';
 
 const QUICK_AMOUNTS_RUPEES = [100, 200, 500, 1000];
 
@@ -148,19 +149,18 @@ export function AddBalanceModal({
           </div>
 
           <div>
-            <label htmlFor="topup-method" className="block text-sm font-medium text-stone-700">
-              Payment Method
-            </label>
-            <select
-              id="topup-method"
+            <p className="block text-sm font-medium text-stone-700">Payment Method</p>
+            <GlassChips
+              ariaLabel="Payment method"
               value={paymentMethod}
-              onChange={(e) => setPaymentMethod(e.target.value)}
-              className="mt-1.5 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900"
-            >
-              <option value="upi">UPI</option>
-              <option value="cash">Cash at Mess Office</option>
-              <option value="bank_transfer">Bank Transfer</option>
-            </select>
+              onChange={setPaymentMethod}
+              options={[
+                { value: 'upi', label: 'UPI' },
+                { value: 'cash', label: 'Cash' },
+                { value: 'bank_transfer', label: 'Bank Transfer' },
+              ]}
+              className="mt-2"
+            />
           </div>
 
           <div>

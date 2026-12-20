@@ -42,10 +42,10 @@ export function Navbar({
                 key={tab.id}
                 type="button"
                 onClick={() => onSelectTab(tab.id)}
-                className={`relative inline-flex min-h-[40px] shrink-0 whitespace-nowrap items-center gap-1 rounded-xl px-2.5 text-[13px] font-medium transition-colors ${
+                className={`relative inline-flex min-h-[38px] shrink-0 whitespace-nowrap items-center gap-1 rounded-full px-3 text-[13px] font-medium transition ${
                   active
-                    ? 'bg-emerald-50 text-emerald-700'
-                    : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900'
+                    ? 'border border-emerald-500/25 bg-emerald-500/15 text-emerald-800 shadow-xs backdrop-blur-sm'
+                    : 'border border-transparent text-stone-600 hover:bg-stone-900/[0.04] hover:text-stone-900'
                 }`}
               >
                 <Icon className="h-4 w-4" aria-hidden="true" />
@@ -72,7 +72,7 @@ export function Navbar({
             type="button"
             onClick={onOpenAccount}
             aria-label="Account settings"
-            className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-stone-200 bg-white px-2 text-left transition-colors hover:border-stone-300 hover:bg-stone-50"
+            className="inline-flex min-h-[40px] min-w-[40px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-stone-200/80 bg-white/75 px-2.5 text-left backdrop-blur-md transition hover:bg-white"
           >
             <UserCircle2 className="h-5 w-5 shrink-0 text-stone-600" aria-hidden="true" />
             <span className="hidden 2xl:block">
@@ -89,7 +89,7 @@ export function Navbar({
             type="button"
             onClick={onLogout}
             aria-label="Sign out"
-            className="inline-flex min-h-[44px] min-w-[44px] shrink-0 whitespace-nowrap items-center justify-center rounded-xl border border-stone-200 bg-white px-3 text-sm font-medium text-stone-600 transition-colors hover:border-stone-300 hover:bg-stone-50 hover:text-stone-900"
+            className="inline-flex min-h-[40px] min-w-[40px] shrink-0 whitespace-nowrap items-center justify-center rounded-full border border-stone-200/80 bg-white/75 px-3 text-sm font-medium text-stone-600 backdrop-blur-md transition hover:bg-white hover:text-stone-900"
           >
             <LogOut className="h-4 w-4" aria-hidden="true" />
             <span className="ml-1.5 hidden sm:inline">Sign out</span>

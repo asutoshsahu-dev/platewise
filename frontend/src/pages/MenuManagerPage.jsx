@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CalendarDays, Plus, Save } from 'lucide-react';
 import { api } from '../api';
-import { DayTagBadge } from '../components/StatusPill';
+import { GlassChips } from '../components/GlassControls';
 import {
   FALLBACK_STANDARD_SCHEDULES,
   formatIstTime,
@@ -134,8 +134,7 @@ export function MenuManagerPage({ token }) {
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
       <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">Menu Manager</h1>
       <p className="mt-0.5 text-sm text-stone-600">
-        7-day schedule (Today + next 6 days). Publish menu items, dietary options, and holiday /
-        exam-week tags for the demand forecaster.
+        Manage 7-day menus, prices, and forecast flags.
       </p>
 
       {notice && (
@@ -173,21 +172,20 @@ export function MenuManagerPage({ token }) {
               className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
             />
           </div>
-          <div>
-            <label htmlFor="m-type" className="block text-xs font-medium text-stone-600">
-              Meal Type
-            </label>
-            <select
-              id="m-type"
+          <div className="sm:col-span-2 lg:col-span-2">
+            <p className="block text-xs font-medium text-stone-600">Meal Type</p>
+            <GlassChips
+              ariaLabel="Meal type"
               value={form.mealType}
-              onChange={(e) => applyStandardSlot(form.mealDate, e.target.value)}
-              className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm"
-            >
-              <option value="breakfast">Breakfast</option>
-              <option value="lunch">Lunch</option>
-              <option value="snacks">Evening Snacks</option>
-              <option value="dinner">Dinner</option>
-            </select>
+              onChange={(val) => applyStandardSlot(form.mealDate, val)}
+              options={[
+                { value: 'breakfast', label: 'Breakfast' },
+                { value: 'lunch', label: 'Lunch' },
+                { value: 'snacks', label: 'Snacks' },
+                { value: 'dinner', label: 'Dinner' },
+              ]}
+              className="mt-1.5"
+            />
           </div>
           <div>
             <label htmlFor="m-credit" className="block text-xs font-medium text-stone-600">
@@ -254,20 +252,19 @@ export function MenuManagerPage({ token }) {
               className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
             />
           </div>
-          <div>
-            <label htmlFor="m-tag" className="block text-xs font-medium text-stone-600">
-              Calendar Flag
-            </label>
-            <select
-              id="m-tag"
+          <div className="sm:col-span-2 lg:col-span-2">
+            <p className="block text-xs font-medium text-stone-600">Day Tag</p>
+            <GlassChips
+              ariaLabel="Calendar day tag"
               value={form.dayTag}
-              onChange={(e) => setForm((p) => ({ ...p, dayTag: e.target.value }))}
-              className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm"
-            >
-              <option value="normal">Normal</option>
-              <option value="exam_week">Exam Week</option>
-              <option value="holiday">Holiday</option>
-            </select>
+              onChange={(val) => setForm((p) => ({ ...p, dayTag: val }))}
+              options={[
+                { value: 'normal', label: 'Normal' },
+                { value: 'exam_week', label: 'Exam Week' },
+                { value: 'holiday', label: 'Holiday' },
+              ]}
+              className="mt-1.5"
+            />
           </div>
         </div>
 
@@ -362,18 +359,18 @@ export function MenuManagerPage({ token }) {
                         Options: {m.dietary_options}
                       </p>
                     )}
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      <select
-                        aria-label={`Calendar tag for ${m.meal_date} ${m.meal_type}`}
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                      <GlassChips
+                        ariaLabel={`Day tag for ${m.meal_date} ${m.meal_type}`}
                         value={m.day_tag}
-                        onChange={(e) => handleTagUpdate(m.id, e.target.value)}
-                        className="min-h-[36px] rounded-lg border border-stone-200 bg-white px-2 text-xs"
-                      >
-                        <option value="normal">normal</option>
-                        <option value="exam_week">exam_week</option>
-                        <option value="holiday">holiday</option>
-                      </select>
-                      <DayTagBadge tag={m.day_tag} />
+                        onChange={(val) => handleTagUpdate(m.id, val)}
+                        size="sm"
+                        options={[
+                          { value: 'normal', label: 'Normal' },
+                          { value: 'exam_week', label: 'Exam' },
+                          { value: 'holiday', label: 'Holiday' },
+                        ]}
+                      />
                     </div>
                   </article>
                 ))}

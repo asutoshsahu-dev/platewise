@@ -116,12 +116,12 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
   const mealsById = new Map(meals.map((m) => [m.id, m]));
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-6 pb-24 md:pb-10">
+    <div className="mx-auto max-w-4xl px-4 py-6 pb-24 xl:pb-10">
       <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
         Wallet &amp; Guest Passes
       </h1>
       <p className="mt-0.5 text-sm text-stone-600">
-        Immutable append-only credit ledger stored in integer paise.
+        Track credits, top-ups, and guest meal passes.
       </p>
 
       {notice && (

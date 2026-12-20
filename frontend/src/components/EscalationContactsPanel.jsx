@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ExternalLink, Mail, Phone, Save, Settings, ShieldAlert } from 'lucide-react';
 
-export function EscalationContactsPanel({ contacts, isManager, onSave }) {
+export function EscalationContactsPanel({ contacts, isManager, onSave, compact = false }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(contacts.chief_warden_name || 'College Chief Warden');
   const [phone, setPhone] = useState(contacts.chief_warden_phone || '');
@@ -32,7 +32,7 @@ export function EscalationContactsPanel({ contacts, isManager, onSave }) {
   return (
     <section
       aria-label="Direct Escalation Contacts"
-      className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2"
+      className={`${compact ? '' : 'mt-6 '}grid grid-cols-1 gap-4 md:grid-cols-2`}
     >
       <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
         <div className="flex items-start justify-between gap-2">
@@ -73,7 +73,7 @@ export function EscalationContactsPanel({ contacts, isManager, onSave }) {
             ) : (
               <span className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 text-xs text-stone-600">
                 <Phone className="h-3.5 w-3.5 text-stone-400" aria-hidden="true" />
-                Phone not configured yet
+                Phone — not set
               </span>
             )}
             {contacts.chief_warden_email ? (
@@ -89,7 +89,7 @@ export function EscalationContactsPanel({ contacts, isManager, onSave }) {
             ) : (
               <span className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 text-xs text-stone-600">
                 <Mail className="h-3.5 w-3.5 text-stone-400" aria-hidden="true" />
-                Email not configured yet
+                Email — not set
               </span>
             )}
           </div>

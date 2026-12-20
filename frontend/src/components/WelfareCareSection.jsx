@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { EmergencyDoctorGuide } from './EmergencyDoctorGuide';
+import { GlassChips } from './GlassControls';
 import {
   CARE_REQUEST_KIND_LABELS,
   CARE_REQUEST_STATUS_META,
@@ -304,20 +305,19 @@ export function WelfareCareSection({
 
           <div className="mt-4 space-y-3">
             <div>
-              <label htmlFor="care-kind" className="block text-xs font-medium text-stone-600">
-                Support Type
-              </label>
-              <select
-                id="care-kind"
+              <p className="block text-xs font-medium text-stone-600">Support Type</p>
+              <GlassChips
+                ariaLabel="Care support type"
                 value={form.requestKind}
-                onChange={(e) => setForm((p) => ({ ...p, requestKind: e.target.value }))}
-                className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm"
-              >
-                <option value="sick_care_meal">Sick-Care Light Meal / ORS</option>
-                <option value="first_aid_referral">First-Aid / Infirmary Referral</option>
-                <option value="food_shortage">Food Ran Out (I Stayed &apos;Eating&apos;)</option>
-                <option value="late_arrival_valid">Late Return (Lab / Exam / Hospital)</option>
-              </select>
+                onChange={(val) => setForm((p) => ({ ...p, requestKind: val }))}
+                options={[
+                  { value: 'sick_care_meal', label: 'Sick-Care Meal' },
+                  { value: 'first_aid_referral', label: 'Infirmary Referral' },
+                  { value: 'food_shortage', label: 'Food Shortage' },
+                  { value: 'late_arrival_valid', label: 'Late Return' },
+                ]}
+                className="mt-1.5"
+              />
             </div>
             <div>
               <label htmlFor="care-reason" className="block text-xs font-medium text-stone-600">

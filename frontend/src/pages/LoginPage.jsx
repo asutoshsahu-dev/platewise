@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ShieldCheck, Sparkles, UtensilsCrossed } from 'lucide-react';
+import { GlassSegmented } from '../components/GlassControls';
 import { PasswordInput } from '../components/PasswordInput';
 import { useAuth } from '../context/AuthContext';
 
@@ -127,25 +128,17 @@ export function LoginPage() {
         </div>
 
         <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-xs">
-          <div className="mb-5 grid grid-cols-2 rounded-xl border border-stone-200 bg-stone-50 p-1">
-            <button
-              type="button"
-              onClick={() => switchMode('login')}
-              className={`min-h-[40px] rounded-lg text-sm font-medium transition-colors ${
-                mode === 'login' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600'
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              onClick={() => switchMode('register')}
-              className={`min-h-[40px] rounded-lg text-sm font-medium transition-colors ${
-                mode === 'register' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600'
-              }`}
-            >
-              Create Account
-            </button>
+          <div className="mb-5">
+            <GlassSegmented
+              ariaLabel="Authentication mode"
+              value={mode}
+              onChange={switchMode}
+              fullWidth
+              options={[
+                { value: 'login', label: 'Sign In' },
+                { value: 'register', label: 'Create Account' },
+              ]}
+            />
           </div>
 
           <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
@@ -176,21 +169,23 @@ export function LoginPage() {
                     </p>
                   )}
                 </div>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="space-y-2.5">
                   <div>
-                    <label htmlFor="auth-role" className="block text-sm font-medium text-stone-700">
-                      Role
-                    </label>
-                    <select
-                      id="auth-role"
+                    <p className="block text-sm font-medium text-stone-700">Role</p>
+                    <GlassSegmented
+                      ariaLabel="Select account role"
                       value={role}
-                      onChange={(e) => setRole(e.target.value)}
-                      className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-2 text-sm text-stone-900"
-                    >
-                      <option value="student">Student</option>
-                      <option value="manager">Manager</option>
-                    </select>
+                      onChange={setRole}
+                      size="sm"
+                      fullWidth
+                      options={[
+                        { value: 'student', label: 'Student' },
+                        { value: 'manager', label: 'Manager' },
+                      ]}
+                      className="mt-1"
+                    />
                   </div>
+                  <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label htmlFor="auth-block" className="block text-sm font-medium text-stone-700">
                       Block
@@ -216,6 +211,7 @@ export function LoginPage() {
                       placeholder="204"
                       className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900"
                     />
+                  </div>
                   </div>
                 </div>
               </>

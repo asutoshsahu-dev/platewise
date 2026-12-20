@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { formatMealType, formatRupeesFromPaise, formatShortDate } from '../format';
+import { GlassSelect } from './GlassControls';
 
 export function GuestPassModal({ meals, balancePaise, onClose, onSubmit }) {
   const closeBtnRef = useRef(null);
@@ -91,19 +92,17 @@ export function GuestPassModal({ meals, balancePaise, onClose, onSubmit }) {
               <label htmlFor="guest-meal" className="block text-sm font-medium text-stone-700">
                 Select Meal
               </label>
-              <select
+              <GlassSelect
                 id="guest-meal"
+                ariaLabel="Select meal for guest pass"
                 value={mealId}
-                onChange={(e) => setMealId(e.target.value)}
-                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900"
-              >
-                {openMeals.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {formatShortDate(m.meal_date)} · {formatMealType(m.meal_type)} (
-                    {formatRupeesFromPaise(m.guest_price_paise)})
-                  </option>
-                ))}
-              </select>
+                onChange={setMealId}
+                options={openMeals.map((m) => ({
+                  value: String(m.id),
+                  label: `${formatShortDate(m.meal_date)} · ${formatMealType(m.meal_type)} (${formatRupeesFromPaise(m.guest_price_paise)})`,
+                }))}
+                className="mt-1.5"
+              />
             </div>
 
             <div>

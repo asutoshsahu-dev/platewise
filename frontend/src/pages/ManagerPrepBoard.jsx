@@ -11,6 +11,7 @@ import {
   Utensils,
 } from 'lucide-react';
 import { api } from '../api';
+import { GlassChips, GlassSelect } from '../components/GlassControls';
 import { DayTagBadge } from '../components/StatusPill';
 import {
   formatMealType,
@@ -148,44 +149,42 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
             Kitchen Prep Board
           </h1>
           <p className="mt-0.5 text-sm text-stone-600">
-            Exact locked headcounts and live serving pace for the mess counter.
+            Locked headcounts, live pace, and surplus rescue.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {meals.length > 0 && (
-            <select
-              aria-label="Select meal for prep board"
-              value={selectedMealId ?? ''}
-              onChange={(e) => {
-                setSelectedMealId(Number(e.target.value));
+            <GlassSelect
+              ariaLabel="Select meal for prep board"
+              value={String(selectedMealId ?? '')}
+              onChange={(val) => {
+                setSelectedMealId(Number(val));
                 setAlertPlates('');
                 setAlertNotice(null);
               }}
-              className="min-h-[44px] rounded-xl border border-stone-200 bg-white px-3 text-sm font-medium text-stone-900"
-            >
-              {meals.slice(0, 30).map((m) => (
-                <option key={m.id} value={m.id}>
-                  {formatShortDate(m.meal_date)} · {formatMealType(m.meal_type)}
-                </option>
-              ))}
-            </select>
+              options={meals.slice(0, 30).map((m) => ({
+                value: String(m.id),
+                label: `${formatShortDate(m.meal_date)} · ${formatMealType(m.meal_type)}`,
+              }))}
+              className="min-w-[210px]"
+            />
           )}
           <button
             type="button"
             onClick={loadSummary}
             aria-label="Refresh prep summary"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-stone-200 bg-white px-3 text-stone-700 hover:bg-stone-50"
+            className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-full border border-stone-200/80 bg-white/75 text-stone-700 backdrop-blur-md transition hover:bg-white"
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={() => onOpenScanner(selectedMealId)}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-emerald-700"
+            className="inline-flex min-h-[42px] items-center gap-2 whitespace-nowrap rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700"
           >
             <QrCode className="h-4 w-4" aria-hidden="true" />
-            Open QR Scanner
+            QR Scanner
           </button>
         </div>
       </div>
@@ -346,22 +345,22 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
 
             <form
               onSubmit={handleSendSurplus}
-              className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5"
+              className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6"
             >
-              <div>
-                <label htmlFor="surp-target" className="block text-xs font-medium text-stone-600">
-                  Notify Group
-                </label>
-                <select
-                  id="surp-target"
+              <div className="sm:col-span-2 lg:col-span-2">
+                <p className="block text-xs font-medium text-stone-600">Notify Group</p>
+                <GlassChips
+                  ariaLabel="Surplus alert target group"
                   value={alertTarget}
-                  onChange={(e) => setAlertTarget(e.target.value)}
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 bg-white px-2.5 text-xs"
-                >
-                  <option value="both">Staff &amp; NGO Volunteers</option>
-                  <option value="staff_guards">Hostel Guards / Staff</option>
-                  <option value="ngo_volunteers">NGO / Robin Hood Army</option>
-                </select>
+                  onChange={setAlertTarget}
+                  size="sm"
+                  options={[
+                    { value: 'both', label: 'Staff & NGO' },
+                    { value: 'staff_guards', label: 'Guards / Staff' },
+                    { value: 'ngo_volunteers', label: 'NGO Volunteers' },
+                  ]}
+                  className="mt-1.5"
+                />
               </div>
               <div>
                 <label htmlFor="surp-plates" className="block text-xs font-medium text-stone-600">
@@ -386,7 +385,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                   id="surp-name"
                   type="text"
                   maxLength={100}
-                  placeholder="Mess Supervisor / Volunteer"
+                  placeholder="Contact name"
                   value={alertContactName}
                   onChange={(e) => setAlertContactName(e.target.value)}
                   className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 px-3 text-xs"
@@ -400,7 +399,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                   id="surp-phone"
                   type="text"
                   maxLength={30}
-                  placeholder="Phone for pickup"
+                  placeholder="Phone number"
                   value={alertContactPhone}
                   onChange={(e) => setAlertContactPhone(e.target.value)}
                   className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 px-3 text-xs"

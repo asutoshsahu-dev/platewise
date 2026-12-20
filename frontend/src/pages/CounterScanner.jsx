@@ -9,6 +9,7 @@ import {
   XOctagon,
 } from 'lucide-react';
 import { api } from '../api';
+import { GlassSelect } from '../components/GlassControls';
 import {
   formatMealType,
   formatRupeesWhole,
@@ -159,21 +160,20 @@ export function CounterScanner({ token, initialMealId }) {
         <label htmlFor="scanner-meal" className="block text-sm font-medium text-stone-700">
           Active Meal Session
         </label>
-        <select
+        <GlassSelect
           id="scanner-meal"
-          value={mealId}
-          onChange={(e) => {
-            setMealId(Number(e.target.value));
+          ariaLabel="Active meal session"
+          value={String(mealId ?? '')}
+          onChange={(val) => {
+            setMealId(Number(val));
             setResult(null);
           }}
-          className="mt-1.5 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm font-medium text-stone-900"
-        >
-          {meals.slice(0, 30).map((m) => (
-            <option key={m.id} value={m.id}>
-              {formatShortDate(m.meal_date)} · {formatMealType(m.meal_type)}
-            </option>
-          ))}
-        </select>
+          options={meals.slice(0, 30).map((m) => ({
+            value: String(m.id),
+            label: `${formatShortDate(m.meal_date)} · ${formatMealType(m.meal_type)}`,
+          }))}
+          className="mt-1.5"
+        />
       </div>
 
       {result && (

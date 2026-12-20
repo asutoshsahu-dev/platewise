@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { CalendarDays, Check, Copy, Send } from 'lucide-react';
 import { api } from '../api';
+import { GlassSelect } from '../components/GlassControls';
 import { formatMealType, formatShortDate, formatTimeWindow } from '../format';
 
 export function StudentMyQrView({ token }) {
@@ -57,8 +58,7 @@ export function StudentMyQrView({ token }) {
     <div className="mx-auto max-w-3xl px-4 py-6 pb-24 xl:pb-10">
       <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">My Meal QR</h1>
       <p className="mt-0.5 text-sm text-stone-600">
-        Show this signed token at the mess counter during serving hours, or scan a meal passed to
-        you by a friend.
+        Show this QR at the counter—or scan a friend&apos;s pass.
       </p>
 
       {loading ? (
@@ -80,27 +80,26 @@ export function StudentMyQrView({ token }) {
           <label htmlFor="qr-meal-select" className="block text-sm font-medium text-stone-700">
             Select Meal
           </label>
-          <select
+          <GlassSelect
             id="qr-meal-select"
-            value={selected.id}
-            onChange={(e) => {
-              setSelectedId(Number(e.target.value));
+            ariaLabel="Select meal for QR code"
+            value={String(selected.id)}
+            onChange={(val) => {
+              setSelectedId(Number(val));
               setCopiedKey('');
             }}
-            className="mt-1.5 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900"
-          >
-            {meals.map((m) => (
-              <option key={m.id} value={m.id}>
-                {formatShortDate(m.meal_date)} · {formatMealType(m.meal_type)} (
-                {m.active_transfer_code
+            options={meals.map((m) => ({
+              value: String(m.id),
+              label: `${formatShortDate(m.meal_date)} · ${formatMealType(m.meal_type)} (${
+                m.active_transfer_code
                   ? 'Transferred'
                   : m.status === 'skipped'
                     ? 'Opted Out'
-                    : 'Eating'}
-                )
-              </option>
-            ))}
-          </select>
+                    : 'Eating'
+              })`,
+            }))}
+            className="mt-1.5"
+          />
 
           <div className="mt-6 flex flex-col items-center rounded-2xl border border-stone-200 bg-stone-50 p-6">
             <div className="rounded-xl bg-white p-4 shadow-xs">

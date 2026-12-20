@@ -230,6 +230,8 @@ def pay_special_request(
         req.status = "paid"
         req.paid_at = effective_now
         req.updated_at = effective_now
+        if req.manager_note and "pay to confirm" in req.manager_note.lower():
+            req.manager_note = "Payment received — queued for kitchen prep."
 
         notify_role(
             db,

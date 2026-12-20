@@ -13,6 +13,7 @@ import {
   formatRupeesFromPaise,
   formatShortDate,
   rupeesStringToPaise,
+  toTitleCase,
 } from '../format';
 
 function statusClasses(tone) {
@@ -87,12 +88,14 @@ export function SpecialRequestCard({
 
   return (
     <article className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-base font-semibold text-stone-900">{req.dish_name}</h3>
+            <h3 className="text-base font-semibold text-stone-900">
+              {toTitleCase(req.dish_name)}
+            </h3>
             <span
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusClasses(
+              className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusClasses(
                 meta.tone,
               )}`}
             >
@@ -106,16 +109,20 @@ export function SpecialRequestCard({
           </p>
         </div>
         {req.price_paise != null && (
-          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-sm font-bold tabular-nums text-emerald-700">
+          <span className="shrink-0 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/12 px-3 py-1 text-sm font-bold tabular-nums text-emerald-800">
             {formatRupeesFromPaise(req.price_paise)}
           </span>
         )}
       </div>
 
-      {req.notes && <p className="mt-2.5 text-sm text-stone-600">Student note: {req.notes}</p>}
-      {req.manager_note && (
-        <p className="mt-1.5 text-xs text-stone-600">Kitchen note: {req.manager_note}</p>
-      )}
+      {req.notes && <p className="mt-2.5 text-sm text-stone-600">Note: {req.notes}</p>}
+      {req.manager_note &&
+        !(
+          ['paid', 'preparing', 'prepared', 'refunded'].includes(req.status) &&
+          /pay to confirm/i.test(req.manager_note)
+        ) && (
+          <p className="mt-1.5 text-xs text-stone-600">Kitchen note: {req.manager_note}</p>
+        )}
       {req.rejection_reason && (
         <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
           Declined reason: {req.rejection_reason}
