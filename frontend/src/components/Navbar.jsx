@@ -21,8 +21,8 @@ export function Navbar({
           user.role === 'manager' ? 'max-w-7xl' : 'max-w-5xl'
         }`}
       >
-        <div className="group flex shrink-0 items-center gap-2.5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-stone-900 text-white transition-colors duration-200 group-hover:bg-emerald-600">
+        <div className="flex shrink-0 items-center gap-2.5">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-stone-900 text-white">
             <UtensilsCrossed className="h-5 w-5" aria-hidden="true" />
           </div>
           <div className="shrink-0 whitespace-nowrap">

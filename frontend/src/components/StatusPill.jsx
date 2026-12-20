@@ -6,7 +6,7 @@ export function DayTagBadge({ tag, muted = false }) {
       className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider backdrop-blur-sm transition-colors duration-200 ${
         muted
           ? 'border-stone-200/80 bg-stone-900/[0.05] text-stone-400'
-          : 'border-stone-200/80 bg-stone-900/[0.04] text-stone-600 group-hover:border-amber-500/30 group-hover:bg-amber-500/12 group-hover:text-amber-800 hover:border-amber-500/30 hover:bg-amber-500/12 hover:text-amber-800'
+          : 'border-stone-200/80 bg-stone-900/[0.04] text-stone-600'
       }`}
     >
       {label}

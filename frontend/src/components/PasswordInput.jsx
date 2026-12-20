@@ -40,7 +40,7 @@ export function PasswordInput({
               ? 'border-rose-300 bg-rose-50/30 focus-visible:outline-rose-600'
               : success
                 ? 'border-emerald-300'
-                : 'border-stone-200 hover:border-stone-300'
+                : 'border-stone-200'
           }`}
         />
         <button

@@ -91,7 +91,7 @@ export function StudentMyQrView({ token }) {
           <p className="mt-2 text-sm text-stone-600">No upcoming meals available for check-in.</p>
         </div>
       ) : (
-        <section className="mt-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-xs transition-colors duration-200 hover:border-stone-300">
+        <section className="mt-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-xs">
           <label htmlFor="qr-meal-select" className="block text-sm font-medium text-stone-700">
             Select Meal
           </label>
@@ -179,7 +179,7 @@ export function StudentMyQrView({ token }) {
       {(transfers.received.length > 0 || transfers.sent.length > 0) && (
         <section className="mt-6 space-y-4">
           {transfers.received.length > 0 && (
-            <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs transition-colors duration-200 hover:border-emerald-500/30">
+            <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
               <h2 className="flex items-center gap-2 text-base font-bold text-stone-900">
                 <Send className="h-4 w-4 text-stone-500" aria-hidden="true" />
                 Meal Passes Received from Friends
@@ -188,7 +188,7 @@ export function StudentMyQrView({ token }) {
                 {transfers.received.map((tr) => (
                   <article
                     key={tr.id}
-                    className="group flex flex-col items-center gap-4 rounded-xl border border-stone-200 bg-stone-50 p-4 transition-colors duration-200 hover:border-emerald-500/30 sm:flex-row sm:items-start"
+                    className="flex flex-col items-center gap-4 rounded-xl border border-stone-200 bg-stone-50 p-4 sm:flex-row sm:items-start"
                   >
                     <div className="rounded-lg bg-white p-2 shadow-xs">
                       <QRCodeSVG
@@ -207,9 +207,9 @@ export function StudentMyQrView({ token }) {
                         <span
                           className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase backdrop-blur-sm transition-colors duration-200 ${
                             tr.status === 'active'
-                              ? 'border-stone-200/80 bg-stone-900/[0.04] text-stone-700 group-hover:border-emerald-500/25 group-hover:bg-emerald-500/15 group-hover:text-emerald-800'
+                              ? 'border-stone-200/80 bg-stone-900/[0.04] text-stone-700'
                               : tr.status === 'cancelled'
-                                ? 'border-stone-200/80 bg-stone-900/[0.04] text-stone-600 group-hover:border-rose-500/25 group-hover:bg-rose-500/12 group-hover:text-rose-700'
+                                ? 'border-stone-200/80 bg-stone-900/[0.04] text-stone-600'
                                 : 'border-stone-200/80 bg-stone-900/[0.05] text-stone-400'
                           }`}
                         >

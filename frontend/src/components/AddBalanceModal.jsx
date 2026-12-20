@@ -141,7 +141,7 @@ export function AddBalanceModal({
                   setError('');
                 }}
                 placeholder="e.g. 200"
-                className="mt-2 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm tabular-nums text-stone-900 transition-colors duration-150 hover:border-stone-300"
+                className="mt-2 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm tabular-nums text-stone-900"
               />
             </div>
 
@@ -171,7 +171,7 @@ export function AddBalanceModal({
                 value={referenceNote}
                 onChange={(e) => setReferenceNote(e.target.value)}
                 placeholder="e.g. UPI Ref 412345678901"
-                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm text-stone-900 transition-colors duration-150 hover:border-stone-300"
+                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm text-stone-900"
               />
             </div>
 
@@ -200,8 +200,8 @@ export function AddBalanceModal({
             </button>
 
             {isDemo && (
-              <div className="group rounded-2xl border border-stone-200/80 bg-stone-50 p-3 transition-colors duration-200 hover:border-amber-500/30 hover:bg-amber-500/[0.06]">
-                <p className="flex items-center gap-1.5 text-xs font-semibold text-stone-700 transition-colors duration-200 group-hover:text-amber-800">
+              <div className="rounded-2xl border border-stone-200/80 bg-stone-50 p-3">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-stone-700">
                   <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                   Demo Sandbox Mode (No Real Money)
                 </p>

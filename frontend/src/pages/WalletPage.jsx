@@ -150,7 +150,7 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
         </div>
       ) : (
         <>
-          <section className="relative mt-6 overflow-hidden rounded-2xl border border-stone-200 bg-white p-6 shadow-xs transition-colors duration-200 hover:border-emerald-500/30">
+          <section className="relative mt-6 overflow-hidden rounded-2xl border border-stone-200 bg-white p-6 shadow-xs">
             {balanceFlash.direction && (
               <div
                 key={balanceFlash.key}
@@ -213,27 +213,17 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
               <div className="mt-3 space-y-2.5">
                 {topups.map((t) => {
                   const meta = TOPUP_STATUS_META[t.status] || { label: t.status, tone: 'stone' };
-                  const hoverBadgeClass =
-                    meta.tone === 'emerald'
-                      ? 'group-hover:border-emerald-500/25 group-hover:bg-emerald-500/15 group-hover:text-emerald-800'
-                      : meta.tone === 'rose'
-                        ? 'group-hover:border-rose-500/25 group-hover:bg-rose-500/12 group-hover:text-rose-700'
-                        : meta.tone === 'amber'
-                          ? 'group-hover:border-amber-500/25 group-hover:bg-amber-500/12 group-hover:text-amber-800'
-                          : '';
                   return (
                     <div
                       key={t.id}
-                      className="group flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white px-4 py-3 shadow-xs transition-colors duration-200 hover:border-stone-300"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white px-4 py-3 shadow-xs"
                     >
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold tabular-nums text-stone-900">
                             {formatRupeesFromPaise(t.amount_paise)}
                           </span>
-                          <span
-                            className={`rounded-full border border-stone-200/80 bg-stone-900/[0.04] px-2 py-0.5 text-xs font-medium text-stone-700 transition-colors duration-200 ${hoverBadgeClass}`}
-                          >
+                          <span className="rounded-full border border-stone-200/80 bg-stone-900/[0.04] px-2 py-0.5 text-xs font-medium text-stone-700">
                             {meta.label}
                           </span>
                         </div>
@@ -280,7 +270,7 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                   return (
                     <article
                       key={gp.id}
-                      className="group flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-5 shadow-xs transition-colors duration-200 hover:border-stone-300"
+                      className="flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-5 shadow-xs"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div>
@@ -297,10 +287,10 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                             gp.status === 'active'
                               ? meal?.is_ended
                                 ? 'border-stone-200/80 bg-stone-900/[0.05] text-stone-400'
-                                : 'border-stone-200/80 bg-stone-900/[0.04] text-stone-700 group-hover:border-emerald-500/25 group-hover:bg-emerald-500/15 group-hover:text-emerald-800'
+                                : 'border-stone-200/80 bg-stone-900/[0.04] text-stone-700'
                               : gp.status === 'used'
                                 ? 'border-stone-200/80 bg-stone-900/[0.05] text-stone-400'
-                                : 'border-stone-200/80 bg-stone-900/[0.04] text-stone-600 group-hover:border-rose-500/25 group-hover:bg-rose-500/12 group-hover:text-rose-700'
+                                : 'border-stone-200/80 bg-stone-900/[0.04] text-stone-600'
                           }`}
                         >
                           {gp.status === 'active' && meal?.is_ended ? 'expired' : gp.status}
@@ -354,10 +344,7 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                           tone: tx.delta_paise >= 0 ? 'emerald' : 'rose',
                         };
                         return (
-                          <tr
-                            key={tx.id}
-                            className="transition-colors duration-150 hover:bg-stone-50/80"
-                          >
+                          <tr key={tx.id}>
                             <td className="px-4 py-3">
                               <LedgerPill txType={tx.tx_type} meta={meta} />
                               {tx.note && (

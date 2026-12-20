@@ -128,16 +128,16 @@ export function NotificationBell({
               {items.map((item) => (
                 <li key={item.id}>
                   <div
-                    className={`group/item w-full rounded-xl border p-2.5 transition-colors duration-150 ${
+                    className={`w-full rounded-xl border p-2.5 ${
                       item.is_read
-                        ? 'border-transparent bg-white hover:bg-stone-50'
-                        : 'border-stone-200/90 bg-stone-50/80 hover:border-emerald-500/30 hover:bg-emerald-500/[0.08]'
+                        ? 'border-transparent bg-white'
+                        : 'border-stone-200/90 bg-stone-50/80'
                     }`}
                   >
                     <button
                       type="button"
                       onClick={() => handleItemClick(item)}
-                      className="w-full text-left"
+                      className="group/item w-full rounded-lg text-left transition-colors duration-150 hover:text-emerald-900"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <p className="text-xs font-semibold text-stone-900">{item.title}</p>

@@ -156,7 +156,7 @@ export function TransferMealModal({ token, meal, onTransferred, onClose }) {
                   placeholder="e.g. student01@platewise.local"
                   value={recipientEmail}
                   onChange={(e) => setRecipientEmail(e.target.value)}
-                  className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm transition-colors duration-150 hover:border-stone-300"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
                 />
               </div>
 
@@ -201,7 +201,7 @@ export function TransferMealModal({ token, meal, onTransferred, onClose }) {
                   placeholder="Going out with lab group, enjoy!"
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm transition-colors duration-150 hover:border-stone-300"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
                 />
               </div>
 

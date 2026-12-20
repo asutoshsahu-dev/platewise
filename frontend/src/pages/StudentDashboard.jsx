@@ -203,7 +203,7 @@ export function StudentDashboard({
               key={`nudge-${nudgeMeal.id}`}
               role="region"
               aria-label={`Confirm ${formatMealType(nudgeMeal.meal_type)}`}
-              className="group animate-fade-in-up flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-amber-500/25 bg-amber-500/[0.08] px-4 py-2.5 backdrop-blur-md transition-colors duration-200 hover:bg-amber-500/12"
+              className="animate-fade-in-up flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-amber-500/25 bg-amber-500/[0.08] px-4 py-2.5 backdrop-blur-md"
             >
               <p className="flex items-center gap-2 text-xs font-medium text-amber-900 sm:text-sm">
                 <BellRing className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />

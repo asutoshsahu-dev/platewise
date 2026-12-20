@@ -165,7 +165,7 @@ export function AccountModal({ token, user, onUserUpdated, onClose }) {
                 maxLength={100}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm transition-colors duration-150 hover:border-stone-300"
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
               />
             </div>
 
@@ -181,7 +181,7 @@ export function AccountModal({ token, user, onUserUpdated, onClose }) {
                   value={hostelBlock}
                   onChange={(e) => setHostelBlock(e.target.value)}
                   placeholder="Block A"
-                  className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm transition-colors duration-150 hover:border-stone-300"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
                 />
               </div>
               <div>
@@ -195,7 +195,7 @@ export function AccountModal({ token, user, onUserUpdated, onClose }) {
                   value={roomNo}
                   onChange={(e) => setRoomNo(e.target.value)}
                   placeholder="204"
-                  className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm transition-colors duration-150 hover:border-stone-300"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
                 />
               </div>
             </div>
@@ -211,7 +211,7 @@ export function AccountModal({ token, user, onUserUpdated, onClose }) {
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="+91 98XXXXXXXX"
-                className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm tabular-nums transition-colors duration-150 hover:border-stone-300"
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm tabular-nums"
               />
             </div>
 

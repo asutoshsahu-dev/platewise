@@ -106,7 +106,7 @@ export function GuestPassModal({ meals, balancePaise, onClose, onSubmit }) {
                   value={guestName}
                   onChange={(e) => setGuestName(e.target.value)}
                   placeholder="e.g. Rohan Verma"
-                  className="mt-1.5 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900 placeholder:text-stone-400 transition-colors duration-150 hover:border-stone-300"
+                  className="mt-1.5 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900 placeholder:text-stone-400"
                 />
               </div>
 

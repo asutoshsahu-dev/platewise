@@ -122,8 +122,8 @@ export function LoginPage() {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-stone-50 px-4 py-10">
       <div className="w-full max-w-md">
-        <div className="group mb-6 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-stone-900 text-white shadow-xs transition-colors duration-200 group-hover:bg-emerald-600">
+        <div className="mb-6 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-stone-900 text-white shadow-xs">
             <UtensilsCrossed className="h-6 w-6" aria-hidden="true" />
           </div>
           <h1 className="pw-heading mt-3 text-2xl font-bold tracking-tight text-stone-900">
@@ -134,7 +134,7 @@ export function LoginPage() {
           </p>
         </div>
 
-        <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-xs transition-colors duration-200 hover:border-stone-300">
+        <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-xs">
           <div className="mb-5">
             <GlassSegmented
               ariaLabel="Authentication mode"
@@ -177,7 +177,7 @@ export function LoginPage() {
                   className={`mt-1 min-h-[44px] w-full rounded-xl border bg-white px-3 text-sm text-stone-900 transition-colors duration-150 ${
                     fieldErrors.name
                       ? 'border-rose-300 bg-rose-50/30'
-                      : 'border-stone-200 hover:border-stone-300'
+                      : 'border-stone-200'
                   }`}
                 />
                 {fieldErrors.name && (
@@ -213,7 +213,7 @@ export function LoginPage() {
                       value={hostelBlock}
                       onChange={(e) => setHostelBlock(e.target.value)}
                       placeholder="Block A"
-                      className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900 transition-colors duration-150 hover:border-stone-300"
+                      className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900"
                     />
                   </div>
                   <div>
@@ -226,7 +226,7 @@ export function LoginPage() {
                       value={roomNo}
                       onChange={(e) => setRoomNo(e.target.value)}
                       placeholder="204"
-                      className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900 transition-colors duration-150 hover:border-stone-300"
+                      className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900"
                     />
                   </div>
                 </div>
@@ -252,7 +252,7 @@ export function LoginPage() {
                 className={`mt-1 min-h-[44px] w-full rounded-xl border bg-white px-3 text-sm text-stone-900 transition-colors duration-150 ${
                   fieldErrors.email
                     ? 'border-rose-300 bg-rose-50/30'
-                    : 'border-stone-200 hover:border-stone-300'
+                    : 'border-stone-200'
                 }`}
               />
               {fieldErrors.email && (
@@ -317,11 +317,11 @@ export function LoginPage() {
 
         <section
           aria-label="Instant Recruiter Demo"
-          className="group mt-4 rounded-2xl border border-stone-200/90 bg-white/80 p-5 backdrop-blur-sm transition-colors duration-200 hover:border-emerald-500/30 hover:bg-emerald-500/[0.04]"
+          className="mt-4 rounded-2xl border border-stone-200/90 bg-white/80 p-5 backdrop-blur-sm"
         >
           <div className="flex items-center gap-2 text-sm font-semibold text-stone-900">
             <Sparkles
-              className="h-4 w-4 text-stone-500 transition-colors duration-200 group-hover:text-emerald-700"
+              className="h-4 w-4 text-stone-500"
               aria-hidden="true"
             />
             Instant Recruiter Demo
@@ -350,7 +350,7 @@ export function LoginPage() {
           </div>
           <p className="mt-3 flex items-center gap-1.5 text-[11px] text-stone-600">
             <ShieldCheck
-              className="h-3.5 w-3.5 text-stone-500 transition-colors duration-200 group-hover:text-emerald-700"
+              className="h-3.5 w-3.5 text-stone-500"
               aria-hidden="true"
             />
             All wallet balances are stored in integer paise using an append-only ledger.
