@@ -10,7 +10,15 @@ from sqlalchemy.orm import Session
 
 from ..auth import create_meal_qr_token, require_student
 from ..database import ensure_utc, get_db, get_utc_now
-from ..models import CreditLedger, GuestPass, Meal, MealPreference, User
+from ..models import (
+    CreditLedger,
+    GuestPass,
+    Meal,
+    MealCheckin,
+    MealPreference,
+    MealTransfer,
+    User,
+)
 from ..schedules import ist_today
 from ..schemas import (
     GuestPassCreateRequest,
@@ -35,6 +43,7 @@ from ..services.ledger import (
     get_user_balance_paise,
     set_meal_preference,
 )
+from ..services.rescue import get_student_no_show_stats
 
 router = APIRouter(prefix="/api", tags=["student"])
 
@@ -78,12 +87,42 @@ def list_upcoming_meals(
     )
     pref_by_meal = {pref.meal_id: pref for pref in pref_rows}
 
+    checked_meal_ids = set(
+        db.execute(
+            select(MealCheckin.meal_id).where(
+                MealCheckin.user_id == current_user.id,
+                MealCheckin.meal_id.in_(meal_ids),
+            )
+        )
+        .scalars()
+        .all()
+    )
+    transfer_rows = (
+        db.execute(
+            select(MealTransfer).where(
+                MealTransfer.from_user_id == current_user.id,
+                MealTransfer.meal_id.in_(meal_ids),
+                MealTransfer.status.in_(("active", "used")),
+            )
+        )
+        .scalars()
+        .all()
+    )
+    transfer_by_meal = {t.meal_id: t for t in transfer_rows}
+    recipient_ids = {t.to_user_id for t in transfer_rows}
+    recipient_names: dict[int, str] = {}
+    if recipient_ids:
+        rec_rows = db.execute(select(User.id, User.name).where(User.id.in_(recipient_ids))).all()
+        recipient_names = {int(uid): str(uname) for uid, uname in rec_rows}
+
     result: list[UpcomingMealOut] = []
     for meal in meals:
         cutoff = ensure_utc(meal.cutoff_at)
+        ends_at = ensure_utc(meal.ends_at)
         seconds_left = max(0, int((cutoff - effective_now).total_seconds()))
         is_locked = not (effective_now < cutoff)
         pref = pref_by_meal.get(meal.id)
+        tr = transfer_by_meal.get(meal.id)
         result.append(
             UpcomingMealOut(
                 id=meal.id,
@@ -91,7 +130,7 @@ def list_upcoming_meals(
                 meal_type=meal.meal_type,
                 menu_items=meal.menu_items,
                 starts_at=ensure_utc(meal.starts_at),
-                ends_at=ensure_utc(meal.ends_at),
+                ends_at=ends_at,
                 cutoff_at=cutoff,
                 credit_value_paise=meal.credit_value_paise,
                 guest_price_paise=meal.guest_price_paise,
@@ -102,6 +141,12 @@ def list_upcoming_meals(
                 skip_note=pref.skip_note if pref is not None else None,
                 seconds_until_cutoff=seconds_left,
                 is_locked=is_locked,
+                has_checked_in=meal.id in checked_meal_ids,
+                is_ended=effective_now >= ends_at,
+                active_transfer_id=tr.id if tr is not None else None,
+                active_transfer_code=tr.transfer_code if tr is not None else None,
+                active_transfer_to_name=recipient_names.get(tr.to_user_id) if tr is not None else None,
+                active_transfer_status=tr.status if tr is not None else None,
                 qr_token=create_meal_qr_token(current_user.id, meal.id),
             )
         )
@@ -159,6 +204,7 @@ def get_wallet(
     effective_now = ensure_utc(now_utc)
     balance_paise = get_user_balance_paise(db, current_user.id)
     skipped_count = get_skipped_meals_count_for_month(db, current_user.id, effective_now)
+    no_show = get_student_no_show_stats(db, current_user.id, now_utc=effective_now)
     entries = (
         db.execute(
             select(CreditLedger)
@@ -173,6 +219,9 @@ def get_wallet(
         balance_paise=balance_paise,
         balance_rupees=format_paise_rupees(balance_paise),
         skipped_meals_this_month=skipped_count,
+        no_show_count_this_month=no_show.no_show_count,
+        estimated_no_show_waste_kg=no_show.estimated_waste_kg,
+        no_show_nudge=no_show.nudge_message,
         transactions=[LedgerEntryOut.model_validate(entry) for entry in entries],
     )
 

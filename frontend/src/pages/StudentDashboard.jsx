@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarDays, QrCode, RefreshCw } from 'lucide-react';
+import { CalendarDays, Leaf, QrCode, RefreshCw } from 'lucide-react';
 import { api } from '../api';
 import { MealCard } from '../components/MealCard';
+import { TransferMealModal } from '../components/TransferMealModal';
 import { formatRupeesFromPaise, groupMealsByDate } from '../format';
 
 export function StudentDashboard({ token, onShowQr, onBalanceChange }) {
   const [meals, setMeals] = useState([]);
   const [selectedDate, setSelectedDate] = useState('all');
+  const [noShowStats, setNoShowStats] = useState(null);
+  const [transferMeal, setTransferMeal] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState(null);
@@ -16,11 +19,13 @@ export function StudentDashboard({ token, onShowQr, onBalanceChange }) {
   const loadMeals = useCallback(async () => {
     setError('');
     try {
-      const [upcoming, wallet] = await Promise.all([
+      const [upcoming, wallet, nudge] = await Promise.all([
         api.getUpcomingMeals(token),
         api.getWallet(token),
+        api.getNoShowStats(token).catch(() => null),
       ]);
       setMeals(upcoming);
+      setNoShowStats(nudge);
       onBalanceChange?.(wallet.balance_paise);
     } catch (err) {
       setError(err.message || 'Failed to load upcoming meals.');
@@ -79,6 +84,17 @@ export function StudentDashboard({ token, onShowQr, onBalanceChange }) {
     }
   };
 
+  const handleCancelTransfer = async (transferId) => {
+    setNotice(null);
+    try {
+      await api.cancelTransfer(token, transferId);
+      setNotice({ tone: 'stone', text: 'Meal transfer cancelled — your original QR is active again.' });
+      await loadMeals();
+    } catch (err) {
+      setNotice({ tone: 'rose', text: err.message || 'Could not cancel transfer.' });
+    }
+  };
+
   const nextMeal = meals[0] ?? null;
   const dateGroups = groupMealsByDate(meals);
   const visibleGroups =
@@ -111,6 +127,16 @@ export function StudentDashboard({ token, onShowQr, onBalanceChange }) {
           </button>
         )}
       </div>
+
+      {noShowStats && noShowStats.no_show_count > 0 && (
+        <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900">
+          <Leaf className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+          <p>
+            <strong>Monthly awareness ({noShowStats.month_label}):</strong>{' '}
+            {noShowStats.nudge_message}
+          </p>
+        </div>
+      )}
 
       {notice && (
         <div
@@ -218,12 +244,29 @@ export function StudentDashboard({ token, onShowQr, onBalanceChange }) {
                     isUpdating={updatingId === meal.id}
                     onToggle={handleToggle}
                     onShowQr={onShowQr}
+                    onTransfer={setTransferMeal}
+                    onCancelTransfer={handleCancelTransfer}
                   />
                 ))}
               </div>
             </section>
           ))}
         </div>
+      )}
+
+      {transferMeal && (
+        <TransferMealModal
+          token={token}
+          meal={transferMeal}
+          onTransferred={(res) => {
+            setNotice({
+              tone: 'emerald',
+              text: `Passed ${transferMeal.meal_type} QR to ${res.to_user_name} (${res.transfer_code}). Zero food wasted!`,
+            });
+            loadMeals();
+          }}
+          onClose={() => setTransferMeal(null)}
+        />
       )}
     </div>
   );

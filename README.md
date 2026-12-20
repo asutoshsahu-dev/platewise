@@ -24,7 +24,11 @@ Built with **FastAPI + SQLAlchemy + PostgreSQL/SQLite** on the backend and **Rea
 - **Guest Meal Passes:** Students spend earned credits to issue single-use guest passes with scannable QR codes (`GP-...`) and can cancel/refund before cutoff.
 - **Counter QR Scanner (Anti-Ghosting):** Webcam scanner (`html5-qrcode`) plus manual fallback returning icon-paired high-contrast banners: `VERIFIED` (green), `OPTED_OUT_BLOCK` (red, with optional emergency walk-in penalty debit), and `DUPLICATE_SCAN` (amber).
 - **Live Kitchen Prep Board:** Displays `Total Students`, `Confirmed Eating`, `Confirmed Skipped`, `Active Guest Passes`, `Plates to Cook`, and live check-in progress (`served / plates_to_cook`).
-- **WMA Demand Forecaster & Waste Analytics:** 4-week Weighted Moving Average (`0.40, 0.30, 0.20, 0.10`) over matching `(weekday, meal_type)` sessions with `exam_week` (`0.95`) / `holiday` (`0.60`) factors and `85%` cold-start baseline fallback, plus post-meal `cooked_kg`/`leftover_kg` logging and Recharts visualizations.
+- **WMA Demand Forecaster, Smart No-Show Buffer & Waste Analytics:** 4-week Weighted Moving Average (`0.40, 0.30, 0.20, 0.10`) over matching `(weekday, meal_type)` sessions with `exam_week` (`0.95`) / `holiday` (`0.60`) factors, `85%` cold-start baseline fallback, and **Smart No-Show Buffer** (analyzes actual QR check-ins vs booked headcount and conservatively recommends trimming ~85% of average no-show rate, capped at `20%`, e.g., `10%` no-shows → cook `8.5%` fewer plates), plus post-meal `cooked_kg`/`leftover_kg` logging and Recharts visualizations.
+- **No-Show Rescue Suite (Zero Fines):**
+  - **Last-Minute Meal Transfer (`Transfer My Meal`):** Post-cutoff (before serving ends), booked `Eating` students can pass their meal plate to a friend (`student` email) with zero refund/debit (`MT-...` single-use QR pass). The sender's original QR is blocked (`OPTED_OUT_BLOCK`), recipients get a notification and scannable pass in `My QR`, and unused active transfers can be cancelled before serving ends.
+  - **Surplus Pool & Staff/NGO Alerts (Last 30 Mins):** `Prep Board` tracks live `unclaimed_plates` (`plates_to_cook - checked_in_count`) and highlights the last 30 mins of serving. Managers send alerts to hostel guards/housekeeping staff or local food-rescue volunteers (e.g. Robin Hood Army), track `alerted` → `claimed` → `distributed`, and copy a ready-to-share WhatsApp/SMS rescue message.
+  - **Gentle No-Show Nudge:** Non-punitive monthly awareness stat inside `Meals`, `Wallet`, and `Account Settings` (`"This month you missed X booked meals (~Y kg food waste)"`, estimated at `0.30 kg/plate`; meals transferred & scanned by a friend never count as no-shows).
 
 ### Student Voice, Special Meals & Accountability
 - **Dish Choice Polls (`Polls` tab):** Open **1 day before serving (`6:00 PM – 10:00 PM IST`, 4 hrs)** for **tomorrow's** 4 meals (`GET /api/polls?scope=today`; managers can toggle `All Poll History` via `?scope=all`). **Only students marked `Eating` for that meal can vote** — skipping blocks voting (`403`) and automatically removes any existing open vote for that meal inside the same transaction. Polls enforce `opens_at <= now < closes_at`, live `Opens in` / `Closes in` countdowns, 2–6 unique options, one changeable vote, `Most Votes` badge, and winner sync onto the matching `Meal` row (`409` tie-breaker when tied).
@@ -78,7 +82,7 @@ platewise/
 │   ├── app/
 │   │   ├── main.py                    # FastAPI app, CORS, router mounts
 │   │   ├── database.py                # Engine/session factory, UTCDateTime, SQLite WAL
-│   │   ├── models.py                  # 16 SQLAlchemy ORM tables + immutability guards
+│   │   ├── models.py                  # 18 SQLAlchemy ORM tables + immutability guards
 │   │   ├── schedules.py               # Canonical IST hostel meal & poll windows
 │   │   ├── schemas.py                 # Pydantic v2 schemas & paise formatting helpers
 │   │   ├── auth.py                    # bcrypt hashing, typed JWTs, demo provisioning
@@ -91,6 +95,7 @@ platewise/
 │   │   │   ├── special_requests.py    # Approval, wallet payment, prepare/refund flow
 │   │   │   ├── complaints.py          # Chief Warden contacts & FS&CW escalation
 │   │   │   ├── topups.py              # Wallet top-up requests & demo sandbox top-up
+│   │   │   ├── rescue.py              # Meal transfers, surplus alerts, no-show stats
 │   │   │   └── welfare.py             # Strict charter, care requests & compensation
 │   │   └── routers/
 │   │       ├── auth.py
@@ -99,10 +104,11 @@ platewise/
 │   │       ├── community.py           # Notifications, polls, special requests
 │   │       ├── complaints.py          # Complaints & escalation contacts
 │   │       ├── topups.py              # Student top-ups & manager verification
+│   │       ├── rescue.py              # Meal transfers, surplus alerts, no-show nudge
 │   │       └── welfare.py             # Charter, care requests & welfare summary
 │   ├── seed.py                        # Idempotent realistic hostel seed data
 │   ├── tests/
-│   │   └── test_platewise.py          # 28 pytest unit, API & concurrency tests
+│   │   └── test_platewise.py          # 29 pytest unit, API & concurrency tests
 │   ├── pytest.ini
 │   └── requirements.txt
 └── frontend/
@@ -118,6 +124,7 @@ platewise/
     │   │   ├── AccountModal.jsx
     │   │   ├── MealCard.jsx
     │   │   ├── MealQrModal.jsx
+│   │   │   ├── TransferMealModal.jsx
     │   │   ├── GuestPassModal.jsx
     │   │   ├── AddBalanceModal.jsx
     │   │   ├── ManagerTopupsSection.jsx
@@ -164,6 +171,7 @@ platewise/
 | **Notifications** | `GET /api/notifications`, `POST /api/notifications/{id}/read`, `POST /api/notifications/read-all` |
 | **Complaints & Escalation** | `GET /api/complaints/contacts`, `PATCH /api/manager/complaints/contacts`, `GET/POST /api/complaints`, `POST /api/manager/complaints/{id}/respond`, `POST /api/complaints/{id}/escalate` |
 | **Care & Charter** | `GET /api/welfare/charter`, `GET /api/welfare/medical-guide`, `GET/POST /api/care-requests`, `POST /api/manager/care-requests/{id}/resolve`, `GET /api/manager/welfare/summary` |
+| **No-Show Rescue** | `GET/POST /api/transfers`, `POST /api/transfers/{id}/cancel`, `GET /api/student/no-show-stats`, `GET/POST /api/manager/surplus-alerts`, `PATCH /api/manager/surplus-alerts/{id}` |
 | **Health** | `GET /health` |
 
 Interactive Swagger UI is available at `http://127.0.0.1:8000/docs` when running the backend.
@@ -215,10 +223,11 @@ Open `http://127.0.0.1:5173/` (Vite proxies `/api` requests to `http://127.0.0.1
 ## Verification
 
 ```bash
-# Backend pytest suite (28 tests: cutoff, idempotency, reversal, concurrency,
+# Backend pytest suite (29 tests: cutoff, idempotency, reversal, concurrency,
 # guest passes, QR verification, WMA forecast, polls, special requests,
 # complaints escalation, care requests, skip reasons, medical guide, top-ups,
-# account management, optional diet_preference, 4/7-day meal windows, IST schedules)
+# account management, optional diet_preference, 4/7-day meal windows, IST schedules,
+# meal transfers, surplus alerts, smart no-show buffer, gentle no-show nudge)
 pytest backend/tests/test_platewise.py
 
 # Backend lint check (ignoring FastAPI's standard B008 Depends() pattern)
@@ -229,7 +238,7 @@ npm run build --prefix frontend
 ```
 
 Latest verified results:
-- `pytest`: **`28 passed, 1 warning`** (upstream Starlette `httpx`/`httpx2` deprecation warning in `TestClient`)
+- `pytest`: **`29 passed, 1 warning`** (upstream Starlette `httpx`/`httpx2` deprecation warning in `TestClient`)
 - `ruff check --ignore B008`: **`All checks passed!`**
 - `vite build`: **`dist/` built cleanly**
 

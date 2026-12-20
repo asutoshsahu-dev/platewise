@@ -250,14 +250,18 @@ class MealCheckin(Base):
     __table_args__ = (
         UniqueConstraint("meal_id", "user_id", name="uq_meal_checkins_meal_user"),
         UniqueConstraint("guest_pass_id", name="uq_meal_checkins_guest_pass"),
+        UniqueConstraint("transfer_id", name="uq_meal_checkins_transfer"),
         CheckConstraint(
-            "checkin_type IN ('student', 'guest', 'emergency_walkin')",
+            "checkin_type IN ('student', 'guest', 'emergency_walkin', 'transfer')",
             name="ck_meal_checkins_type",
         ),
         CheckConstraint(
             "(checkin_type IN ('student', 'emergency_walkin') "
-            "AND user_id IS NOT NULL AND guest_pass_id IS NULL) OR "
-            "(checkin_type = 'guest' AND guest_pass_id IS NOT NULL AND user_id IS NULL)",
+            "AND user_id IS NOT NULL AND guest_pass_id IS NULL AND transfer_id IS NULL) OR "
+            "(checkin_type = 'guest' AND guest_pass_id IS NOT NULL "
+            "AND user_id IS NULL AND transfer_id IS NULL) OR "
+            "(checkin_type = 'transfer' AND transfer_id IS NOT NULL "
+            "AND user_id IS NULL AND guest_pass_id IS NULL)",
             name="ck_meal_checkins_subject",
         ),
     )
@@ -272,8 +276,77 @@ class MealCheckin(Base):
     guest_pass_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("guest_passes.id", ondelete="CASCADE"), nullable=True
     )
+    transfer_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("meal_transfers.id", ondelete="CASCADE"), nullable=True
+    )
     checkin_type: Mapped[str] = mapped_column(String(20), nullable=False)
     checked_in_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+
+
+class MealTransfer(Base):
+    """Post-cutoff no-refund meal QR transfer to a friend to prevent food waste."""
+
+    __tablename__ = "meal_transfers"
+    __table_args__ = (
+        CheckConstraint(
+            "purpose IN ('friend_eating', 'friend_guest')",
+            name="ck_meal_transfers_purpose",
+        ),
+        CheckConstraint(
+            "status IN ('active', 'used', 'cancelled')",
+            name="ck_meal_transfers_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    meal_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("meals.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    from_user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    to_user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    transfer_code: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    purpose: Mapped[str] = mapped_column(String(20), nullable=False, default="friend_eating")
+    note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    used_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class SurplusAlert(Base):
+    """Last-30-minute unclaimed-plate alert for hostel staff/guards or NGO rescue teams."""
+
+    __tablename__ = "surplus_alerts"
+    __table_args__ = (
+        CheckConstraint(
+            "target_group IN ('staff_guards', 'ngo_volunteers', 'both')",
+            name="ck_surplus_alerts_target",
+        ),
+        CheckConstraint("available_plates > 0", name="ck_surplus_alerts_plates_pos"),
+        CheckConstraint(
+            "status IN ('alerted', 'claimed', 'distributed', 'expired')",
+            name="ck_surplus_alerts_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    meal_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("meals.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    created_by: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    target_group: Mapped[str] = mapped_column(String(30), nullable=False)
+    available_plates: Mapped[int] = mapped_column(Integer, nullable=False)
+    contact_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    contact_phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    pickup_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="alerted")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
 
 
 class WasteLog(Base):

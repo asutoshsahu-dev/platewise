@@ -18,6 +18,7 @@ from ..models import (
     Meal,
     MealCheckin,
     MealPreference,
+    MealTransfer,
     User,
     WasteLog,
 )
@@ -138,10 +139,17 @@ def get_prep_summary(
     meal_id: int = Query(gt=0),
     _manager: User = Depends(require_manager),
     db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
 ) -> PrepSummaryResponse:
     meal = db.get(Meal, meal_id)
     if meal is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Meal not found.")
+
+    effective_now = ensure_utc(now_utc)
+    ends_at = ensure_utc(meal.ends_at)
+    seconds_until_end = max(0, int((ends_at - effective_now).total_seconds()))
+    is_meal_ended = effective_now >= ends_at
+    in_last_30_mins = (0 < seconds_until_end <= 1800) or is_meal_ended
 
     total_students = int(
         db.execute(select(func.count(User.id)).where(User.role == "student")).scalar_one()
@@ -171,11 +179,29 @@ def get_prep_summary(
             )
         ).scalar_one()
     )
+    active_transfers = int(
+        db.execute(
+            select(func.count(MealTransfer.id)).where(
+                MealTransfer.meal_id == meal_id,
+                MealTransfer.status == "active",
+            )
+        ).scalar_one()
+    )
+    used_transfers = int(
+        db.execute(
+            select(func.count(MealTransfer.id)).where(
+                MealTransfer.meal_id == meal_id,
+                MealTransfer.status == "used",
+            )
+        ).scalar_one()
+    )
     checked_in_count = int(
         db.execute(
             select(func.count(MealCheckin.id)).where(MealCheckin.meal_id == meal_id)
         ).scalar_one()
     )
+    plates_to_cook = eating_count + active_guest_passes + used_guest_passes
+    unclaimed_plates = max(0, plates_to_cook - checked_in_count)
     return PrepSummaryResponse(
         meal_id=meal_id,
         total_students=total_students,
@@ -183,8 +209,14 @@ def get_prep_summary(
         skipped_count=skipped_count,
         guest_passes_count=active_guest_passes,
         used_guest_passes_count=used_guest_passes,
-        plates_to_cook=eating_count + active_guest_passes,
+        active_transfers_count=active_transfers,
+        used_transfers_count=used_transfers,
+        plates_to_cook=plates_to_cook,
         checked_in_count=checked_in_count,
+        unclaimed_plates=unclaimed_plates,
+        seconds_until_end=seconds_until_end,
+        in_last_30_mins=in_last_30_mins,
+        is_meal_ended=is_meal_ended,
     )
 
 
@@ -274,6 +306,12 @@ def get_forecast(
             diff_vs_capacity=item.diff_vs_capacity,
             history_count=item.history_count,
             data_source=item.data_source,
+            historical_no_show_pct=item.historical_no_show_pct,
+            recommended_buffer_pct=item.recommended_buffer_pct,
+            booked_baseline_plates=item.booked_baseline_plates,
+            safe_prep_plates=item.safe_prep_plates,
+            plates_saved_by_buffer=item.plates_saved_by_buffer,
+            buffer_suggestion=item.buffer_suggestion,
         )
         for item in items
     ]

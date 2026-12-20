@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Save, UserCircle2, X } from 'lucide-react';
+import { Leaf, Save, UserCircle2, X } from 'lucide-react';
 import { api } from '../api';
 import { DIET_PREFERENCE_OPTIONS } from '../format';
 import { PasswordInput } from './PasswordInput';
@@ -18,6 +18,21 @@ export function AccountModal({ token, user, onUserUpdated, onClose }) {
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [savingPwd, setSavingPwd] = useState(false);
   const [pwdNotice, setPwdNotice] = useState(null);
+  const [noShowStats, setNoShowStats] = useState(null);
+
+  useEffect(() => {
+    if (user.role !== 'student') return;
+    let active = true;
+    api
+      .getNoShowStats(token)
+      .then((data) => {
+        if (active) setNoShowStats(data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [token, user.role]);
 
   useEffect(() => {
     closeBtnRef.current?.focus();
@@ -127,6 +142,23 @@ export function AccountModal({ token, user, onUserUpdated, onClose }) {
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
+
+        {user.role === 'student' && noShowStats && (
+          <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
+            <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-900">
+              <Leaf className="h-3.5 w-3.5" aria-hidden="true" />
+              Food-Waste Awareness · {noShowStats.month_label}
+            </p>
+            <p className="mt-1 text-sm font-bold tabular-nums text-stone-900">
+              {noShowStats.no_show_count} missed booked{' '}
+              {noShowStats.no_show_count === 1 ? 'meal' : 'meals'} (~
+              {noShowStats.estimated_waste_kg} kg food waste)
+            </p>
+            <p className="mt-0.5 text-xs text-amber-900/90">
+              Zero fine — just a gentle reminder to skip before cutoff or pass your QR to a friend.
+            </p>
+          </div>
+        )}
 
         <form onSubmit={handleSaveProfile} className="mt-5 space-y-3.5">
           <div>

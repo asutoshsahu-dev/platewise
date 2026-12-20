@@ -10,7 +10,16 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .database import init_db
-from .routers import auth, community, complaints, manager, student, topups, welfare
+from .routers import (
+    auth,
+    community,
+    complaints,
+    manager,
+    rescue,
+    student,
+    topups,
+    welfare,
+)
 
 
 @asynccontextmanager
@@ -49,6 +58,7 @@ def create_app() -> FastAPI:
     app.include_router(complaints.router)
     app.include_router(welfare.router)
     app.include_router(topups.router)
+    app.include_router(rescue.router)
 
     @app.get("/health", tags=["health"])
     def health() -> dict[str, str]:

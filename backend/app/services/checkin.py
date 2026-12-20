@@ -12,7 +12,15 @@ from sqlalchemy.orm import Session
 
 from ..auth import decode_typed_token
 from ..database import ensure_utc
-from ..models import CreditLedger, GuestPass, Meal, MealCheckin, MealPreference
+from ..models import (
+    CreditLedger,
+    GuestPass,
+    Meal,
+    MealCheckin,
+    MealPreference,
+    MealTransfer,
+    User,
+)
 from .ledger import (
     InsufficientCreditsError,
     InvalidStateError,
@@ -118,13 +126,89 @@ def _verify_guest_pass_scan(
     )
 
 
+def _verify_transfer_scan(
+    db: Session, meal_id: int, transfer_code: str, effective_now: datetime
+) -> CheckinResult:
+    stmt = select(MealTransfer).where(MealTransfer.transfer_code == transfer_code)
+    bind = db.get_bind()
+    if bind is not None and bind.dialect.name == "postgresql":
+        stmt = stmt.with_for_update()
+    transfer = db.execute(stmt).scalar_one_or_none()
+    if transfer is None:
+        raise InvalidQRError("INVALID_QR: Transfer pass code not found.")
+
+    if transfer.meal_id != meal_id:
+        raise InvalidQRError("INVALID_QR: Transfer pass is for a different meal.")
+
+    if transfer.status == "cancelled":
+        raise InvalidQRError("INVALID_QR: Meal transfer was cancelled by sender.")
+
+    sender = db.get(User, transfer.from_user_id)
+    recipient = db.get(User, transfer.to_user_id)
+    display_name = (
+        f"{recipient.name} (via {sender.name})"
+        if recipient is not None and sender is not None
+        else (recipient.name if recipient is not None else "Transferred Guest")
+    )
+
+    if transfer.status == "used":
+        used_at = ensure_utc(transfer.used_at) if transfer.used_at else None
+        return CheckinResult(
+            outcome="DUPLICATE_SCAN",
+            allowed=False,
+            message="Transferred meal pass was already scanned.",
+            checkin_type="transfer",
+            subject_name=display_name,
+            user_id=transfer.to_user_id,
+            checked_in_at=used_at,
+        )
+
+    transfer.status = "used"
+    transfer.used_at = effective_now
+    checkin = MealCheckin(
+        meal_id=meal_id,
+        user_id=None,
+        guest_pass_id=None,
+        transfer_id=transfer.id,
+        checkin_type="transfer",
+        checked_in_at=effective_now,
+    )
+    db.add(checkin)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        existing = db.execute(
+            select(MealCheckin).where(MealCheckin.transfer_id == transfer.id)
+        ).scalar_one_or_none()
+        return CheckinResult(
+            outcome="DUPLICATE_SCAN",
+            allowed=False,
+            message="Transferred meal pass was already scanned.",
+            checkin_type="transfer",
+            subject_name=display_name,
+            user_id=transfer.to_user_id,
+            checked_in_at=ensure_utc(existing.checked_in_at) if existing else None,
+        )
+
+    return CheckinResult(
+        outcome="VERIFIED",
+        allowed=True,
+        message=f"Transferred meal verified for {display_name}.",
+        checkin_type="transfer",
+        subject_name=display_name,
+        user_id=transfer.to_user_id,
+        checked_in_at=effective_now,
+    )
+
+
 def verify_checkin_qr(
     db: Session,
     meal_id: int,
     qr_payload: str,
     now_utc: datetime | None = None,
 ) -> CheckinResult:
-    """Validate a student meal QR token or guest pass code and record check-in."""
+    """Validate a student meal QR token, guest pass code, or MT- transfer pass."""
     payload_str = qr_payload.strip()
     if not payload_str:
         raise InvalidQRError("INVALID_QR: QR payload cannot be empty.")
@@ -137,6 +221,8 @@ def verify_checkin_qr(
 
     if payload_str.startswith("GP-"):
         return _verify_guest_pass_scan(db, meal_id, payload_str, effective_now)
+    if payload_str.startswith("MT-"):
+        return _verify_transfer_scan(db, meal_id, payload_str, effective_now)
 
     try:
         decoded = decode_typed_token(payload_str, "meal_qr")
@@ -191,6 +277,29 @@ def verify_checkin_qr(
             subject_name=user.name,
             user_id=token_user_id,
             opted_out_at=opted_out_at,
+        )
+
+    outgoing_transfer = db.execute(
+        select(MealTransfer).where(
+            MealTransfer.meal_id == meal_id,
+            MealTransfer.from_user_id == token_user_id,
+            MealTransfer.status.in_(("active", "used")),
+        )
+    ).scalar_one_or_none()
+    if outgoing_transfer is not None:
+        recipient = db.get(User, outgoing_transfer.to_user_id)
+        rec_name = recipient.name if recipient is not None else "a friend"
+        db.commit()
+        return CheckinResult(
+            outcome="OPTED_OUT_BLOCK",
+            allowed=False,
+            message=(
+                f"Meal transferred to {rec_name} ({outgoing_transfer.transfer_code}) — "
+                "scan the transfer pass instead."
+            ),
+            subject_name=user.name,
+            user_id=token_user_id,
+            opted_out_at=ensure_utc(outgoing_transfer.created_at),
         )
 
     checkin = MealCheckin(

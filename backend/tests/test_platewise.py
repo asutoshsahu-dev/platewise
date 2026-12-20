@@ -2248,3 +2248,206 @@ def test_ist_standard_meal_and_poll_windows(env: dict[str, object]) -> None:
     # Manager forecast defaults to 7 full days (28 meals).
     forecast = client.get("/api/manager/forecast?days=7", headers=_auth_header(mgr_token)).json()
     assert len(forecast) == 28
+
+
+def test_no_show_rescue_transfers_surplus_buffer_and_nudge(env: dict[str, object]) -> None:
+    """Verify meal transfer QR & block, last-30-min surplus alerts, no-show buffer, and nudge."""
+    client: TestClient = env["client"]  # type: ignore[assignment]
+    clock: MutableClock = env["clock"]  # type: ignore[assignment]
+    session_factory: sessionmaker[Session] = env["SessionLocal"]  # type: ignore[assignment]
+
+    mgr_token, _ = _register(client, "mgr@platewise.test", role="manager", name="Manager")
+    s1_token, s1_id = _register(client, "sender@platewise.test", role="student", name="Aarav")
+    s2_token, s2_id = _register(client, "friend@platewise.test", role="student", name="Rohan")
+
+    # 1. Create today's lunch: cutoff 03:30Z (09:00 IST), serving 07:00Z–09:00Z (12:30–14:30 IST).
+    meal = _create_meal(
+        client,
+        mgr_token,
+        meal_date="2026-12-20",
+        meal_type="lunch",
+        menu_items="Rajma Chawal",
+        starts_at="2026-12-20T07:00:00Z",
+        ends_at="2026-12-20T09:00:00Z",
+        cutoff_at="2026-12-20T03:30:00Z",
+        credit_value_paise=4500,
+    )
+
+    # Before cutoff: transfer must be rejected with 400 (suggest skipping for refund).
+    clock.set(datetime(2026, 12, 20, 3, 0, 0, tzinfo=timezone.utc))
+    assert (
+        client.post(
+            "/api/transfers",
+            headers=_auth_header(s1_token),
+            json={"meal_id": meal["id"], "recipient_email": "friend@platewise.test"},
+        ).status_code
+        == 400
+    )
+
+    # During serving (08:00Z = 13:30 IST, 60 mins left): transfer works with zero wallet delta.
+    clock.set(datetime(2026, 12, 20, 8, 0, 0, tzinfo=timezone.utc))
+    assert (
+        client.post(
+            "/api/transfers",
+            headers=_auth_header(s1_token),
+            json={"meal_id": meal["id"], "recipient_email": "sender@platewise.test"},
+        ).status_code
+        == 400
+    )
+    tr_resp = client.post(
+        "/api/transfers",
+        headers=_auth_header(s1_token),
+        json={
+            "meal_id": meal["id"],
+            "recipient_email": "friend@platewise.test",
+            "purpose": "friend_eating",
+            "note": "Enjoy my lunch!",
+        },
+    )
+    assert tr_resp.status_code == 201, tr_resp.text
+    tr = tr_resp.json()
+    assert tr["transfer_code"].startswith("MT-")
+    assert tr["status"] == "active"
+
+    # Zero credit refund / zero fine on transfer.
+    assert client.get("/api/wallet", headers=_auth_header(s1_token)).json()["balance_paise"] == 0
+    # Recipient receives notification + transfer appears in /api/transfers.
+    assert client.get("/api/notifications", headers=_auth_header(s2_token)).json()["unread_count"] == 1
+    assert len(client.get("/api/transfers", headers=_auth_header(s2_token)).json()["received"]) == 1
+    # Duplicate active transfer blocked (409).
+    assert (
+        client.post(
+            "/api/transfers",
+            headers=_auth_header(s1_token),
+            json={"meal_id": meal["id"], "recipient_email": "friend@platewise.test"},
+        ).status_code
+        == 409
+    )
+
+    # Sender's original QR is BLOCKED while transfer is active!
+    sender_qr = client.get("/api/meals/upcoming", headers=_auth_header(s1_token)).json()[0]["qr_token"]
+    blocked = client.post(
+        "/api/manager/checkin/verify",
+        headers=_auth_header(mgr_token),
+        json={"meal_id": meal["id"], "qr_payload": sender_qr},
+    )
+    assert blocked.status_code == 200
+    assert blocked.json()["outcome"] == "OPTED_OUT_BLOCK"
+    assert "transferred" in blocked.json()["message"].lower()
+
+    # Check-in with MT-... succeeds ONCE then returns DUPLICATE_SCAN.
+    scan1 = client.post(
+        "/api/manager/checkin/verify",
+        headers=_auth_header(mgr_token),
+        json={"meal_id": meal["id"], "qr_payload": tr["transfer_code"]},
+    )
+    assert scan1.status_code == 200
+    assert scan1.json()["outcome"] == "VERIFIED"
+    assert scan1.json()["checkin_type"] == "transfer"
+    scan2 = client.post(
+        "/api/manager/checkin/verify",
+        headers=_auth_header(mgr_token),
+        json={"meal_id": meal["id"], "qr_payload": tr["transfer_code"]},
+    )
+    assert scan2.json()["outcome"] == "DUPLICATE_SCAN"
+
+    # Cannot cancel a used transfer (400).
+    assert (
+        client.post(
+            f"/api/transfers/{tr['id']}/cancel",
+            headers=_auth_header(s1_token),
+        ).status_code
+        == 400
+    )
+
+    # 2. Prep Board last-30-mins & Surplus Alert flow.
+    prep_early = client.get(
+        f"/api/manager/prep-summary?meal_id={meal['id']}", headers=_auth_header(mgr_token)
+    ).json()
+    assert prep_early["in_last_30_mins"] is False
+    assert prep_early["used_transfers_count"] == 1
+    assert prep_early["unclaimed_plates"] == 1  # 2 students, 1 transfer scanned
+
+    clock.set(datetime(2026, 12, 20, 8, 40, 0, tzinfo=timezone.utc))  # 20 mins left
+    prep_late = client.get(
+        f"/api/manager/prep-summary?meal_id={meal['id']}", headers=_auth_header(mgr_token)
+    ).json()
+    assert prep_late["in_last_30_mins"] is True
+
+    alert = client.post(
+        "/api/manager/surplus-alerts",
+        headers=_auth_header(mgr_token),
+        json={
+            "meal_id": meal["id"],
+            "target_group": "ngo_volunteers",
+            "available_plates": 1,
+            "pickup_note": "Gate 2 pickup before 2:45 PM",
+        },
+    )
+    assert alert.status_code == 201
+    assert "Rajma Chawal" in alert.json()["share_message"]
+    assert "Gate 2" in alert.json()["share_message"]
+    upd = client.patch(
+        f"/api/manager/surplus-alerts/{alert.json()['id']}",
+        headers=_auth_header(mgr_token),
+        json={"status": "distributed"},
+    )
+    assert upd.status_code == 200 and upd.json()["status"] == "distributed"
+
+    # 3. Gentle No-Show Nudge after serving ends (09:05Z):
+    # - Sender (s1) transferred & friend USED the pass -> 0 no-shows!
+    # - Friend (s2) didn't scan their own meal -> 1 no-show (~0.3 kg food waste).
+    clock.set(datetime(2026, 12, 20, 9, 5, 0, tzinfo=timezone.utc))
+    s1_nudge = client.get("/api/student/no-show-stats", headers=_auth_header(s1_token)).json()
+    s2_nudge = client.get("/api/student/no-show-stats", headers=_auth_header(s2_token)).json()
+    assert s1_nudge["no_show_count"] == 0 and s1_nudge["estimated_waste_kg"] == 0.0
+    assert s2_nudge["no_show_count"] == 1 and s2_nudge["estimated_waste_kg"] == 0.3
+    assert "no fine" in s2_nudge["nudge_message"].lower()
+    s2_wallet = client.get("/api/wallet", headers=_auth_header(s2_token)).json()
+    assert s2_wallet["no_show_count_this_month"] == 1
+    assert s2_wallet["estimated_no_show_waste_kg"] == 0.3
+
+    # 4. Smart No-Show Buffer on 10% historical no-shows (18/20 checked in last Friday).
+    extra_ids = [_register(client, f"buf{i}@platewise.test", role="student")[1] for i in range(18)]
+    all_stu_ids = [s1_id, s2_id, *extra_ids]  # 20 students total
+    with session_factory() as db:
+        past_fri = Meal(
+            meal_date=date(2026, 12, 18),  # Friday
+            meal_type="dinner",
+            menu_items="Friday Special",
+            starts_at=datetime(2026, 12, 18, 14, 30, tzinfo=timezone.utc),
+            ends_at=datetime(2026, 12, 18, 16, 30, tzinfo=timezone.utc),
+            cutoff_at=datetime(2026, 12, 18, 11, 0, tzinfo=timezone.utc),
+            credit_value_paise=4500,
+            guest_price_paise=6000,
+        )
+        db.add(past_fri)
+        db.flush()
+        for uid in all_stu_ids[:18]:
+            db.add(
+                MealCheckin(
+                    meal_id=past_fri.id,
+                    user_id=uid,
+                    checkin_type="student",
+                    checked_in_at=past_fri.starts_at,
+                )
+            )
+        db.commit()
+
+    _create_meal(
+        client,
+        mgr_token,
+        meal_date="2026-12-25",  # Next Friday
+        meal_type="dinner",
+        starts_at="2026-12-25T14:30:00Z",
+        ends_at="2026-12-25T16:30:00Z",
+        cutoff_at="2026-12-25T11:00:00Z",
+    )
+    fc = client.get("/api/manager/forecast?days=7", headers=_auth_header(mgr_token)).json()
+    next_fri = next(item for item in fc if item["meal_date"] == "2026-12-25")
+    assert next_fri["historical_no_show_pct"] == 10.0
+    assert next_fri["recommended_buffer_pct"] == 8.5
+    assert next_fri["booked_baseline_plates"] == 20
+    assert next_fri["safe_prep_plates"] == 18
+    assert next_fri["plates_saved_by_buffer"] == 2
+    assert "8.5% less" in next_fri["buffer_suggestion"]

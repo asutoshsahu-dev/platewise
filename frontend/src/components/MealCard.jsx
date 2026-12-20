@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Clock, Coffee, HeartPulse, Lock, Moon, QrCode, Sun, Sunrise } from 'lucide-react';
+import { Clock, Coffee, HeartPulse, Lock, Moon, QrCode, Send, Sun, Sunrise } from 'lucide-react';
 import {
   SKIP_REASON_LABELS,
   SKIP_REASON_OPTIONS,
@@ -29,7 +29,15 @@ export function MealSlotBadge({ mealType }) {
   );
 }
 
-export function MealCard({ meal, nowMs, isUpdating, onToggle, onShowQr }) {
+export function MealCard({
+  meal,
+  nowMs,
+  isUpdating,
+  onToggle,
+  onShowQr,
+  onTransfer,
+  onCancelTransfer,
+}) {
   const countdown = formatCountdown(meal.cutoff_at, nowMs);
   const locked = meal.is_locked || countdown.isLocked;
   const isEating = meal.status === 'eating';
@@ -169,7 +177,7 @@ export function MealCard({ meal, nowMs, isUpdating, onToggle, onShowQr }) {
       )}
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-4">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {locked ? (
             <span
               className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-stone-400"
@@ -195,6 +203,17 @@ export function MealCard({ meal, nowMs, isUpdating, onToggle, onShowQr }) {
           >
             <QrCode className="h-4 w-4" aria-hidden="true" />
           </button>
+
+          {locked && isEating && !meal.has_checked_in && !meal.is_ended && !meal.active_transfer_code && onTransfer && (
+            <button
+              type="button"
+              onClick={() => onTransfer(meal)}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-100"
+            >
+              <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              Transfer My Meal
+            </button>
+          )}
 
           <div
             role="group"
@@ -242,6 +261,25 @@ export function MealCard({ meal, nowMs, isUpdating, onToggle, onShowQr }) {
           </div>
         </div>
       </div>
+
+      {meal.active_transfer_code && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900">
+          <span>
+            Passed to <strong>{meal.active_transfer_to_name || 'a friend'}</strong> (
+            <span className="font-mono font-semibold">{meal.active_transfer_code}</span> ·{' '}
+            {meal.active_transfer_status === 'used' ? 'Scanned' : 'Active'})
+          </span>
+          {meal.active_transfer_status === 'active' && !meal.is_ended && onCancelTransfer && (
+            <button
+              type="button"
+              onClick={() => onCancelTransfer(meal.active_transfer_id)}
+              className="font-semibold text-rose-700 underline hover:text-rose-900"
+            >
+              Cancel transfer
+            </button>
+          )}
+        </div>
+      )}
     </article>
   );
 }

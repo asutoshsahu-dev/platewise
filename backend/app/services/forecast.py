@@ -33,6 +33,12 @@ class ForecastResult:
     diff_vs_capacity: int
     history_count: int
     data_source: str
+    historical_no_show_pct: float = 0.0
+    recommended_buffer_pct: float = 0.0
+    booked_baseline_plates: int = 0
+    safe_prep_plates: int = 0
+    plates_saved_by_buffer: int = 0
+    buffer_suggestion: str = ""
 
 
 def predict_turnout_rate(
@@ -62,12 +68,12 @@ def predict_turnout_rate(
     return adjusted, source
 
 
-def _historical_turnout_rates(
+def _historical_metrics(
     db: Session, target_meal: Meal, total_students: int
-) -> list[float]:
-    """Gather up to 4 most recent observed turnout ratios for matching (weekday, meal_type)."""
+) -> tuple[list[float], list[float], list[float]]:
+    """Gather up to 4 most recent observed turnout, booked, and no-show ratios."""
     if total_students <= 0:
-        return []
+        return [], [], []
 
     target_weekday = target_meal.meal_date.weekday()
     past_meals = (
@@ -84,15 +90,17 @@ def _historical_turnout_rates(
     )
 
     rates: list[float] = []
+    no_show_rates: list[float] = []
+    booked_rates: list[float] = []
     for meal in past_meals:
         if meal.meal_date.weekday() != target_weekday:
             continue
 
-        student_checkins = int(
+        actual_checkins = int(
             db.execute(
                 select(func.count(MealCheckin.id)).where(
                     MealCheckin.meal_id == meal.id,
-                    MealCheckin.checkin_type.in_(("student", "emergency_walkin")),
+                    MealCheckin.checkin_type.in_(("student", "emergency_walkin", "transfer")),
                 )
             ).scalar_one()
         )
@@ -116,21 +124,25 @@ def _historical_turnout_rates(
             is not None
         )
 
-        if student_checkins > 0 or has_waste_log:
-            rates.append(min(1.0, student_checkins / total_students))
+        booked_count = max(0, total_students - skipped_count)
+        if actual_checkins > 0 or has_waste_log:
+            rates.append(min(1.0, actual_checkins / total_students))
+            booked_rates.append(min(1.0, booked_count / total_students))
+            if booked_count > 0:
+                no_show_rates.append(max(0.0, (booked_count - actual_checkins) / booked_count))
         elif has_pref:
-            rates.append(max(0.0, min(1.0, (total_students - skipped_count) / total_students)))
+            rates.append(max(0.0, min(1.0, booked_count / total_students)))
 
         if len(rates) >= len(WMA_WEIGHTS):
             break
 
-    return rates
+    return rates, no_show_rates, booked_rates
 
 
 def forecast_upcoming_meals(
     db: Session, start_date: date, days: int = 7
 ) -> list[ForecastResult]:
-    """Generate WMA demand forecasts for meals in [start_date, start_date + days)."""
+    """Generate WMA demand forecasts and Smart No-Show Buffer suggestions."""
     end_date = start_date + timedelta(days=days)
     total_students = int(
         db.execute(select(func.count(User.id)).where(User.role == "student")).scalar_one()
@@ -147,9 +159,37 @@ def forecast_upcoming_meals(
 
     results: list[ForecastResult] = []
     for meal in upcoming_meals:
-        history = _historical_turnout_rates(db, meal, total_students)
+        history, no_show_rates, booked_rates = _historical_metrics(db, meal, total_students)
         rate, source = predict_turnout_rate(history, meal.day_tag)
         estimated_plates = round(rate * total_students) if total_students > 0 else 0
+
+        if no_show_rates:
+            avg_no_show = sum(no_show_rates) / len(no_show_rates)
+            no_show_pct = round(avg_no_show * 100.0, 1)
+            recommended_buffer_pct = (
+                min(20.0, round(no_show_pct * 0.85, 1)) if no_show_pct >= 2.0 else 0.0
+            )
+            avg_booked_ratio = sum(booked_rates) / len(booked_rates) if booked_rates else 1.0
+            booked_baseline = round(avg_booked_ratio * total_students)
+            safe_prep = max(0, round(booked_baseline * (1.0 - recommended_buffer_pct / 100.0)))
+            saved = max(0, booked_baseline - safe_prep)
+            weekday_name = meal.meal_date.strftime("%a")
+            if recommended_buffer_pct > 0:
+                plate_word = "plate" if saved == 1 else "plates"
+                suggestion = (
+                    f"{weekday_name} avg {no_show_pct}% booked no-shows — "
+                    f"cook {recommended_buffer_pct}% less (~{saved} {plate_word} saved)."
+                )
+            else:
+                suggestion = f"{weekday_name} turnout is reliable ({no_show_pct}% no-shows) — no buffer trim needed."
+        else:
+            no_show_pct = 0.0
+            recommended_buffer_pct = 0.0
+            booked_baseline = total_students
+            safe_prep = estimated_plates
+            saved = 0
+            suggestion = "Not enough check-in history yet for a no-show buffer."
+
         results.append(
             ForecastResult(
                 meal_id=meal.id,
@@ -162,6 +202,12 @@ def forecast_upcoming_meals(
                 diff_vs_capacity=estimated_plates - total_students,
                 history_count=len(history),
                 data_source=source,
+                historical_no_show_pct=no_show_pct,
+                recommended_buffer_pct=recommended_buffer_pct,
+                booked_baseline_plates=booked_baseline,
+                safe_prep_plates=safe_prep,
+                plates_saved_by_buffer=saved,
+                buffer_suggestion=suggestion,
             )
         )
 

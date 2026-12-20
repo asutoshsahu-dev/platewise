@@ -210,4 +210,25 @@ export const api = {
       token,
       body: payload,
     }),
+
+  // Meal Transfers, Surplus Alerts & Gentle No-Show Nudge
+  getTransfers: (token) => apiRequest('/api/transfers', { token }),
+  createTransfer: (token, payload) =>
+    apiRequest('/api/transfers', { method: 'POST', token, body: payload }),
+  cancelTransfer: (token, transferId) =>
+    apiRequest(`/api/transfers/${transferId}/cancel`, { method: 'POST', token }),
+  getNoShowStats: (token) => apiRequest('/api/student/no-show-stats', { token }),
+  getSurplusAlerts: (token, mealId = null) =>
+    apiRequest(
+      mealId ? `/api/manager/surplus-alerts?meal_id=${encodeURIComponent(mealId)}` : '/api/manager/surplus-alerts',
+      { token },
+    ),
+  createSurplusAlert: (token, payload) =>
+    apiRequest('/api/manager/surplus-alerts', { method: 'POST', token, body: payload }),
+  updateSurplusAlert: (token, alertId, status) =>
+    apiRequest(`/api/manager/surplus-alerts/${alertId}`, {
+      method: 'PATCH',
+      token,
+      body: { status },
+    }),
 };

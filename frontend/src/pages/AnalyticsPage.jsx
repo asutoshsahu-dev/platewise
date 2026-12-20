@@ -228,6 +228,69 @@ export function AnalyticsPage({ token }) {
             </div>
           </section>
 
+          {/* Smart No-Show Buffer Suggestions */}
+          {forecast.length > 0 && (
+            <section className="mt-6 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xs">
+              <div className="border-b border-stone-200 bg-stone-50 px-5 py-3">
+                <h2 className="text-base font-bold text-stone-900">
+                  Smart &ldquo;No-Show Buffer&rdquo; (Auto-Adjusted from Actual QR Check-Ins)
+                </h2>
+                <p className="mt-0.5 text-xs text-stone-600">
+                  When booked students repeatedly miss a slot, PlateWise conservatively trims the
+                  prep recommendation (~85% of average no-show rate, capped at 20%) so you never
+                  under-cook or over-cook.
+                </p>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[680px] text-left text-xs">
+                  <thead className="border-b border-stone-100 text-[11px] uppercase tracking-wider text-stone-500">
+                    <tr>
+                      <th className="px-4 py-2.5 font-semibold">Meal</th>
+                      <th className="px-4 py-2.5 font-semibold">Avg No-Show</th>
+                      <th className="px-4 py-2.5 font-semibold">Buffer Trim</th>
+                      <th className="px-4 py-2.5 font-semibold">Booked → Safe Prep</th>
+                      <th className="px-4 py-2.5 font-semibold">Kitchen Recommendation</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100 text-stone-700">
+                    {forecast.slice(0, 8).map((item) => (
+                      <tr key={item.meal_id}>
+                        <td className="whitespace-nowrap px-4 py-2.5 font-semibold text-stone-900">
+                          {formatShortDate(item.meal_date)} · {formatMealType(item.meal_type)}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-2.5 tabular-nums">
+                          {item.historical_no_show_pct}%
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-2.5">
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+                              item.recommended_buffer_pct > 0
+                                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                : 'border-stone-200 bg-stone-50 text-stone-600'
+                            }`}
+                          >
+                            {item.recommended_buffer_pct > 0
+                              ? `-${item.recommended_buffer_pct}%`
+                              : '0%'}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-2.5 font-medium tabular-nums text-stone-900">
+                          {item.booked_baseline_plates} → {item.safe_prep_plates} plates
+                          {item.plates_saved_by_buffer > 0 && (
+                            <span className="ml-1 text-emerald-700">
+                              (save {item.plates_saved_by_buffer})
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 text-stone-600">{item.buffer_suggestion}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
           <section className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
             <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
               <h2 className="text-lg font-semibold text-stone-900">Top Most-Skipped Meals</h2>

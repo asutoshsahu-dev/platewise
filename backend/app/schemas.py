@@ -250,6 +250,12 @@ class UpcomingMealOut(MealOut):
     skip_note: str | None = None
     seconds_until_cutoff: int
     is_locked: bool
+    has_checked_in: bool = False
+    is_ended: bool = False
+    active_transfer_id: int | None = None
+    active_transfer_code: str | None = None
+    active_transfer_to_name: str | None = None
+    active_transfer_status: str | None = None
     qr_token: str
 
 
@@ -300,6 +306,9 @@ class WalletResponse(BaseModel):
     balance_paise: int
     balance_rupees: str
     skipped_meals_this_month: int
+    no_show_count_this_month: int = 0
+    estimated_no_show_waste_kg: float = 0.0
+    no_show_nudge: str = ""
     transactions: list[LedgerEntryOut]
 
 
@@ -349,8 +358,14 @@ class PrepSummaryResponse(BaseModel):
     skipped_count: int
     guest_passes_count: int
     used_guest_passes_count: int
+    active_transfers_count: int = 0
+    used_transfers_count: int = 0
     plates_to_cook: int
     checked_in_count: int
+    unclaimed_plates: int = 0
+    seconds_until_end: int = 0
+    in_last_30_mins: bool = False
+    is_meal_ended: bool = False
 
 
 class CheckinVerifyRequest(BaseModel):
@@ -400,6 +415,98 @@ class MealForecastItem(BaseModel):
     diff_vs_capacity: int
     history_count: int
     data_source: Literal["wma_4week", "partial_wma", "default_baseline"]
+    historical_no_show_pct: float = 0.0
+    recommended_buffer_pct: float = 0.0
+    booked_baseline_plates: int = 0
+    safe_prep_plates: int = 0
+    plates_saved_by_buffer: int = 0
+    buffer_suggestion: str = ""
+
+
+# --- Last-Minute Meal Transfers, Surplus Alerts & Gentle No-Show Nudge ---
+
+
+TransferPurpose = Literal["friend_eating", "friend_guest"]
+SurplusTargetGroup = Literal["staff_guards", "ngo_volunteers", "both"]
+SurplusAlertStatus = Literal["alerted", "claimed", "distributed", "expired"]
+
+
+class MealTransferCreateRequest(BaseModel):
+    meal_id: int = Field(gt=0)
+    recipient_email: str = Field(min_length=3, max_length=255)
+    purpose: TransferPurpose = "friend_eating"
+    note: str | None = Field(default=None, max_length=200)
+
+    @field_validator("recipient_email")
+    @classmethod
+    def clean_email(cls, value: str) -> str:
+        cleaned = value.strip().lower()
+        if "@" not in cleaned:
+            raise ValueError("Enter a valid friend email address.")
+        return cleaned
+
+
+class MealTransferOut(BaseModel):
+    id: int
+    meal_id: int
+    meal_date: date
+    meal_type: MealType
+    menu_items: str
+    starts_at: datetime
+    ends_at: datetime
+    from_user_id: int
+    from_user_name: str
+    to_user_id: int
+    to_user_name: str
+    to_user_email: str
+    transfer_code: str
+    purpose: TransferPurpose
+    note: str | None
+    status: Literal["active", "used", "cancelled"]
+    created_at: datetime
+    used_at: datetime | None
+
+
+class MealTransferListResponse(BaseModel):
+    sent: list[MealTransferOut]
+    received: list[MealTransferOut]
+
+
+class NoShowStatsResponse(BaseModel):
+    month_label: str
+    no_show_count: int
+    estimated_waste_kg: float
+    nudge_message: str
+
+
+class SurplusAlertCreateRequest(BaseModel):
+    meal_id: int = Field(gt=0)
+    target_group: SurplusTargetGroup = "both"
+    available_plates: int = Field(gt=0, le=5000)
+    contact_name: str | None = Field(default=None, max_length=100)
+    contact_phone: str | None = Field(default=None, max_length=30)
+    pickup_note: str | None = Field(default=None, max_length=500)
+
+
+class SurplusAlertUpdateRequest(BaseModel):
+    status: Literal["claimed", "distributed", "expired"]
+
+
+class SurplusAlertOut(BaseModel):
+    id: int
+    meal_id: int
+    meal_date: date
+    meal_type: MealType
+    menu_items: str
+    target_group: SurplusTargetGroup
+    available_plates: int
+    contact_name: str | None
+    contact_phone: str | None
+    pickup_note: str | None
+    status: SurplusAlertStatus
+    share_message: str
+    created_at: datetime
+    updated_at: datetime
 
 
 class WasteLogRequest(BaseModel):
