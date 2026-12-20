@@ -1,5 +1,7 @@
 # PlateWise
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-059669.svg)](./LICENSE)
+
 > Production-style Hostel/PG Meal Opt-Out Ledger, Counter QR Anti-Ghosting Scanner, Kitchen Demand Forecaster, Daily Menu Polls, Paid Special Requests, Grievance Escalation & Student Care System.
 
 Built with **FastAPI + SQLAlchemy + PostgreSQL/SQLite** on the backend and **React (Vite) + Tailwind CSS v4** on the frontend following the *Fresh Emerald & Warm Stone* design system in [`platewise_design_system.md`](./platewise_design_system.md).
@@ -58,6 +60,7 @@ flowchart LR
 ```text
 platewise/
 ├── README.md
+├── LICENSE                            # MIT License
 ├── PLATEWISE.md                       # Initial product & schema blueprint
 ├── platewise_design_system.md         # Fresh Emerald & Warm Stone design tokens
 ├── .gitignore
@@ -219,3 +222,27 @@ Latest verified results:
 - **Database:** Neon or Supabase (free PostgreSQL — avoid local SQLite on ephemeral hosts)
 - **Backend:** Render Web Service (`uvicorn app.main:app --host 0.0.0.0 --port $PORT`, set `DATABASE_URL`, `PLATEWISE_SECRET_KEY`, and `CORS_ORIGINS`)
 - **Frontend:** Vercel or Netlify (build `frontend/`, set `VITE_API_BASE_URL` to your Render API URL)
+
+---
+
+## Contributing
+
+Contributions, bug reports, and feature suggestions are welcome:
+
+1. Fork the repository and create a feature branch (`git checkout -b feat/your-feature`).
+2. Keep backend tests passing (`pytest backend/tests/test_platewise.py`), linting clean (`ruff check --ignore B008 backend/app backend/seed.py backend/tests`), and the frontend building cleanly (`npm run build --prefix frontend`).
+3. Open a Pull Request describing the change and test coverage.
+
+---
+
+## Disclaimer
+
+The **Basic Food-Related Care & Emergency Doctor Guide** included in PlateWise is strictly for general supportive care and first-aid awareness (such as hydration/ORS guidance and emergency helpline numbers). It is **not** medical advice, diagnosis, or a prescription. For emergencies in Odisha / India, dial **108** immediately or consult a qualified doctor.
+
+---
+
+## License
+
+This project is licensed under the **MIT License** — Copyright © 2026 Asutosh Sahu.
+
+You are free to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of this software under the terms of the full license text in [`LICENSE`](./LICENSE). The software is provided "as is", without warranty of any kind.
