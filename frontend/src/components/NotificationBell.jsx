@@ -34,6 +34,13 @@ export function NotificationBell({
     if (!item.is_read) onMarkRead?.(item.id);
     if (item.notif_type.startsWith('poll_')) {
       onNavigate?.('polls');
+    } else if (item.notif_type === 'wallet_topup_requested') {
+      onNavigate?.('requests');
+    } else if (
+      item.notif_type === 'wallet_topup_approved' ||
+      item.notif_type === 'wallet_topup_rejected'
+    ) {
+      onNavigate?.('wallet');
     } else if (item.notif_type.startsWith('special_request_')) {
       onNavigate?.('requests');
     } else if (

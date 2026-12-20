@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ChefHat, Plus } from 'lucide-react';
+import { ChefHat, Plus, Wallet } from 'lucide-react';
 import { api } from '../api';
+import { ManagerTopupsSection } from '../components/ManagerTopupsSection';
 import { SpecialRequestCard } from '../components/SpecialRequestCard';
 import { formatRupeesFromPaise } from '../format';
 
@@ -10,6 +11,7 @@ function tomorrowDateStr() {
 
 export function SpecialRequestsPage({ token, user, onNotificationsChange }) {
   const isManager = user.role === 'manager';
+  const [section, setSection] = useState('dishes');
   const [requests, setRequests] = useState([]);
   const [walletBalance, setWalletBalance] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -107,7 +109,44 @@ export function SpecialRequestsPage({ token, user, onNotificationsChange }) {
         )}
       </div>
 
-      {notice && (
+      {isManager && (
+        <div
+          role="tablist"
+          aria-label="Requests and wallet top-up tabs"
+          className="mt-4 flex flex-wrap gap-1.5 rounded-2xl border border-stone-200 bg-white p-1.5 shadow-xs"
+        >
+          {[
+            { id: 'dishes', label: 'Special Dish Requests', icon: ChefHat },
+            { id: 'topups', label: 'Wallet Top-Up Approvals', icon: Wallet },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = section === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setSection(tab.id)}
+                className={`inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-semibold transition-colors ${
+                  active
+                    ? 'bg-emerald-600 text-white'
+                    : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900'
+                }`}
+              >
+                <Icon className="h-4 w-4" aria-hidden="true" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {isManager && section === 'topups' ? (
+        <ManagerTopupsSection token={token} onNotificationsChange={onNotificationsChange} />
+      ) : (
+        <>
+          {notice && (
         <p
           role={notice.tone === 'rose' ? 'alert' : 'status'}
           className={`mt-4 rounded-xl border px-4 py-3 text-sm font-medium ${
@@ -246,6 +285,8 @@ export function SpecialRequestsPage({ token, user, onNotificationsChange }) {
             />
           ))}
         </div>
+      )}
+        </>
       )}
     </div>
   );

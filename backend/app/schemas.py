@@ -796,3 +796,54 @@ class MedicalGuideOut(BaseModel):
     helplines: list[EmergencyHelplineOut]
     red_flags: list[str]
     items: list[FoodIllnessGuideItemOut]
+
+
+# --- Wallet Top-Ups (Add Balance) ---
+
+TopupMethod = Literal["upi", "cash", "bank_transfer"]
+TopupStatus = Literal["pending", "approved", "rejected", "cancelled"]
+
+
+class WalletTopupCreateRequest(BaseModel):
+    amount_paise: int = Field(ge=1000, le=1000000)  # ₹10.00 to ₹10,000.00
+    payment_method: TopupMethod = "upi"
+    reference_note: str | None = Field(default=None, max_length=160)
+
+    @field_validator("reference_note")
+    @classmethod
+    def strip_ref(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
+class WalletDemoTopupRequest(BaseModel):
+    amount_paise: int = Field(ge=1000, le=500000)  # ₹10.00 to ₹5,000.00
+
+
+class WalletTopupReviewRequest(BaseModel):
+    decision: Literal["approve", "reject"]
+    reason: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def require_reject_reason(self) -> WalletTopupReviewRequest:
+        if self.decision == "reject" and (not self.reason or not self.reason.strip()):
+            raise ValueError("A reason is required when rejecting a top-up request.")
+        return self
+
+
+class WalletTopupOut(BaseModel):
+    id: int
+    student_id: int
+    student_name: str
+    amount_paise: int
+    amount_rupees: str
+    payment_method: str
+    reference_note: str | None
+    status: TopupStatus
+    rejection_reason: str | None
+    created_at: datetime
+    reviewed_at: datetime | None
+    balance_paise: int | None = None
+    balance_rupees: str | None = None

@@ -35,7 +35,10 @@ VALID_TX_TYPES = (
     "special_request_debit",
     "special_request_refund",
     "missed_meal_compensation",
+    "wallet_topup",
 )
+VALID_TOPUP_METHODS = ("upi", "cash", "bank_transfer", "demo_sandbox")
+VALID_TOPUP_STATUSES = ("pending", "approved", "rejected", "cancelled")
 VALID_SKIP_REASONS = (
     "going_home",
     "eating_out",
@@ -182,7 +185,7 @@ class CreditLedger(Base):
         CheckConstraint(
             "tx_type IN ('opt_out_credit', 'opt_in_reversal', 'guest_pass_debit', "
             "'guest_pass_refund', 'walkin_penalty', 'special_request_debit', "
-            "'special_request_refund', 'missed_meal_compensation')",
+            "'special_request_refund', 'missed_meal_compensation', 'wallet_topup')",
             name="ck_credit_ledger_tx_type",
         ),
     )
@@ -526,3 +529,35 @@ class MissedMealCareRequest(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
     resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class WalletTopupRequest(Base):
+    """Student wallet balance top-up request verified by manager before ledger credit."""
+
+    __tablename__ = "wallet_topups"
+    __table_args__ = (
+        CheckConstraint("amount_paise > 0", name="ck_wallet_topups_amount_positive"),
+        CheckConstraint(
+            "payment_method IN ('upi', 'cash', 'bank_transfer', 'demo_sandbox')",
+            name="ck_wallet_topups_method",
+        ),
+        CheckConstraint(
+            "status IN ('pending', 'approved', 'rejected', 'cancelled')",
+            name="ck_wallet_topups_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    student_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    amount_paise: Mapped[int] = mapped_column(Integer, nullable=False)
+    payment_method: Mapped[str] = mapped_column(String(30), nullable=False)
+    reference_note: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reviewed_by: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    reviewed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)

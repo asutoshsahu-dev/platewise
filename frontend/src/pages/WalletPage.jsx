@@ -2,9 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Plus, RefreshCw, Ticket, Wallet as WalletIcon } from 'lucide-react';
 import { api } from '../api';
+import { AddBalanceModal } from '../components/AddBalanceModal';
 import { GuestPassModal } from '../components/GuestPassModal';
 import { LedgerPill } from '../components/StatusPill';
 import {
+  TOPUP_METHOD_LABELS,
+  TOPUP_STATUS_META,
   TX_LABELS,
   formatMealType,
   formatRupeesFromPaise,
@@ -12,27 +15,32 @@ import {
   formatTimestamp,
 } from '../format';
 
-export function WalletPage({ token, onBalanceChange }) {
+export function WalletPage({ token, user, onBalanceChange, onNotificationsChange }) {
   const [wallet, setWallet] = useState(null);
   const [passes, setPasses] = useState([]);
   const [meals, setMeals] = useState([]);
+  const [topups, setTopups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState(null);
   const [showModal, setShowModal] = useState(false);
+  const [showTopupModal, setShowTopupModal] = useState(false);
   const [cancellingId, setCancellingId] = useState(null);
+  const [cancellingTopupId, setCancellingTopupId] = useState(null);
 
   const loadData = useCallback(async () => {
     setError('');
     try {
-      const [walletData, passData, upcomingMeals] = await Promise.all([
+      const [walletData, passData, upcomingMeals, topupData] = await Promise.all([
         api.getWallet(token),
         api.getGuestPasses(token),
         api.getUpcomingMeals(token),
+        api.getWalletTopups(token),
       ]);
       setWallet(walletData);
       setPasses(passData);
       setMeals(upcomingMeals);
+      setTopups(topupData);
       onBalanceChange?.(walletData.balance_paise);
     } catch (err) {
       setError(err.message || 'Failed to load wallet ledger.');
@@ -68,6 +76,40 @@ export function WalletPage({ token, onBalanceChange }) {
       setNotice({ tone: 'rose', text: err.message || 'Could not cancel guest pass.' });
     } finally {
       setCancellingId(null);
+    }
+  };
+
+  const handleRequestTopup = async (payload) => {
+    const res = await api.createWalletTopup(token, payload);
+    setNotice({
+      tone: 'emerald',
+      text: `Top-up request for ${formatRupeesFromPaise(res.amount_paise)} sent to mess manager for verification.`,
+    });
+    await loadData();
+    onNotificationsChange?.();
+  };
+
+  const handleDemoInstantTopup = async (amountPaise) => {
+    const res = await api.demoInstantTopup(token, amountPaise);
+    setNotice({
+      tone: 'emerald',
+      text: `Demo sandbox credited ${formatRupeesFromPaise(res.amount_paise, { showSign: true })}. New balance: ${formatRupeesFromPaise(res.balance_paise)}.`,
+    });
+    await loadData();
+    onNotificationsChange?.();
+  };
+
+  const handleCancelTopup = async (topupId) => {
+    setNotice(null);
+    setCancellingTopupId(topupId);
+    try {
+      await api.cancelWalletTopup(token, topupId);
+      setNotice({ tone: 'emerald', text: 'Top-up request cancelled.' });
+      await loadData();
+    } catch (err) {
+      setNotice({ tone: 'rose', text: err.message || 'Could not cancel top-up request.' });
+    } finally {
+      setCancellingTopupId(null);
     }
   };
 
@@ -134,16 +176,80 @@ export function WalletPage({ token, onBalanceChange }) {
                   {wallet.skipped_meals_this_month === 1 ? 'meal' : 'meals'} skipped this month
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowModal(true)}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-emerald-700"
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                Issue Guest Pass
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowTopupModal(true)}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-emerald-700 transition-colors hover:bg-emerald-100"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Add Balance
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowModal(true)}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-emerald-700"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Issue Guest Pass
+                </button>
+              </div>
             </div>
           </section>
+
+          {topups.length > 0 && (
+            <section className="mt-6">
+              <h2 className="text-lg font-semibold text-stone-900">Top-Up Requests</h2>
+              <div className="mt-3 space-y-2.5">
+                {topups.map((t) => {
+                  const meta = TOPUP_STATUS_META[t.status] || { label: t.status, tone: 'stone' };
+                  const badgeClass =
+                    meta.tone === 'emerald'
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                      : meta.tone === 'rose'
+                        ? 'border-rose-200 bg-rose-50 text-rose-700'
+                        : meta.tone === 'amber'
+                          ? 'border-amber-200 bg-amber-50 text-amber-800'
+                          : 'border-stone-200 bg-stone-100 text-stone-600';
+                  return (
+                    <div
+                      key={t.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white px-4 py-3 shadow-xs"
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold tabular-nums text-stone-900">
+                            {formatRupeesFromPaise(t.amount_paise)}
+                          </span>
+                          <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${badgeClass}`}>
+                            {meta.label}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-stone-600">
+                          {TOPUP_METHOD_LABELS[t.payment_method] || t.payment_method} ·{' '}
+                          {formatTimestamp(t.created_at)}
+                          {t.reference_note ? ` · ${t.reference_note}` : ''}
+                        </p>
+                        {t.rejection_reason && (
+                          <p className="mt-1 text-xs text-rose-700">Reason: {t.rejection_reason}</p>
+                        )}
+                      </div>
+                      {t.status === 'pending' && (
+                        <button
+                          type="button"
+                          disabled={cancellingTopupId === t.id}
+                          onClick={() => handleCancelTopup(t.id)}
+                          className="min-h-[38px] rounded-xl border border-stone-200 px-3 text-xs font-medium text-stone-700 hover:bg-stone-50"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           <section className="mt-6">
             <h2 className="text-lg font-semibold text-stone-900">Guest Passes</h2>
@@ -267,6 +373,15 @@ export function WalletPage({ token, onBalanceChange }) {
           balancePaise={wallet.balance_paise}
           onClose={() => setShowModal(false)}
           onSubmit={handleCreatePass}
+        />
+      )}
+      {showTopupModal && wallet && (
+        <AddBalanceModal
+          isDemo={Boolean(user?.is_demo)}
+          currentBalancePaise={wallet.balance_paise}
+          onClose={() => setShowTopupModal(false)}
+          onRequestTopup={handleRequestTopup}
+          onDemoInstantTopup={handleDemoInstantTopup}
         />
       )}
     </div>

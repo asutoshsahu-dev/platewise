@@ -69,6 +69,21 @@ export const TX_LABELS = {
   special_request_debit: { label: 'Special Meal', tone: 'rose' },
   special_request_refund: { label: 'Meal Refund', tone: 'emerald' },
   missed_meal_compensation: { label: 'Shortage Compensation', tone: 'emerald' },
+  wallet_topup: { label: 'Wallet Top-Up', tone: 'emerald' },
+};
+
+export const TOPUP_METHOD_LABELS = {
+  upi: 'UPI',
+  cash: 'Cash at Mess Office',
+  bank_transfer: 'Bank Transfer',
+  demo_sandbox: 'Demo Sandbox',
+};
+
+export const TOPUP_STATUS_META = {
+  pending: { label: 'Pending Verification', tone: 'amber' },
+  approved: { label: 'Approved & Credited', tone: 'emerald' },
+  rejected: { label: 'Declined', tone: 'rose' },
+  cancelled: { label: 'Cancelled', tone: 'stone' },
 };
 
 export const SKIP_REASON_OPTIONS = [

@@ -1767,3 +1767,104 @@ def test_medical_guide_and_emergency_doctor_contacts(env: dict[str, object]) -> 
     assert fetched["campus_doctor_phone"] == "+91 90000 11111"
     assert fetched["campus_doctor_email"] == "doctor@example.edu"
     assert fetched["infirmary_location"] == "Ground Floor, Hostel Block A"
+
+
+def test_wallet_topup_requests_demo_guard_and_manager_approval(env: dict[str, object]) -> None:
+    """Verify real accounts require manager verification, demo sandbox works, no double-credit."""
+    client: TestClient = env["client"]  # type: ignore[assignment]
+    mgr_token, _ = _register(client, "mgr@platewise.test", role="manager", name="Manager")
+    stu_token, _ = _register(client, "stu@platewise.test", role="student", name="Real Stu")
+    other_token, _ = _register(client, "other@platewise.test", role="student", name="Other Stu")
+
+    # Non-demo student MUST be blocked from instant demo sandbox top-up.
+    assert (
+        client.post(
+            "/api/wallet/topups/demo-instant",
+            headers=_auth_header(stu_token),
+            json={"amount_paise": 20000},
+        ).status_code
+        == 403
+    )
+
+    # Demo student CAN use instant demo sandbox top-up.
+    demo_stu = client.post("/api/auth/demo", json={"role": "student"}).json()["access_token"]
+    demo_res = client.post(
+        "/api/wallet/topups/demo-instant",
+        headers=_auth_header(demo_stu),
+        json={"amount_paise": 20000},
+    )
+    assert demo_res.status_code == 201
+    assert demo_res.json()["balance_paise"] == 20000
+    assert demo_res.json()["payment_method"] == "demo_sandbox"
+
+    # Real student submits top-up request (balance stays 0 until manager verifies).
+    req = client.post(
+        "/api/wallet/topups",
+        headers=_auth_header(stu_token),
+        json={"amount_paise": 25000, "payment_method": "upi", "reference_note": "UTR12345"},
+    )
+    assert req.status_code == 201
+    tid = req.json()["id"]
+    assert req.json()["status"] == "pending"
+    assert client.get("/api/wallet", headers=_auth_header(stu_token)).json()["balance_paise"] == 0
+    assert client.get("/api/notifications", headers=_auth_header(mgr_token)).json()["unread_count"] == 1
+
+    # Other student cannot cancel.
+    assert (
+        client.post(f"/api/wallet/topups/{tid}/cancel", headers=_auth_header(other_token)).status_code
+        == 403
+    )
+
+    # Reject requires reason (422).
+    assert (
+        client.post(
+            f"/api/manager/wallet/topups/{tid}/review",
+            headers=_auth_header(mgr_token),
+            json={"decision": "reject", "reason": "  "},
+        ).status_code
+        == 422
+    )
+
+    # Manager approves -> credits exact +25000 paise and notifies student.
+    approved = client.post(
+        f"/api/manager/wallet/topups/{tid}/review",
+        headers=_auth_header(mgr_token),
+        json={"decision": "approve"},
+    )
+    assert approved.status_code == 200
+    assert approved.json()["status"] == "approved"
+    assert approved.json()["balance_paise"] == 25000
+
+    wallet = client.get("/api/wallet", headers=_auth_header(stu_token)).json()
+    assert wallet["balance_paise"] == 25000
+    assert wallet["transactions"][0]["tx_type"] == "wallet_topup"
+    assert wallet["transactions"][0]["delta_paise"] == 25000
+    assert client.get("/api/notifications", headers=_auth_header(stu_token)).json()["items"][0]["notif_type"] == "wallet_topup_approved"
+
+    # Double-approve and post-approval cancel must fail.
+    assert (
+        client.post(
+            f"/api/manager/wallet/topups/{tid}/review",
+            headers=_auth_header(mgr_token),
+            json={"decision": "approve"},
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(f"/api/wallet/topups/{tid}/cancel", headers=_auth_header(stu_token)).status_code
+        == 400
+    )
+
+    # Reject path leaves wallet untouched and notifies student with reason.
+    req2 = client.post(
+        "/api/wallet/topups",
+        headers=_auth_header(stu_token),
+        json={"amount_paise": 5000, "payment_method": "cash"},
+    ).json()
+    rej = client.post(
+        f"/api/manager/wallet/topups/{req2['id']}/review",
+        headers=_auth_header(mgr_token),
+        json={"decision": "reject", "reason": "Cash receipt not received"},
+    )
+    assert rej.status_code == 200 and rej.json()["status"] == "rejected"
+    assert client.get("/api/wallet", headers=_auth_header(stu_token)).json()["balance_paise"] == 25000

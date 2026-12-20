@@ -183,4 +183,23 @@ export const api = {
       body: payload,
     }),
   getWelfareSummary: (token) => apiRequest('/api/manager/welfare/summary', { token }),
+
+  // Wallet Top-Ups (Add Balance)
+  getWalletTopups: (token) => apiRequest('/api/wallet/topups', { token }),
+  createWalletTopup: (token, payload) =>
+    apiRequest('/api/wallet/topups', { method: 'POST', token, body: payload }),
+  demoInstantTopup: (token, amountPaise) =>
+    apiRequest('/api/wallet/topups/demo-instant', {
+      method: 'POST',
+      token,
+      body: { amount_paise: amountPaise },
+    }),
+  cancelWalletTopup: (token, topupId) =>
+    apiRequest(`/api/wallet/topups/${topupId}/cancel`, { method: 'POST', token }),
+  reviewWalletTopup: (token, topupId, payload) =>
+    apiRequest(`/api/manager/wallet/topups/${topupId}/review`, {
+      method: 'POST',
+      token,
+      body: payload,
+    }),
 };

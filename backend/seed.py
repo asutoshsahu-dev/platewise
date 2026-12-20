@@ -23,6 +23,7 @@ from app.models import (
     Notification,
     SpecialMealRequest,
     User,
+    WalletTopupRequest,
     WasteLog,
 )
 from sqlalchemy import select
@@ -472,6 +473,30 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                     is_read=False,
                     related_id=care.id,
                     created_at=now - timedelta(minutes=30),
+                )
+            )
+
+        # Seed 1 sample pending wallet top-up request so managers can review immediately.
+        if db.execute(select(WalletTopupRequest.id).limit(1)).scalar_one_or_none() is None:
+            topup = WalletTopupRequest(
+                student_id=students[1].id,
+                amount_paise=25000,
+                payment_method="upi",
+                reference_note="UPI-DEMO-REF-9042",
+                status="pending",
+                created_at=now - timedelta(minutes=20),
+            )
+            db.add(topup)
+            db.flush()
+            db.add(
+                Notification(
+                    user_id=demo_manager.id,
+                    notif_type="wallet_topup_requested",
+                    title="Wallet Top-Up Request: ₹250.00",
+                    message=f"{students[1].name} requested ₹250.00 via UPI (Ref: UPI-DEMO-REF-9042).",
+                    is_read=False,
+                    related_id=topup.id,
+                    created_at=now - timedelta(minutes=20),
                 )
             )
 

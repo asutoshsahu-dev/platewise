@@ -15,7 +15,8 @@ Built with **FastAPI + SQLAlchemy + PostgreSQL/SQLite** on the backend and **Rea
 - **Strict UTC Cutoff Enforcement:** Students toggle `Eating` ↔ `Skipping` before `cutoff_at`. The backend strictly enforces `UTC_NOW < meal.cutoff_at` (`403 Forbidden` at or after cutoff, including exact equality) with timezone-aware UTC storage on both PostgreSQL and SQLite (`UTCDateTime`).
 - **Structured Skip Reasons & Wellbeing Alerts:** Skipping lets students pick a reason (`going_home`, `eating_out`, `unwell_sick`, `fasting`, `exam_study`, `late_class_lab`, `menu_preference`, `other`) plus an optional note. Picking `unwell_sick` triggers a manager wellbeing notification and points the student to sick-care/infirmary support.
 - **Immutable Integer-Paise Credit Ledger:** Append-only `credit_ledger` table storing all money in integer paise (`4500` = `₹45.00`). Balance is always `SUM(delta_paise)` with ORM `before_update`/`before_delete` guards, idempotent no-op repeat toggles, exact net-credit reversals (safe even if `credit_value_paise` changes), post-check-in preference locks, and a non-negative wallet invariant.
-- **Transaction Types:** `opt_out_credit`, `opt_in_reversal`, `guest_pass_debit`, `guest_pass_refund`, `walkin_penalty`, `special_request_debit`, `special_request_refund`, `missed_meal_compensation`.
+- **Transaction Types:** `opt_out_credit`, `opt_in_reversal`, `guest_pass_debit`, `guest_pass_refund`, `walkin_penalty`, `special_request_debit`, `special_request_refund`, `missed_meal_compensation`, `wallet_topup`.
+- **Add Balance / Wallet Top-Ups (`Wallet` → `Add Balance`):** Real student accounts submit UPI / cash / bank-transfer top-up requests (`₹10.00`–`₹10,000.00`, optional UTR/receipt note) that managers verify before appending `wallet_topup` credits (`Requests` → `Wallet Top-Up Approvals`). Demo accounts (`is_demo=True`) additionally expose a server-gated **Instant Demo Top-Up (Sandbox)** button for instant testing (`403` for non-demo accounts).
 - **Concurrency Safety:** Uses `SELECT ... FOR UPDATE` on PostgreSQL and `BEGIN IMMEDIATE` + WAL mode + `PRAGMA foreign_keys=ON` on SQLite so concurrent double-skip, double-spend, and double-scan races are serialized.
 
 ### Kitchen, Guests & Analytics
@@ -68,7 +69,7 @@ platewise/
 │   ├── app/
 │   │   ├── main.py                    # FastAPI app, CORS, router mounts
 │   │   ├── database.py                # Engine/session factory, UTCDateTime, SQLite WAL
-│   │   ├── models.py                  # 13 SQLAlchemy ORM tables + immutability guards
+│   │   ├── models.py                  # 14 SQLAlchemy ORM tables + immutability guards
 │   │   ├── schemas.py                 # Pydantic v2 schemas & paise formatting helpers
 │   │   ├── auth.py                    # bcrypt hashing, typed JWTs, demo provisioning
 │   │   ├── services/
@@ -79,6 +80,7 @@ platewise/
 │   │   │   ├── polls.py               # Daily polls, voting, tie-break & winner sync
 │   │   │   ├── special_requests.py    # Approval, wallet payment, prepare/refund flow
 │   │   │   ├── complaints.py          # Chief Warden contacts & FS&CW escalation
+│   │   │   ├── topups.py              # Wallet top-up requests & demo sandbox top-up
 │   │   │   └── welfare.py             # Strict charter, care requests & compensation
 │   │   └── routers/
 │   │       ├── auth.py
@@ -86,10 +88,11 @@ platewise/
 │   │       ├── manager.py
 │   │       ├── community.py           # Notifications, polls, special requests
 │   │       ├── complaints.py          # Complaints & escalation contacts
+│   │       ├── topups.py              # Student top-ups & manager verification
 │   │       └── welfare.py             # Charter, care requests & welfare summary
 │   ├── seed.py                        # Idempotent realistic hostel seed data
 │   ├── tests/
-│   │   └── test_platewise.py          # 25 pytest unit, API & concurrency tests
+│   │   └── test_platewise.py          # 26 pytest unit, API & concurrency tests
 │   ├── pytest.ini
 │   └── requirements.txt
 └── frontend/
@@ -105,6 +108,8 @@ platewise/
     │   │   ├── MealCard.jsx
     │   │   ├── MealQrModal.jsx
     │   │   ├── GuestPassModal.jsx
+    │   │   ├── AddBalanceModal.jsx
+    │   │   ├── ManagerTopupsSection.jsx
     │   │   ├── SpecialRequestCard.jsx
     │   │   ├── EscalationContactsPanel.jsx
     │   │   ├── ComplaintCard.jsx
@@ -141,6 +146,7 @@ platewise/
 | :--- | :--- |
 | **Auth** | `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/demo` |
 | **Meals & Wallet** | `GET /api/meals/upcoming`, `POST /api/meals/{id}/preference`, `GET /api/wallet`, `GET /api/guest-passes`, `POST /api/guest-passes`, `POST /api/guest-passes/{id}/cancel` |
+| **Wallet Top-Ups** | `GET/POST /api/wallet/topups`, `POST /api/wallet/topups/demo-instant` (demo only), `POST /api/wallet/topups/{id}/cancel`, `POST /api/manager/wallet/topups/{id}/review` |
 | **Manager Kitchen** | `GET/POST /api/manager/meals`, `PATCH /api/manager/meals/{id}`, `GET /api/manager/prep-summary`, `POST /api/manager/checkin/verify`, `POST /api/manager/checkin/emergency-walkin`, `GET /api/manager/forecast`, `POST /api/manager/waste`, `GET /api/manager/analytics` |
 | **Polls** | `GET /api/polls`, `POST /api/manager/polls`, `POST /api/polls/{id}/vote`, `POST /api/manager/polls/{id}/close` |
 | **Special Requests** | `GET/POST /api/special-requests`, `POST /api/special-requests/{id}/cancel`, `POST /api/special-requests/{id}/pay`, `POST /api/manager/special-requests/{id}/decision`, `POST /api/manager/special-requests/{id}/fulfill` |
@@ -198,9 +204,9 @@ Open `http://127.0.0.1:5173/` (Vite proxies `/api` requests to `http://127.0.0.1
 ## Verification
 
 ```bash
-# Backend pytest suite (25 tests: cutoff, idempotency, reversal, concurrency,
+# Backend pytest suite (26 tests: cutoff, idempotency, reversal, concurrency,
 # guest passes, QR verification, WMA forecast, polls, special requests,
-# complaints escalation, care requests, skip reasons, medical guide, confirm_password)
+# complaints escalation, care requests, skip reasons, medical guide, top-ups, confirm_password)
 pytest backend/tests/test_platewise.py
 
 # Backend lint check (ignoring FastAPI's standard B008 Depends() pattern)
@@ -211,7 +217,7 @@ npm run build --prefix frontend
 ```
 
 Latest verified results:
-- `pytest`: **`25 passed, 1 warning`** (upstream Starlette `httpx`/`httpx2` deprecation warning in `TestClient`)
+- `pytest`: **`26 passed, 1 warning`** (upstream Starlette `httpx`/`httpx2` deprecation warning in `TestClient`)
 - `ruff check --ignore B008`: **`All checks passed!`**
 - `vite build`: **`dist/` built cleanly**
 

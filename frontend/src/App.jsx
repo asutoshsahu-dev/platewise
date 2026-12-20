@@ -88,8 +88,17 @@ export default function App() {
   const unreadPollCount = notifications.items.filter(
     (n) => !n.is_read && n.notif_type.startsWith('poll_'),
   ).length;
+  const isManager = user.role === 'manager';
   const unreadRequestCount = notifications.items.filter(
-    (n) => !n.is_read && n.notif_type.startsWith('special_request_'),
+    (n) =>
+      !n.is_read &&
+      (n.notif_type.startsWith('special_request_') ||
+        (isManager && n.notif_type === 'wallet_topup_requested')),
+  ).length;
+  const unreadWalletCount = notifications.items.filter(
+    (n) =>
+      !n.is_read &&
+      (n.notif_type === 'wallet_topup_approved' || n.notif_type === 'wallet_topup_rejected'),
   ).length;
   const unreadComplaintCount = notifications.items.filter(
     (n) =>
@@ -99,7 +108,6 @@ export default function App() {
         n.notif_type === 'student_unwell_skip'),
   ).length;
 
-  const isManager = user.role === 'manager';
   const tabs = isManager
     ? [
         { id: 'prep', label: 'Prep', icon: LayoutDashboard },
@@ -116,7 +124,7 @@ export default function App() {
         { id: 'requests', label: 'Requests', icon: ChefHat, badge: unreadRequestCount },
         { id: 'complaints', label: 'Complaints', icon: ShieldAlert, badge: unreadComplaintCount },
         { id: 'qr', label: 'My QR', icon: QrCode },
-        { id: 'wallet', label: 'Wallet', icon: Wallet },
+        { id: 'wallet', label: 'Wallet', icon: Wallet, badge: unreadWalletCount },
       ];
 
   const activeTab = isManager ? managerTab : studentTab;
@@ -163,7 +171,13 @@ export default function App() {
               />
             )}
             {studentTab === 'qr' && <StudentMyQrView token={token} />}
-            {studentTab === 'wallet' && <WalletPage token={token} />}
+            {studentTab === 'wallet' && (
+              <WalletPage
+                token={token}
+                user={user}
+                onNotificationsChange={loadNotifications}
+              />
+            )}
           </>
         ) : (
           <>
