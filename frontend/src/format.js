@@ -24,6 +24,44 @@ export function formatMealType(mealType) {
   return map[mealType] || mealType;
 }
 
+const MEAL_ORDER = { breakfast: 0, lunch: 1, snacks: 2, dinner: 3 };
+
+function localDateKey(dateObj) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function formatDayHeading(dateStr) {
+  const dt = new Date(`${dateStr}T00:00:00`);
+  const short = dt.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  const now = new Date();
+  const todayKey = localDateKey(now);
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const tomorrowKey = localDateKey(tomorrow);
+  if (dateStr === todayKey) return `Today · ${short}`;
+  if (dateStr === tomorrowKey) return `Tomorrow · ${short}`;
+  return short;
+}
+
+export function groupMealsByDate(meals) {
+  const buckets = new Map();
+  for (const meal of meals) {
+    const key = meal.meal_date;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(meal);
+  }
+  return Array.from(buckets.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([dateStr, items]) => ({
+      date: dateStr,
+      heading: formatDayHeading(dateStr),
+      meals: [...items].sort((a, b) => (MEAL_ORDER[a.meal_type] ?? 9) - (MEAL_ORDER[b.meal_type] ?? 9)),
+    }));
+}
+
 export function formatTimeWindow(startsAt, endsAt) {
   const opts = { hour: 'numeric', minute: '2-digit' };
   const start = new Date(startsAt).toLocaleTimeString([], opts);

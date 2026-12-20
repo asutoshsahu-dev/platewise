@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { CalendarDays, QrCode, RefreshCw } from 'lucide-react';
 import { api } from '../api';
 import { MealCard } from '../components/MealCard';
-import { formatRupeesFromPaise } from '../format';
+import { formatRupeesFromPaise, groupMealsByDate } from '../format';
 
 export function StudentDashboard({ token, onShowQr, onBalanceChange }) {
   const [meals, setMeals] = useState([]);
+  const [selectedDate, setSelectedDate] = useState('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState(null);
@@ -75,9 +76,14 @@ export function StudentDashboard({ token, onShowQr, onBalanceChange }) {
   };
 
   const nextMeal = meals[0] ?? null;
+  const dateGroups = groupMealsByDate(meals);
+  const visibleGroups =
+    selectedDate === 'all'
+      ? dateGroups
+      : dateGroups.filter((g) => g.date === selectedDate);
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-6 pb-24 md:pb-10">
+    <div className="mx-auto max-w-4xl px-4 py-6 pb-24 xl:pb-10">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
@@ -148,16 +154,68 @@ export function StudentDashboard({ token, onShowQr, onBalanceChange }) {
           </p>
         </div>
       ) : (
-        <div className="mt-6 space-y-4">
-          {meals.map((meal) => (
-            <MealCard
-              key={meal.id}
-              meal={meal}
-              nowMs={nowMs}
-              isUpdating={updatingId === meal.id}
-              onToggle={handleToggle}
-              onShowQr={onShowQr}
-            />
+        <div className="mt-6 space-y-6">
+          <div
+            role="tablist"
+            aria-label="Filter meals by date"
+            className="flex gap-2 overflow-x-auto pb-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={selectedDate === 'all'}
+              onClick={() => setSelectedDate('all')}
+              className={`min-h-[40px] shrink-0 rounded-full border px-4 text-xs font-semibold transition-colors ${
+                selectedDate === 'all'
+                  ? 'border-emerald-600 bg-emerald-600 text-white'
+                  : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
+              }`}
+            >
+              All {dateGroups.length} Days
+            </button>
+            {dateGroups.map((group) => (
+              <button
+                key={group.date}
+                type="button"
+                role="tab"
+                aria-selected={selectedDate === group.date}
+                onClick={() => setSelectedDate(group.date)}
+                className={`min-h-[40px] shrink-0 whitespace-nowrap rounded-full border px-4 text-xs font-semibold transition-colors ${
+                  selectedDate === group.date
+                    ? 'border-emerald-600 bg-emerald-600 text-white'
+                    : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
+                }`}
+              >
+                {group.heading}
+              </button>
+            ))}
+          </div>
+
+          {visibleGroups.map((group) => (
+            <section key={group.date} className="space-y-3">
+              <div className="flex items-center justify-between border-b border-stone-200 pb-2">
+                <h2 className="pw-heading flex items-center gap-2 text-lg font-bold text-stone-900">
+                  <CalendarDays className="h-5 w-5 text-emerald-600" aria-hidden="true" />
+                  {group.heading}
+                </h2>
+                <span className="rounded-full border border-stone-200 bg-white px-2.5 py-0.5 text-xs font-medium tabular-nums text-stone-600">
+                  {group.meals.length} {group.meals.length === 1 ? 'meal' : 'meals'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {group.meals.map((meal) => (
+                  <MealCard
+                    key={meal.id}
+                    meal={meal}
+                    nowMs={nowMs}
+                    isUpdating={updatingId === meal.id}
+                    onToggle={handleToggle}
+                    onShowQr={onShowQr}
+                  />
+                ))}
+              </div>
+            </section>
           ))}
         </div>
       )}

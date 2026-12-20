@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { QrCode, RefreshCw, Users, Utensils } from 'lucide-react';
+import { CalendarDays, QrCode, RefreshCw, Users, Utensils } from 'lucide-react';
 import { api } from '../api';
 import { DayTagBadge } from '../components/StatusPill';
-import { formatMealType, formatShortDate, formatTimeWindow } from '../format';
+import {
+  formatMealType,
+  formatShortDate,
+  formatTimeWindow,
+  groupMealsByDate,
+} from '../format';
 
 export function ManagerPrepBoard({ token, onOpenScanner }) {
   const [meals, setMeals] = useState([]);
@@ -50,6 +55,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
   const upcomingMeals = meals
     .filter((m) => new Date(m.ends_at).getTime() >= Date.now())
     .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
+  const groupedSchedule = groupMealsByDate(upcomingMeals);
 
   const servedPct =
     summary && summary.plates_to_cook > 0
@@ -210,31 +216,44 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
             </section>
           )}
 
-          {upcomingMeals.length > 0 && (
-            <section className="mt-6">
+          {groupedSchedule.length > 0 && (
+            <section className="mt-6 space-y-5">
               <h2 className="text-lg font-semibold text-stone-900">7-Day Schedule</h2>
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {upcomingMeals.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setSelectedMealId(m.id)}
-                    className={`rounded-2xl border p-4 text-left transition-colors ${
-                      m.id === selectedMealId
-                        ? 'border-emerald-500 bg-emerald-50/40'
-                        : 'border-stone-200 bg-white hover:border-stone-300'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-semibold text-stone-900">
-                        {formatShortDate(m.meal_date)} · {formatMealType(m.meal_type)}
-                      </span>
-                      <DayTagBadge tag={m.day_tag} />
-                    </div>
-                    <p className="mt-1 line-clamp-2 text-xs text-stone-600">{m.menu_items}</p>
-                  </button>
-                ))}
-              </div>
+              {groupedSchedule.map((group) => (
+                <div key={group.date} className="space-y-2.5">
+                  <div className="flex items-center justify-between border-b border-stone-200 pb-1.5">
+                    <h3 className="flex items-center gap-2 text-sm font-bold text-stone-900">
+                      <CalendarDays className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                      {group.heading}
+                    </h3>
+                    <span className="text-xs font-medium tabular-nums text-stone-500">
+                      {group.meals.length} {group.meals.length === 1 ? 'meal' : 'meals'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    {group.meals.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setSelectedMealId(m.id)}
+                        className={`rounded-2xl border p-4 text-left transition-colors ${
+                          m.id === selectedMealId
+                            ? 'border-emerald-500 bg-emerald-50/40'
+                            : 'border-stone-200 bg-white hover:border-stone-300'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+                            {formatMealType(m.meal_type)}
+                          </span>
+                          <DayTagBadge tag={m.day_tag} />
+                        </div>
+                        <p className="mt-1.5 line-clamp-2 text-xs text-stone-600">{m.menu_items}</p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
             </section>
           )}
         </>

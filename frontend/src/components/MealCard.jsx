@@ -1,15 +1,32 @@
 import { useState } from 'react';
-import { Clock, HeartPulse, Lock, QrCode } from 'lucide-react';
+import { Clock, Coffee, HeartPulse, Lock, Moon, QrCode, Sun, Sunrise } from 'lucide-react';
 import {
   SKIP_REASON_LABELS,
   SKIP_REASON_OPTIONS,
   formatCountdown,
   formatMealType,
   formatRupeesWhole,
-  formatShortDate,
   formatTimeWindow,
 } from '../format';
 import { DayTagBadge } from './StatusPill';
+
+function MealSlotBadge({ mealType }) {
+  const styles = {
+    breakfast: { Icon: Sunrise, cls: 'bg-amber-50 text-amber-800 border-amber-200' },
+    lunch: { Icon: Sun, cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+    snacks: { Icon: Coffee, cls: 'bg-stone-100 text-stone-800 border-stone-200' },
+    dinner: { Icon: Moon, cls: 'bg-stone-900 text-white border-stone-900' },
+  };
+  const { Icon, cls } = styles[mealType] || styles.lunch;
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold uppercase tracking-wider ${cls}`}
+    >
+      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+      {formatMealType(mealType)}
+    </span>
+  );
+}
 
 export function MealCard({ meal, nowMs, isUpdating, onToggle, onShowQr }) {
   const countdown = formatCountdown(meal.cutoff_at, nowMs);
@@ -34,15 +51,20 @@ export function MealCard({ meal, nowMs, isUpdating, onToggle, onShowQr }) {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-base font-semibold text-stone-900">
-              {formatMealType(meal.meal_type)} · {formatTimeWindow(meal.starts_at, meal.ends_at)}
-            </h3>
+            <MealSlotBadge mealType={meal.meal_type} />
             <DayTagBadge tag={meal.day_tag} />
           </div>
-          <p className="mt-0.5 text-xs font-medium text-stone-500">
-            {formatShortDate(meal.meal_date)}
-            {meal.dietary_options ? ` · ${meal.dietary_options}` : ''}
-          </p>
+          <h3 className="mt-2 text-base font-bold text-stone-900">
+            {formatMealType(meal.meal_type)}{' '}
+            <span className="font-medium text-stone-500">
+              · {formatTimeWindow(meal.starts_at, meal.ends_at)}
+            </span>
+          </h3>
+          {meal.dietary_options && (
+            <p className="mt-0.5 text-xs font-medium text-emerald-700">
+              Options: {meal.dietary_options}
+            </p>
+          )}
         </div>
 
         <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold tabular-nums text-emerald-700">

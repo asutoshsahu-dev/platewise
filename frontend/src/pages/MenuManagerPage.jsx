@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Plus, Save } from 'lucide-react';
+import { CalendarDays, Plus, Save } from 'lucide-react';
 import { api } from '../api';
 import { DayTagBadge } from '../components/StatusPill';
 import {
   formatMealType,
   formatRupeesFromPaise,
-  formatShortDate,
+  groupMealsByDate,
   rupeesStringToPaise,
 } from '../format';
 
@@ -271,61 +271,69 @@ export function MenuManagerPage({ token }) {
         </div>
       </form>
 
-      <section className="mt-6 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xs">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-stone-200 bg-stone-50 text-xs font-medium uppercase tracking-wider text-stone-500">
-              <tr>
-                <th className="px-4 py-3">Meal</th>
-                <th className="px-4 py-3">Menu</th>
-                <th className="px-4 py-3 text-right">Rebate / Guest</th>
-                <th className="px-4 py-3">Calendar Flag</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {loading ? (
-                <tr>
-                  <td colSpan={4} className="p-6 text-center text-stone-500">
-                    Loading schedule...
-                  </td>
-                </tr>
-              ) : (
-                meals.map((m) => (
-                  <tr key={m.id}>
-                    <td className="whitespace-nowrap px-4 py-3 font-medium text-stone-900">
-                      {formatShortDate(m.meal_date)} · {formatMealType(m.meal_type)}
-                    </td>
-                    <td className="px-4 py-3 text-stone-600">
-                      {m.menu_items}
-                      {m.dietary_options && (
-                        <p className="mt-0.5 text-xs text-emerald-700">{m.dietary_options}</p>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-stone-700">
-                      {formatRupeesFromPaise(m.credit_value_paise)} /{' '}
-                      {formatRupeesFromPaise(m.guest_price_paise)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        <select
-                          aria-label={`Calendar tag for ${m.meal_date} ${m.meal_type}`}
-                          value={m.day_tag}
-                          onChange={(e) => handleTagUpdate(m.id, e.target.value)}
-                          className="min-h-[36px] rounded-lg border border-stone-200 bg-white px-2 text-xs"
-                        >
-                          <option value="normal">normal</option>
-                          <option value="exam_week">exam_week</option>
-                          <option value="holiday">holiday</option>
-                        </select>
-                        <DayTagBadge tag={m.day_tag} />
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+      <section className="mt-6 space-y-5">
+        {loading ? (
+          <div className="h-40 animate-pulse rounded-2xl border border-stone-200 bg-white" />
+        ) : meals.length === 0 ? (
+          <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-500">
+            No meals scheduled in the next 7 days.
+          </div>
+        ) : (
+          groupMealsByDate(meals).map((group) => (
+            <div
+              key={group.date}
+              className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xs"
+            >
+              <div className="flex items-center justify-between border-b border-stone-200 bg-stone-50 px-4 py-3">
+                <h2 className="pw-heading flex items-center gap-2 text-base font-bold text-stone-900">
+                  <CalendarDays className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                  {group.heading}
+                </h2>
+                <span className="rounded-full border border-stone-200 bg-white px-2.5 py-0.5 text-xs font-medium tabular-nums text-stone-600">
+                  {group.meals.length} {group.meals.length === 1 ? 'meal' : 'meals'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 p-4 md:grid-cols-2">
+                {group.meals.map((m) => (
+                  <article
+                    key={m.id}
+                    className="rounded-xl border border-stone-200 bg-stone-50/40 p-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-sm font-bold uppercase tracking-wider text-emerald-800">
+                        {formatMealType(m.meal_type)}
+                      </h3>
+                      <span className="text-xs font-semibold tabular-nums text-stone-700">
+                        {formatRupeesFromPaise(m.credit_value_paise)} /{' '}
+                        {formatRupeesFromPaise(m.guest_price_paise)}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-sm text-stone-700">{m.menu_items}</p>
+                    {m.dietary_options && (
+                      <p className="mt-1 text-xs font-medium text-emerald-700">
+                        Options: {m.dietary_options}
+                      </p>
+                    )}
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <select
+                        aria-label={`Calendar tag for ${m.meal_date} ${m.meal_type}`}
+                        value={m.day_tag}
+                        onChange={(e) => handleTagUpdate(m.id, e.target.value)}
+                        className="min-h-[36px] rounded-lg border border-stone-200 bg-white px-2 text-xs"
+                      >
+                        <option value="normal">normal</option>
+                        <option value="exam_week">exam_week</option>
+                        <option value="holiday">holiday</option>
+                      </select>
+                      <DayTagBadge tag={m.day_tag} />
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </div>
+          ))
+        )}
       </section>
     </div>
   );
