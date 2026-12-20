@@ -1715,3 +1715,55 @@ def test_skip_reason_missed_meal_care_and_strict_charter(env: dict[str, object])
     summary = client.get("/api/manager/welfare/summary", headers=_auth_header(mgr_token)).json()
     assert summary["urgent_medical_requests"] == 1
     assert summary["total_compensated_paise"] == 5000
+
+
+def test_medical_guide_and_emergency_doctor_contacts(env: dict[str, object]) -> None:
+    """Verify 108/112/104 helplines, food-poisoning guide safety, and campus doctor updates."""
+    client: TestClient = env["client"]  # type: ignore[assignment]
+    mgr_token, _ = _register(client, "mgr@platewise.test", role="manager", name="Manager")
+    stu_token, _ = _register(client, "stu@platewise.test", role="student", name="Student")
+
+    guide = client.get("/api/welfare/medical-guide")
+    assert guide.status_code == 200
+    body = guide.json()
+    assert {line["number"] for line in body["helplines"]} == {"108", "112", "104"}
+    assert len(body["red_flags"]) >= 4
+    assert len(body["items"]) >= 5
+    assert any("ORS" in item["basic_support"] for item in body["items"])
+    assert "qualified doctor" in body["disclaimer"].lower()
+
+    # Invalid doctor phone/email rejected.
+    assert (
+        client.patch(
+            "/api/manager/complaints/contacts",
+            headers=_auth_header(mgr_token),
+            json={"campus_doctor_email": "bad-email"},
+        ).status_code
+        == 422
+    )
+    assert (
+        client.patch(
+            "/api/manager/complaints/contacts",
+            headers=_auth_header(mgr_token),
+            json={"campus_doctor_phone": "abc"},
+        ).status_code
+        == 422
+    )
+
+    # Manager configures campus emergency doctor & infirmary location.
+    updated = client.patch(
+        "/api/manager/complaints/contacts",
+        headers=_auth_header(mgr_token),
+        json={
+            "campus_doctor_name": "Dr. Health Officer",
+            "campus_doctor_phone": "+91 90000 11111",
+            "campus_doctor_email": "doctor@example.edu",
+            "infirmary_location": "Ground Floor, Hostel Block A",
+        },
+    )
+    assert updated.status_code == 200
+    fetched = client.get("/api/complaints/contacts", headers=_auth_header(stu_token)).json()
+    assert fetched["campus_doctor_name"] == "Dr. Health Officer"
+    assert fetched["campus_doctor_phone"] == "+91 90000 11111"
+    assert fetched["campus_doctor_email"] == "doctor@example.edu"
+    assert fetched["infirmary_location"] == "Ground Floor, Hostel Block A"

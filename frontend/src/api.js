@@ -172,6 +172,7 @@ export const api = {
 
   // Strict Charter, Missed-Meal Care & Welfare Summary
   getCharter: () => apiRequest('/api/welfare/charter'),
+  getMedicalGuide: () => apiRequest('/api/welfare/medical-guide'),
   getCareRequests: (token) => apiRequest('/api/care-requests', { token }),
   createCareRequest: (token, payload) =>
     apiRequest('/api/care-requests', { method: 'POST', token, body: payload }),

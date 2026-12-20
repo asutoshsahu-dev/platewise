@@ -11,6 +11,7 @@ export function ComplaintsPage({ token, user, onNotificationsChange }) {
   const [section, setSection] = useState('complaints');
   const [contacts, setContacts] = useState(null);
   const [charter, setCharter] = useState(null);
+  const [medicalGuide, setMedicalGuide] = useState(null);
   const [complaints, setComplaints] = useState([]);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState(null);
@@ -25,14 +26,16 @@ export function ComplaintsPage({ token, user, onNotificationsChange }) {
 
   const loadData = useCallback(async () => {
     try {
-      const [contactData, list, charterData] = await Promise.all([
+      const [contactData, list, charterData, guideData] = await Promise.all([
         api.getComplaintContacts(token),
         api.getComplaints(token),
         api.getCharter(),
+        api.getMedicalGuide(),
       ]);
       setContacts(contactData);
       setComplaints(list);
       setCharter(charterData);
+      setMedicalGuide(guideData);
     } catch (err) {
       setNotice({ tone: 'rose', text: err.message || 'Failed to load complaints.' });
     } finally {
@@ -136,7 +139,9 @@ export function ComplaintsPage({ token, user, onNotificationsChange }) {
         <WelfareCareSection
           token={token}
           isManager={isManager}
-          charter={charter}
+          medicalGuide={medicalGuide}
+          contacts={contacts}
+          onSaveContacts={handleSaveContacts}
           onNotificationsChange={onNotificationsChange}
         />
       ) : section === 'rules' ? (

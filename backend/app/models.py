@@ -428,6 +428,12 @@ class EscalationSettings(Base):
     )
     chief_warden_phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
     chief_warden_email: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    campus_doctor_name: Mapped[str] = mapped_column(
+        String(120), nullable=False, default="Campus Emergency Doctor"
+    )
+    campus_doctor_phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    campus_doctor_email: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    infirmary_location: Mapped[str | None] = mapped_column(String(160), nullable=True)
     portal_name: Mapped[str] = mapped_column(
         String(200),
         nullable=False,

@@ -94,6 +94,70 @@ EMERGENCY_AMBULANCE_NOTE = (
     "and inform the hostel warden."
 )
 
+EMERGENCY_HELPLINES: tuple[dict[str, str], ...] = (
+    {
+        "number": "108",
+        "label": "Emergency Ambulance (Odisha / India)",
+        "description": "24×7 toll-free ambulance for severe food poisoning, dehydration, or allergy.",
+    },
+    {
+        "number": "112",
+        "label": "National Emergency Helpline",
+        "description": "24×7 integrated emergency response support across India.",
+    },
+    {
+        "number": "104",
+        "label": "Odisha Health Helpline",
+        "description": "24×7 health guidance and medical advice from Odisha health services.",
+    },
+)
+
+FOOD_POISONING_RED_FLAGS: tuple[str, ...] = (
+    "Persistent vomiting or inability to keep water or ORS down.",
+    "High fever, severe or worsening stomach pain, or blood in stool or vomit.",
+    "Signs of severe dehydration: dizziness, fainting, confusion, dry mouth, or very little urination.",
+    "Swelling of lips, face, or throat, hives, or difficulty breathing (possible food allergy — dial 108 immediately).",
+    "Multiple hostel students falling sick after the same meal (possible food-poisoning outbreak — alert the Chief Warden & FS&CW Odisha portal).",
+)
+
+FOOD_ILLNESS_GUIDE_ITEMS: tuple[dict[str, str], ...] = (
+    {
+        "id": "food_poisoning_dehydration",
+        "issue": "Suspected Food Poisoning / Loose Motions",
+        "basic_support": "WHO-formula Oral Rehydration Salts (ORS) / electrolyte fluids; consult the campus doctor before taking any medicine.",
+        "food_advice": "Take small, frequent sips of ORS or clean boiled/sealed water. Once tolerated, switch to plain khichdi, rice water, or banana.",
+        "caution": "Do not self-medicate with antibiotics or anti-diarrheal drugs without a doctor's advice — they can worsen certain infections.",
+    },
+    {
+        "id": "acidity_heartburn",
+        "issue": "Acidity / Heartburn / Indigestion",
+        "basic_support": "Plain antacid OTC category only via the campus infirmary or pharmacist after checking allergies.",
+        "food_advice": "Sip cool water, avoid oily/spicy food and tea/coffee, and have light bland meals (curd rice or milk if not lactose-intolerant).",
+        "caution": "Chest pain, sweating, or persistent pain requires immediate medical evaluation rather than home remedies.",
+    },
+    {
+        "id": "cramps_bloating",
+        "issue": "Mild Stomach Cramps / Gas / Bloating",
+        "basic_support": "Warm water, rest, and infirmary assessment if pain continues or intensifies.",
+        "food_advice": "Eat smaller light meals (khichdi, dal soup, toast) and avoid heavy, fried, or carbonated items.",
+        "caution": "Avoid taking unprescribed painkillers for sharp or lower-right abdominal pain before a doctor examines you.",
+    },
+    {
+        "id": "nausea_vomiting",
+        "issue": "Mild Nausea / Vomiting",
+        "basic_support": "Oral rehydration (small frequent sips of ORS) once active vomiting slows down; visit campus doctor if recurring.",
+        "food_advice": "Rest sitting slightly upright, pause solid food briefly, and reintroduce plain toast, banana, or rice slowly.",
+        "caution": "Seek prompt doctor care if vomiting lasts beyond several hours or you cannot keep fluids down.",
+    },
+    {
+        "id": "food_allergy",
+        "issue": "Possible Food Allergy Reaction",
+        "basic_support": "Stop eating the suspected dish immediately and go to the campus doctor / infirmary for evaluation.",
+        "food_advice": "Inform the mess manager about the exact dish and ingredients so cross-contact is prevented for others.",
+        "caution": "Antihistamines or emergency medication must be taken only under medical direction; breathing trouble or swelling is a 108 emergency.",
+    },
+)
+
 
 @dataclass(frozen=True)
 class CareRequestView:

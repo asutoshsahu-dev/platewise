@@ -15,6 +15,9 @@ from ..schemas import (
     CareRequestOut,
     CareRequestResolveRequest,
     CharterRuleOut,
+    EmergencyHelplineOut,
+    FoodIllnessGuideItemOut,
+    MedicalGuideOut,
     SkipReasonSummaryItem,
     WelfareCharterOut,
     WelfareSummaryOut,
@@ -24,6 +27,9 @@ from ..services.ledger import InvalidStateError, NotFoundError
 from ..services.welfare import (
     CHARTER_RULES,
     EMERGENCY_AMBULANCE_NOTE,
+    EMERGENCY_HELPLINES,
+    FOOD_ILLNESS_GUIDE_ITEMS,
+    FOOD_POISONING_RED_FLAGS,
     MEDICAL_DISCLAIMER,
     SICK_CARE_PROVISIONS,
     CareRequestView,
@@ -69,6 +75,17 @@ def get_charter() -> WelfareCharterOut:
         emergency_ambulance_note=EMERGENCY_AMBULANCE_NOTE,
         sick_care_provisions=list(SICK_CARE_PROVISIONS),
         rules=[CharterRuleOut(**rule) for rule in CHARTER_RULES],
+    )
+
+
+@router.get("/welfare/medical-guide", response_model=MedicalGuideOut)
+def get_medical_guide() -> MedicalGuideOut:
+    return MedicalGuideOut(
+        title="Basic Food-Related Care & Emergency Doctor Guide",
+        disclaimer=MEDICAL_DISCLAIMER,
+        helplines=[EmergencyHelplineOut(**line) for line in EMERGENCY_HELPLINES],
+        red_flags=list(FOOD_POISONING_RED_FLAGS),
+        items=[FoodIllnessGuideItemOut(**item) for item in FOOD_ILLNESS_GUIDE_ITEMS],
     )
 
 

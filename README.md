@@ -33,9 +33,10 @@ Built with **FastAPI + SQLAlchemy + PostgreSQL/SQLite** on the backend and **Rea
 - **Complaints & Two-Level Escalation (`Complaints` tab):**
   - **Level 1 — College Chief Warden:** Editable phone, email, and SLA window (`24h` default) stored in `escalation_settings` (never ships fake placeholder numbers/emails). Once configured, students get direct one-tap `tel:` and pre-filled `mailto:` links.
   - **Level 2 — Government Portal:** Direct escalation card and one-click **Copy Summary** button for the **Food Supplies & Consumer Welfare Department (FS&CW), Government of Odisha** portal (`https://food.odisha.gov.in`).
-- **Missed-Meal Care, Sick-Care Referral & Strict Charter:**
+- **Missed-Meal Care, Sick-Care / Emergency Doctor & Strict Charter:**
   - Compliant students who stayed `Eating` and still missed food (`food_shortage` / `late_arrival_valid`) can request backup food or verified `missed_meal_compensation` credit (blocked for opted-out or already-checked-in meals, max one compensation per `(student, meal)`).
-  - Unwell students can request light sick-care diet (khichdi, dal soup, toast, fruit, ORS, warm milk) and **infirmary / first-aid referral** (triggers an urgent manager alert; includes explicit medical disclaimer that medication must be dispensed only by qualified medical staff, plus the `108` emergency ambulance notice).
+  - Unwell students can request light sick-care diet (khichdi, dal soup, toast, fruit, ORS, warm milk) and **infirmary / first-aid referral** (with a one-tap **Report Suspected Food Poisoning (Urgent Referral)** shortcut that triggers an urgent alert).
+  - **Emergency Doctor & Food-Related Care Guide (`GET /api/welfare/medical-guide`):** Manager-editable **Campus Emergency Doctor** name/phone/email and infirmary location (`escalation_settings`, zero fake defaults), verified 24×7 India/Odisha helplines (`108` Ambulance, `112` Emergency, `104` Odisha Health Helpline), food-poisoning red-flag signs, and non-prescription supportive-care cards (ORS/hydration, acidity, mild cramps, nausea, food allergy warning) with clear medical disclaimers.
   - Displays Charter rules `PW-01`–`PW-04` and manager **Skip-Reason Insights**.
 
 ---
@@ -85,7 +86,7 @@ platewise/
 │   │       └── welfare.py             # Charter, care requests & welfare summary
 │   ├── seed.py                        # Idempotent realistic hostel seed data
 │   ├── tests/
-│   │   └── test_platewise.py          # 24 pytest unit, API & concurrency tests
+│   │   └── test_platewise.py          # 25 pytest unit, API & concurrency tests
 │   ├── pytest.ini
 │   └── requirements.txt
 └── frontend/
@@ -104,6 +105,7 @@ platewise/
     │   │   ├── SpecialRequestCard.jsx
     │   │   ├── EscalationContactsPanel.jsx
     │   │   ├── ComplaintCard.jsx
+    │   │   ├── EmergencyDoctorGuide.jsx
     │   │   ├── WelfareCareSection.jsx
     │   │   ├── StrictCharterSection.jsx
     │   │   └── StatusPill.jsx
@@ -141,7 +143,7 @@ platewise/
 | **Special Requests** | `GET/POST /api/special-requests`, `POST /api/special-requests/{id}/cancel`, `POST /api/special-requests/{id}/pay`, `POST /api/manager/special-requests/{id}/decision`, `POST /api/manager/special-requests/{id}/fulfill` |
 | **Notifications** | `GET /api/notifications`, `POST /api/notifications/{id}/read`, `POST /api/notifications/read-all` |
 | **Complaints & Escalation** | `GET /api/complaints/contacts`, `PATCH /api/manager/complaints/contacts`, `GET/POST /api/complaints`, `POST /api/manager/complaints/{id}/respond`, `POST /api/complaints/{id}/escalate` |
-| **Care & Charter** | `GET /api/welfare/charter`, `GET/POST /api/care-requests`, `POST /api/manager/care-requests/{id}/resolve`, `GET /api/manager/welfare/summary` |
+| **Care & Charter** | `GET /api/welfare/charter`, `GET /api/welfare/medical-guide`, `GET/POST /api/care-requests`, `POST /api/manager/care-requests/{id}/resolve`, `GET /api/manager/welfare/summary` |
 | **Health** | `GET /health` |
 
 Interactive Swagger UI is available at `http://127.0.0.1:8000/docs` when running the backend.
@@ -183,15 +185,19 @@ Open `http://127.0.0.1:5173/` (Vite proxies `/api` requests to `http://127.0.0.1
 | `CHIEF_WARDEN_NAME` | Default Level 1 escalation contact name | `College Chief Warden` |
 | `CHIEF_WARDEN_PHONE` | Optional Chief Warden phone number | Unconfigured (`null`) |
 | `CHIEF_WARDEN_EMAIL` | Optional Chief Warden email address | Unconfigured (`null`) |
+| `CAMPUS_DOCTOR_NAME` | Default Campus Emergency Doctor name | `Campus Emergency Doctor` |
+| `CAMPUS_DOCTOR_PHONE` | Optional Campus Doctor phone number | Unconfigured (`null`) |
+| `CAMPUS_DOCTOR_EMAIL` | Optional Campus Doctor email address | Unconfigured (`null`) |
+| `INFIRMARY_LOCATION` | Optional campus infirmary location | Unconfigured (`null`) |
 
 ---
 
 ## Verification
 
 ```bash
-# Backend pytest suite (24 tests: cutoff, idempotency, reversal, concurrency,
+# Backend pytest suite (25 tests: cutoff, idempotency, reversal, concurrency,
 # guest passes, QR verification, WMA forecast, polls, special requests,
-# complaints escalation, care requests, skip reasons, confirm_password)
+# complaints escalation, care requests, skip reasons, medical guide, confirm_password)
 pytest backend/tests/test_platewise.py
 
 # Backend lint check (ignoring FastAPI's standard B008 Depends() pattern)
@@ -202,7 +208,7 @@ npm run build --prefix frontend
 ```
 
 Latest verified results:
-- `pytest`: **`24 passed, 1 warning`** (upstream Starlette `httpx`/`httpx2` deprecation warning in `TestClient`)
+- `pytest`: **`25 passed, 1 warning`** (upstream Starlette `httpx`/`httpx2` deprecation warning in `TestClient`)
 - `ruff check --ignore B008`: **`All checks passed!`**
 - `vite build`: **`dist/` built cleanly**
 

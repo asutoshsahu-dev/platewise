@@ -40,6 +40,11 @@ def get_or_create_escalation_settings(
             or "College Chief Warden",
             chief_warden_phone=(os.getenv("CHIEF_WARDEN_PHONE") or "").strip() or None,
             chief_warden_email=(os.getenv("CHIEF_WARDEN_EMAIL") or "").strip().lower() or None,
+            campus_doctor_name=os.getenv("CAMPUS_DOCTOR_NAME", "Campus Emergency Doctor").strip()
+            or "Campus Emergency Doctor",
+            campus_doctor_phone=(os.getenv("CAMPUS_DOCTOR_PHONE") or "").strip() or None,
+            campus_doctor_email=(os.getenv("CAMPUS_DOCTOR_EMAIL") or "").strip().lower() or None,
+            infirmary_location=(os.getenv("INFIRMARY_LOCATION") or "").strip() or None,
             portal_name=DEFAULT_PORTAL_NAME,
             portal_url=DEFAULT_PORTAL_URL,
             escalation_hours=24,
@@ -57,11 +62,18 @@ def update_escalation_settings(
     chief_warden_name: str | None = None,
     chief_warden_phone: str | None = None,
     chief_warden_email: str | None = None,
+    campus_doctor_name: str | None = None,
+    campus_doctor_phone: str | None = None,
+    campus_doctor_email: str | None = None,
+    infirmary_location: str | None = None,
     portal_name: str | None = None,
     portal_url: str | None = None,
     escalation_hours: int | None = None,
     update_phone: bool = False,
     update_email: bool = False,
+    update_doctor_phone: bool = False,
+    update_doctor_email: bool = False,
+    update_infirmary: bool = False,
     now_utc: datetime | None = None,
 ) -> EscalationSettings:
     effective_now = ensure_utc(now_utc or datetime.now(timezone.utc))
@@ -72,6 +84,15 @@ def update_escalation_settings(
         settings.chief_warden_phone = chief_warden_phone
     if update_email:
         settings.chief_warden_email = chief_warden_email
+    if campus_doctor_name is not None:
+        settings.campus_doctor_name = campus_doctor_name.strip()
+    if update_doctor_phone:
+        settings.campus_doctor_phone = campus_doctor_phone
+    if update_doctor_email:
+        settings.campus_doctor_email = campus_doctor_email
+    if update_infirmary:
+        cleaned_loc = (infirmary_location or "").strip()
+        settings.infirmary_location = cleaned_loc or None
     if portal_name is not None:
         settings.portal_name = portal_name.strip()
     if portal_url is not None:

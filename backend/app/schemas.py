@@ -586,6 +586,10 @@ class EscalationContactsOut(BaseModel):
     chief_warden_name: str
     chief_warden_phone: str | None
     chief_warden_email: str | None
+    campus_doctor_name: str
+    campus_doctor_phone: str | None
+    campus_doctor_email: str | None
+    infirmary_location: str | None
     portal_name: str
     portal_url: str
     escalation_hours: int
@@ -596,11 +600,15 @@ class EscalationContactsUpdateRequest(BaseModel):
     chief_warden_name: str | None = Field(default=None, min_length=2, max_length=120)
     chief_warden_phone: str | None = Field(default=None, max_length=40)
     chief_warden_email: str | None = Field(default=None, max_length=150)
+    campus_doctor_name: str | None = Field(default=None, min_length=2, max_length=120)
+    campus_doctor_phone: str | None = Field(default=None, max_length=40)
+    campus_doctor_email: str | None = Field(default=None, max_length=150)
+    infirmary_location: str | None = Field(default=None, max_length=160)
     portal_name: str | None = Field(default=None, min_length=3, max_length=200)
     portal_url: str | None = Field(default=None, max_length=300)
     escalation_hours: int | None = Field(default=None, ge=1, le=720)
 
-    @field_validator("chief_warden_phone")
+    @field_validator("chief_warden_phone", "campus_doctor_phone")
     @classmethod
     def validate_phone(cls, value: str | None) -> str | None:
         if value is None:
@@ -612,7 +620,7 @@ class EscalationContactsUpdateRequest(BaseModel):
             raise ValueError("Enter a valid phone number (7-25 digits/symbols).")
         return cleaned
 
-    @field_validator("chief_warden_email")
+    @field_validator("chief_warden_email", "campus_doctor_email")
     @classmethod
     def validate_warden_email(cls, value: str | None) -> str | None:
         if value is None:
@@ -621,7 +629,7 @@ class EscalationContactsUpdateRequest(BaseModel):
         if not cleaned:
             return None
         if not EMAIL_RE.match(cleaned):
-            raise ValueError("Enter a valid Chief Warden email address.")
+            raise ValueError("Enter a valid email address.")
         return cleaned
 
     @field_validator("portal_url")
@@ -766,3 +774,25 @@ class WelfareSummaryOut(BaseModel):
     urgent_medical_requests: int
     total_compensated_paise: int
     total_compensated_rupees: str
+
+
+class EmergencyHelplineOut(BaseModel):
+    number: str
+    label: str
+    description: str
+
+
+class FoodIllnessGuideItemOut(BaseModel):
+    id: str
+    issue: str
+    basic_support: str
+    food_advice: str
+    caution: str
+
+
+class MedicalGuideOut(BaseModel):
+    title: str
+    disclaimer: str
+    helplines: list[EmergencyHelplineOut]
+    red_flags: list[str]
+    items: list[FoodIllnessGuideItemOut]

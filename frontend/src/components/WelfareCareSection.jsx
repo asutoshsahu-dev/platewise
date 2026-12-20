@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
   HeartPulse,
-  PhoneCall,
   Plus,
   XOctagon,
 } from 'lucide-react';
 import { api } from '../api';
+import { EmergencyDoctorGuide } from './EmergencyDoctorGuide';
 import {
   CARE_REQUEST_KIND_LABELS,
   CARE_REQUEST_STATUS_META,
@@ -165,7 +165,15 @@ function CareRequestItem({ req, isManager, busy, onResolve }) {
   );
 }
 
-export function WelfareCareSection({ token, isManager, charter, onNotificationsChange }) {
+export function WelfareCareSection({
+  token,
+  isManager,
+  medicalGuide,
+  contacts,
+  onSaveContacts,
+  onNotificationsChange,
+}) {
+  const formRef = useRef(null);
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState(null);
@@ -177,6 +185,17 @@ export function WelfareCareSection({ token, isManager, charter, onNotificationsC
     needsMedicalAssistance: false,
   });
   const [submitting, setSubmitting] = useState(false);
+
+  const handleQuickPoisoningReport = () => {
+    setForm({
+      requestKind: 'first_aid_referral',
+      reason:
+        'Suspected food poisoning symptoms after eating at the mess. Requesting urgent campus doctor / infirmary referral and hydration support.',
+      needsBackupFood: true,
+      needsMedicalAssistance: true,
+    });
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
 
   const loadRequests = useCallback(async () => {
     try {
@@ -247,21 +266,13 @@ export function WelfareCareSection({ token, isManager, charter, onNotificationsC
 
   return (
     <div className="mt-6 space-y-5">
-      {charter && (
-        <section className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-950">
-          <div className="flex items-start gap-2.5">
-            <HeartPulse className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
-            <div className="space-y-1.5">
-              <p className="font-semibold text-amber-900">Medical &amp; Sick-Care Safety Notice</p>
-              <p className="leading-relaxed">{charter.medical_disclaimer}</p>
-              <p className="flex items-center gap-1.5 font-semibold text-rose-800">
-                <PhoneCall className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                {charter.emergency_ambulance_note}
-              </p>
-            </div>
-          </div>
-        </section>
-      )}
+      <EmergencyDoctorGuide
+        guide={medicalGuide}
+        contacts={contacts}
+        isManager={isManager}
+        onSaveContacts={onSaveContacts}
+        onQuickPoisoningReport={handleQuickPoisoningReport}
+      />
 
       {notice && (
         <p
@@ -278,6 +289,7 @@ export function WelfareCareSection({ token, isManager, charter, onNotificationsC
 
       {!isManager && (
         <form
+          ref={formRef}
           onSubmit={handleSubmit}
           className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs"
         >
