@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Plus, Save } from 'lucide-react';
 import { api } from '../api';
-import { DayTagBadge, OccasionBadge } from '../components/StatusPill';
+import { DayTagBadge } from '../components/StatusPill';
 import {
-  OCCASION_TAG_OPTIONS,
   formatMealType,
   formatRupeesFromPaise,
   formatShortDate,
@@ -25,8 +24,6 @@ export function MenuManagerPage({ token }) {
     creditRupees: '45',
     guestRupees: '60',
     dayTag: 'normal',
-    occasionTag: 'none',
-    occasionLabel: '',
     dietaryOptions: '',
     startsTime: '12:30',
     endsTime: '14:30',
@@ -70,16 +67,12 @@ export function MenuManagerPage({ token }) {
         credit_value_paise: creditPaise,
         guest_price_paise: guestPaise,
         day_tag: form.dayTag,
-        occasion_tag: form.occasionTag,
-        occasion_label: form.occasionLabel.trim() || null,
         dietary_options: form.dietaryOptions.trim() || null,
       });
       setNotice({ tone: 'emerald', text: 'Meal added to schedule.' });
       setForm((p) => ({
         ...p,
         menuItems: '',
-        occasionTag: 'none',
-        occasionLabel: '',
         dietaryOptions: '',
       }));
       await loadMeals();
@@ -101,23 +94,12 @@ export function MenuManagerPage({ token }) {
     }
   };
 
-  const handleOccasionUpdate = async (mealId, nextOccasion) => {
-    setNotice(null);
-    try {
-      const updated = await api.updateMeal(token, mealId, { occasion_tag: nextOccasion });
-      setMeals((prev) => prev.map((m) => (m.id === mealId ? updated : m)));
-      setNotice({ tone: 'emerald', text: 'Updated occasion tag.' });
-    } catch (err) {
-      setNotice({ tone: 'rose', text: err.message || 'Failed to update occasion tag.' });
-    }
-  };
-
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
       <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">Menu Manager</h1>
       <p className="mt-0.5 text-sm text-stone-600">
-        7-day schedule (Today + next 6 days). Publish regular or multi-religion festival meals,
-        dietary options, and calendar flags.
+        7-day schedule (Today + next 6 days). Publish menu items, dietary options, and holiday /
+        exam-week tags for the demand forecaster.
       </p>
 
       {notice && (
@@ -253,52 +235,19 @@ export function MenuManagerPage({ token }) {
           </div>
         </div>
 
-        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div>
-            <label htmlFor="m-occasion" className="block text-xs font-medium text-stone-600">
-              Multi-Religion / Occasion Tag
-            </label>
-            <select
-              id="m-occasion"
-              value={form.occasionTag}
-              onChange={(e) => setForm((p) => ({ ...p, occasionTag: e.target.value }))}
-              className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm"
-            >
-              {OCCASION_TAG_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="m-occ-label" className="block text-xs font-medium text-stone-600">
-              Occasion Label (optional)
-            </label>
-            <input
-              id="m-occ-label"
-              type="text"
-              maxLength={100}
-              placeholder="e.g. Eid Special / Gurpurab Langar"
-              value={form.occasionLabel}
-              onChange={(e) => setForm((p) => ({ ...p, occasionLabel: e.target.value }))}
-              className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
-            />
-          </div>
-          <div>
-            <label htmlFor="m-diet-opts" className="block text-xs font-medium text-stone-600">
-              Dietary Options (optional)
-            </label>
-            <input
-              id="m-diet-opts"
-              type="text"
-              maxLength={120}
-              placeholder="e.g. Veg · Jain · Halal · Sattvic"
-              value={form.dietaryOptions}
-              onChange={(e) => setForm((p) => ({ ...p, dietaryOptions: e.target.value }))}
-              className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
-            />
-          </div>
+        <div className="mt-3">
+          <label htmlFor="m-diet-opts" className="block text-xs font-medium text-stone-600">
+            Dietary Options (optional)
+          </label>
+          <input
+            id="m-diet-opts"
+            type="text"
+            maxLength={120}
+            placeholder="e.g. Veg · Non-Veg · Eggetarian · Jain"
+            value={form.dietaryOptions}
+            onChange={(e) => setForm((p) => ({ ...p, dietaryOptions: e.target.value }))}
+            className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
+          />
         </div>
 
         <div className="mt-3 flex flex-col gap-3 sm:flex-row">
@@ -331,13 +280,12 @@ export function MenuManagerPage({ token }) {
                 <th className="px-4 py-3">Menu</th>
                 <th className="px-4 py-3 text-right">Rebate / Guest</th>
                 <th className="px-4 py-3">Calendar Flag</th>
-                <th className="px-4 py-3">Occasion</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100">
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="p-6 text-center text-stone-500">
+                  <td colSpan={4} className="p-6 text-center text-stone-500">
                     Loading schedule...
                   </td>
                 </tr>
@@ -370,23 +318,6 @@ export function MenuManagerPage({ token }) {
                           <option value="holiday">holiday</option>
                         </select>
                         <DayTagBadge tag={m.day_tag} />
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <select
-                          aria-label={`Occasion tag for ${m.meal_date} ${m.meal_type}`}
-                          value={m.occasion_tag || 'none'}
-                          onChange={(e) => handleOccasionUpdate(m.id, e.target.value)}
-                          className="min-h-[36px] rounded-lg border border-stone-200 bg-white px-2 text-xs"
-                        >
-                          {OCCASION_TAG_OPTIONS.map((opt) => (
-                            <option key={opt.value} value={opt.value}>
-                              {opt.label}
-                            </option>
-                          ))}
-                        </select>
-                        <OccasionBadge tag={m.occasion_tag} label={m.occasion_label} />
                       </div>
                     </td>
                   </tr>

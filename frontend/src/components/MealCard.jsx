@@ -9,7 +9,7 @@ import {
   formatShortDate,
   formatTimeWindow,
 } from '../format';
-import { DayTagBadge, OccasionBadge } from './StatusPill';
+import { DayTagBadge } from './StatusPill';
 
 export function MealCard({ meal, nowMs, isUpdating, onToggle, onShowQr }) {
   const countdown = formatCountdown(meal.cutoff_at, nowMs);
@@ -38,7 +38,6 @@ export function MealCard({ meal, nowMs, isUpdating, onToggle, onShowQr }) {
               {formatMealType(meal.meal_type)} · {formatTimeWindow(meal.starts_at, meal.ends_at)}
             </h3>
             <DayTagBadge tag={meal.day_tag} />
-            <OccasionBadge tag={meal.occasion_tag} label={meal.occasion_label} />
           </div>
           <p className="mt-0.5 text-xs font-medium text-stone-500">
             {formatShortDate(meal.meal_date)}

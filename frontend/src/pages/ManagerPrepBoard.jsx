@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { QrCode, RefreshCw, Users, Utensils } from 'lucide-react';
 import { api } from '../api';
-import { DayTagBadge, OccasionBadge } from '../components/StatusPill';
+import { DayTagBadge } from '../components/StatusPill';
 import { formatMealType, formatShortDate, formatTimeWindow } from '../format';
 
 export function ManagerPrepBoard({ token, onOpenScanner }) {
@@ -202,10 +202,6 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                   {formatTimeWindow(selectedMeal.starts_at, selectedMeal.ends_at)})
                 </h2>
                 <DayTagBadge tag={selectedMeal.day_tag} />
-                <OccasionBadge
-                  tag={selectedMeal.occasion_tag}
-                  label={selectedMeal.occasion_label}
-                />
               </div>
               <p className="mt-1.5 text-sm text-stone-600">
                 {selectedMeal.menu_items}

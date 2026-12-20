@@ -23,25 +23,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .database import Base, UTCDateTime, get_utc_now
 
 VALID_ROLES = ("student", "manager")
-VALID_DIETARY_PREFERENCES = (
-    "standard",
-    "vegetarian",
-    "eggetarian",
-    "jain",
-    "halal",
-    "vegan",
-    "sattvic",
-)
-VALID_OCCASION_TAGS = (
-    "none",
-    "hindu_festival",
-    "islamic_eid_ramadan",
-    "christian_festival",
-    "sikh_gurpurab",
-    "jain_paryushan",
-    "buddhist_vesak",
-    "regional_cultural",
-)
+VALID_DIET_PREFERENCES = ("veg", "non_veg", "eggetarian", "jain")
 VALID_MEAL_TYPES = ("breakfast", "lunch", "snacks", "dinner")
 VALID_DAY_TAGS = ("normal", "exam_week", "holiday")
 VALID_PREFERENCE_STATUSES = ("eating", "skipped")
@@ -120,9 +102,8 @@ class User(Base):
     __table_args__ = (
         CheckConstraint("role IN ('student', 'manager')", name="ck_users_role"),
         CheckConstraint(
-            "dietary_preference IN ('standard', 'vegetarian', 'eggetarian', "
-            "'jain', 'halal', 'vegan', 'sattvic')",
-            name="ck_users_dietary_pref",
+            "diet_preference IS NULL OR diet_preference IN ('veg', 'non_veg', 'eggetarian', 'jain')",
+            name="ck_users_diet_pref",
         ),
     )
 
@@ -133,9 +114,7 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(20), nullable=False)
     hostel_block: Mapped[str | None] = mapped_column(String(30), nullable=True)
     room_no: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    dietary_preference: Mapped[str] = mapped_column(
-        String(30), nullable=False, default="standard"
-    )
+    diet_preference: Mapped[str | None] = mapped_column(String(20), nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
 
@@ -161,12 +140,6 @@ class Meal(Base):
             "day_tag IN ('normal', 'exam_week', 'holiday')",
             name="ck_meals_day_tag",
         ),
-        CheckConstraint(
-            "occasion_tag IN ('none', 'hindu_festival', 'islamic_eid_ramadan', "
-            "'christian_festival', 'sikh_gurpurab', 'jain_paryushan', "
-            "'buddhist_vesak', 'regional_cultural')",
-            name="ck_meals_occasion_tag",
-        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -179,8 +152,6 @@ class Meal(Base):
     credit_value_paise: Mapped[int] = mapped_column(Integer, nullable=False)
     guest_price_paise: Mapped[int] = mapped_column(Integer, nullable=False)
     day_tag: Mapped[str] = mapped_column(String(20), nullable=False, default="normal")
-    occasion_tag: Mapped[str] = mapped_column(String(40), nullable=False, default="none")
-    occasion_label: Mapped[str | None] = mapped_column(String(100), nullable=True)
     dietary_options: Mapped[str | None] = mapped_column(String(120), nullable=True)
 
 

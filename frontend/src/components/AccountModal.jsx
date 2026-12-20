@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Save, UserCircle2, X } from 'lucide-react';
 import { api } from '../api';
-import { DIETARY_PREFERENCE_OPTIONS } from '../format';
+import { DIET_PREFERENCE_OPTIONS } from '../format';
 import { PasswordInput } from './PasswordInput';
 
 export function AccountModal({ token, user, onUserUpdated, onClose }) {
@@ -9,9 +9,7 @@ export function AccountModal({ token, user, onUserUpdated, onClose }) {
   const [name, setName] = useState(user.name || '');
   const [hostelBlock, setHostelBlock] = useState(user.hostel_block || '');
   const [roomNo, setRoomNo] = useState(user.room_no || '');
-  const [dietaryPreference, setDietaryPreference] = useState(
-    user.dietary_preference || 'standard',
-  );
+  const [dietPreference, setDietPreference] = useState(user.diet_preference || '');
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileNotice, setProfileNotice] = useState(null);
 
@@ -43,7 +41,7 @@ export function AccountModal({ token, user, onUserUpdated, onClose }) {
         name: name.trim(),
         hostel_block: hostelBlock.trim() || null,
         room_no: roomNo.trim() || null,
-        dietary_preference: dietaryPreference,
+        diet_preference: dietPreference || null,
       });
       onUserUpdated(updated);
       setProfileNotice({ tone: 'emerald', text: 'Profile updated successfully.' });
@@ -179,20 +177,24 @@ export function AccountModal({ token, user, onUserUpdated, onClose }) {
 
           <div>
             <label htmlFor="acc-diet" className="block text-sm font-medium text-stone-700">
-              Dietary / Cultural Food Preference
+              Dietary Preference (Optional)
             </label>
             <select
               id="acc-diet"
-              value={dietaryPreference}
-              onChange={(e) => setDietaryPreference(e.target.value)}
+              value={dietPreference}
+              onChange={(e) => setDietPreference(e.target.value)}
               className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm"
             >
-              {DIETARY_PREFERENCE_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
+              {DIET_PREFERENCE_OPTIONS.map((opt) => (
+                <option key={opt.value || 'none'} value={opt.value}>
                   {opt.label}
                 </option>
               ))}
             </select>
+            <p className="mt-1 text-xs text-stone-500">
+              Used only for kitchen meal planning (no religion or sensitive personal data is
+              collected).
+            </p>
           </div>
 
           {profileNotice && (

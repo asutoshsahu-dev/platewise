@@ -95,8 +95,6 @@ def list_upcoming_meals(
                 credit_value_paise=meal.credit_value_paise,
                 guest_price_paise=meal.guest_price_paise,
                 day_tag=meal.day_tag,
-                occasion_tag=meal.occasion_tag,
-                occasion_label=meal.occasion_label,
                 dietary_options=meal.dietary_options,
                 status=pref.status if pref is not None else "eating",
                 skip_reason=pref.skip_reason if pref is not None else None,

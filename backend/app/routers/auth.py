@@ -114,8 +114,8 @@ def update_my_profile(
         current_user.hostel_block = payload.hostel_block
     if "room_no" in provided:
         current_user.room_no = payload.room_no
-    if "dietary_preference" in provided and payload.dietary_preference is not None:
-        current_user.dietary_preference = payload.dietary_preference
+    if "diet_preference" in provided:
+        current_user.diet_preference = payload.diet_preference
     db.commit()
     db.refresh(current_user)
     return UserOut.model_validate(current_user)

@@ -86,33 +86,16 @@ export const TOPUP_STATUS_META = {
   cancelled: { label: 'Cancelled', tone: 'stone' },
 };
 
-export const DIETARY_PREFERENCE_OPTIONS = [
-  { value: 'standard', label: 'Standard (All options)' },
-  { value: 'vegetarian', label: 'Vegetarian' },
+export const DIET_PREFERENCE_OPTIONS = [
+  { value: '', label: 'Not specified (Optional)' },
+  { value: 'veg', label: 'Veg' },
+  { value: 'non_veg', label: 'Non-Veg' },
   { value: 'eggetarian', label: 'Eggetarian' },
   { value: 'jain', label: 'Jain (No onion / garlic)' },
-  { value: 'halal', label: 'Halal' },
-  { value: 'vegan', label: 'Vegan' },
-  { value: 'sattvic', label: 'Sattvic' },
 ];
 
-export const DIETARY_PREFERENCE_LABELS = Object.fromEntries(
-  DIETARY_PREFERENCE_OPTIONS.map((item) => [item.value, item.label]),
-);
-
-export const OCCASION_TAG_OPTIONS = [
-  { value: 'none', label: 'Regular Meal' },
-  { value: 'hindu_festival', label: 'Hindu Festival' },
-  { value: 'islamic_eid_ramadan', label: 'Eid / Ramadan' },
-  { value: 'christian_festival', label: 'Christmas / Christian' },
-  { value: 'sikh_gurpurab', label: 'Gurpurab / Langar' },
-  { value: 'jain_paryushan', label: 'Jain / Paryushan' },
-  { value: 'buddhist_vesak', label: 'Buddha Purnima / Vesak' },
-  { value: 'regional_cultural', label: 'Regional / Cultural' },
-];
-
-export const OCCASION_TAG_LABELS = Object.fromEntries(
-  OCCASION_TAG_OPTIONS.map((item) => [item.value, item.label]),
+export const DIET_PREFERENCE_LABELS = Object.fromEntries(
+  DIET_PREFERENCE_OPTIONS.filter((item) => item.value).map((item) => [item.value, item.label]),
 );
 
 export const SKIP_REASON_OPTIONS = [

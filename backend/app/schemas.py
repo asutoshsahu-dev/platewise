@@ -14,25 +14,7 @@ EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 Role = Literal["student", "manager"]
 MealType = Literal["breakfast", "lunch", "snacks", "dinner"]
 DayTag = Literal["normal", "exam_week", "holiday"]
-DietaryPreference = Literal[
-    "standard",
-    "vegetarian",
-    "eggetarian",
-    "jain",
-    "halal",
-    "vegan",
-    "sattvic",
-]
-OccasionTag = Literal[
-    "none",
-    "hindu_festival",
-    "islamic_eid_ramadan",
-    "christian_festival",
-    "sikh_gurpurab",
-    "jain_paryushan",
-    "buddhist_vesak",
-    "regional_cultural",
-]
+DietPreference = Literal["veg", "non_veg", "eggetarian", "jain"]
 PreferenceStatus = Literal["eating", "skipped"]
 
 
@@ -108,7 +90,7 @@ class UserOut(BaseModel):
     role: Role
     hostel_block: str | None
     room_no: str | None
-    dietary_preference: DietaryPreference = "standard"
+    diet_preference: DietPreference | None = None
     is_demo: bool
     created_at: datetime
 
@@ -117,7 +99,7 @@ class ProfileUpdateRequest(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
     hostel_block: str | None = Field(default=None, max_length=30)
     room_no: str | None = Field(default=None, max_length=20)
-    dietary_preference: DietaryPreference | None = None
+    diet_preference: DietPreference | None = None
 
     @field_validator("name")
     @classmethod
@@ -177,13 +159,11 @@ class MealCreateRequest(BaseModel):
     credit_value_paise: int = Field(gt=0)
     guest_price_paise: int = Field(gt=0)
     day_tag: DayTag = "normal"
-    occasion_tag: OccasionTag = "none"
-    occasion_label: str | None = Field(default=None, max_length=100)
     dietary_options: str | None = Field(default=None, max_length=120)
 
-    @field_validator("occasion_label", "dietary_options")
+    @field_validator("dietary_options")
     @classmethod
-    def strip_occasion_text(cls, value: str | None) -> str | None:
+    def strip_dietary_options(cls, value: str | None) -> str | None:
         if value is None:
             return None
         return value.strip() or None
@@ -217,8 +197,6 @@ class MealOut(BaseModel):
     credit_value_paise: int
     guest_price_paise: int
     day_tag: DayTag
-    occasion_tag: OccasionTag = "none"
-    occasion_label: str | None = None
     dietary_options: str | None = None
 
 
@@ -227,13 +205,11 @@ class MealUpdateRequest(BaseModel):
     credit_value_paise: int | None = Field(default=None, gt=0)
     guest_price_paise: int | None = Field(default=None, gt=0)
     day_tag: DayTag | None = None
-    occasion_tag: OccasionTag | None = None
-    occasion_label: str | None = Field(default=None, max_length=100)
     dietary_options: str | None = Field(default=None, max_length=120)
 
-    @field_validator("occasion_label", "dietary_options")
+    @field_validator("dietary_options")
     @classmethod
-    def strip_upd_occasion_text(cls, value: str | None) -> str | None:
+    def strip_upd_dietary_options(cls, value: str | None) -> str | None:
         if value is None:
             return None
         return value.strip() or None

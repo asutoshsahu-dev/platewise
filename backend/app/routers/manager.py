@@ -90,8 +90,6 @@ def create_meal(
         credit_value_paise=payload.credit_value_paise,
         guest_price_paise=payload.guest_price_paise,
         day_tag=payload.day_tag,
-        occasion_tag=payload.occasion_tag,
-        occasion_label=payload.occasion_label,
         dietary_options=payload.dietary_options,
     )
     db.add(meal)
@@ -126,12 +124,7 @@ def update_meal(
         meal.guest_price_paise = payload.guest_price_paise
     if payload.day_tag is not None:
         meal.day_tag = payload.day_tag
-    provided = payload.model_fields_set
-    if "occasion_tag" in provided and payload.occasion_tag is not None:
-        meal.occasion_tag = payload.occasion_tag
-    if "occasion_label" in provided:
-        meal.occasion_label = payload.occasion_label
-    if "dietary_options" in provided:
+    if "dietary_options" in payload.model_fields_set:
         meal.dietary_options = payload.dietary_options
 
     db.commit()

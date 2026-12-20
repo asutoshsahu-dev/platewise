@@ -1875,10 +1875,10 @@ def test_wallet_topup_requests_demo_guard_and_manager_approval(env: dict[str, ob
     assert client.get("/api/wallet", headers=_auth_header(stu_token)).json()["balance_paise"] == 25000
 
 
-def test_account_profile_multi_religion_occasions_and_date_windows(
+def test_account_profile_diet_preference_and_date_windows(
     env: dict[str, object],
 ) -> None:
-    """Verify profile edits, password change, occasion tags, Student 4-day & Manager 7-day views."""
+    """Verify profile edits, optional diet_preference, password change, and 4/7-day meal windows."""
     client: TestClient = env["client"]  # type: ignore[assignment]
     clock: MutableClock = env["clock"]  # type: ignore[assignment]
     mgr_token, _ = _register(client, "mgr@platewise.test", role="manager", name="Manager")
@@ -1887,7 +1887,10 @@ def test_account_profile_multi_religion_occasions_and_date_windows(
     )
     demo_token = client.post("/api/auth/demo", json={"role": "student"}).json()["access_token"]
 
-    # Profile update persists name, block, room, and dietary preference.
+    # Default diet_preference is None (optional — no sensitive personal data required).
+    assert client.get("/api/auth/me", headers=_auth_header(stu_token)).json()["diet_preference"] is None
+
+    # Profile update persists name, block, room, and optional diet_preference.
     me = client.patch(
         "/api/auth/me",
         headers=_auth_header(stu_token),
@@ -1895,14 +1898,14 @@ def test_account_profile_multi_religion_occasions_and_date_windows(
             "name": "Updated Student",
             "hostel_block": "Block C",
             "room_no": "305",
-            "dietary_preference": "jain",
+            "diet_preference": "jain",
         },
     )
     assert me.status_code == 200
     assert me.json()["name"] == "Updated Student"
     assert me.json()["hostel_block"] == "Block C"
     assert me.json()["room_no"] == "305"
-    assert me.json()["dietary_preference"] == "jain"
+    assert me.json()["diet_preference"] == "jain"
     assert client.get("/api/auth/me", headers=_auth_header(stu_token)).json()["name"] == "Updated Student"
 
     # Password change guards: demo blocked (403), wrong current (401), mismatch (422).
@@ -1971,13 +1974,13 @@ def test_account_profile_multi_religion_occasions_and_date_windows(
 
     # Create meals across Day -1, 0, +3, +4, +6, +7 relative to clock.now() (2026-12-20).
     base_day = clock.now().date()
-    for offset, occ_tag, occ_label in (
-        (-1, "none", None),
-        (0, "hindu_festival", "Rath Yatra Special"),
-        (3, "islamic_eid_ramadan", "Eid Mubarak Biryani"),
-        (4, "christian_festival", "Christmas Cake"),
-        (6, "sikh_gurpurab", "Gurpurab Langar"),
-        (7, "none", None),
+    for offset, day_tag, diet_opts in (
+        (-1, "normal", None),
+        (0, "normal", "Veg · Jain"),
+        (3, "holiday", "Veg · Non-Veg · Eggetarian"),
+        (4, "exam_week", "Veg · Jain"),
+        (6, "holiday", "Veg · Eggetarian"),
+        (7, "normal", None),
     ):
         d = base_day + timedelta(days=offset)
         resp = client.post(
@@ -1992,9 +1995,8 @@ def test_account_profile_multi_religion_occasions_and_date_windows(
                 "cutoff_at": f"{d.isoformat()}T10:30:00Z",
                 "credit_value_paise": 4500,
                 "guest_price_paise": 6000,
-                "occasion_tag": occ_tag,
-                "occasion_label": occ_label,
-                "dietary_options": "Veg · Halal · Jain" if occ_label else None,
+                "day_tag": day_tag,
+                "dietary_options": diet_opts,
             },
         )
         assert resp.status_code == 201, resp.text
@@ -2005,9 +2007,9 @@ def test_account_profile_multi_religion_occasions_and_date_windows(
         base_day.isoformat(),
         (base_day + timedelta(days=3)).isoformat(),
     ]
-    assert stu_meals[0]["occasion_tag"] == "hindu_festival"
-    assert stu_meals[0]["occasion_label"] == "Rath Yatra Special"
-    assert stu_meals[1]["occasion_tag"] == "islamic_eid_ramadan"
+    assert stu_meals[0]["dietary_options"] == "Veg · Jain"
+    assert stu_meals[1]["day_tag"] == "holiday"
+    assert "occasion_tag" not in stu_meals[0]
 
     # Manager default schedule sees STRICTLY 7 days (Today + next 6 days: offsets 0, 3, 4, 6).
     mgr_7 = client.get("/api/manager/meals", headers=_auth_header(mgr_token)).json()
