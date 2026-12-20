@@ -10,8 +10,8 @@ from datetime import date, datetime, time, timedelta, timezone
 IST = timezone(timedelta(hours=5, minutes=30), name="IST")
 
 MEAL_SLOT_ORDER: tuple[str, ...] = ("breakfast", "lunch", "snacks", "dinner")
-# Chronological order of poll windows opening within a single IST voting day.
-POLL_DAY_ORDER: tuple[str, ...] = ("lunch", "snacks", "dinner", "breakfast")
+# All 4 Dish Choice Polls for tomorrow open together 1 day before (6:00 PM – 10:00 PM IST).
+POLL_DAY_ORDER: tuple[str, ...] = ("breakfast", "lunch", "snacks", "dinner")
 
 
 @dataclass(frozen=True)
@@ -54,7 +54,7 @@ MEAL_SLOT_SPECS: dict[str, MealSlotSpec] = {
         guest_price_paise=4500,
         serving_summary="7:30 AM – 9:30 AM (Weekends: 8:00 AM – 10:00 AM)",
         cutoff_summary="10:00 PM (previous night)",
-        poll_window_summary="6:00 PM – 10:00 PM (previous day)",
+        poll_window_summary="6:00 PM – 10:00 PM (1 day before)",
         duration_hours=4.0,
     ),
     "lunch": MealSlotSpec(
@@ -66,16 +66,16 @@ MEAL_SLOT_SPECS: dict[str, MealSlotSpec] = {
         weekend_end_hm=(14, 30),
         cutoff_day_offset=0,
         cutoff_hm=(9, 0),
-        poll_open_day_offset=0,
-        poll_open_hm=(6, 0),
-        poll_close_day_offset=0,
-        poll_close_hm=(9, 0),
+        poll_open_day_offset=-1,
+        poll_open_hm=(18, 0),
+        poll_close_day_offset=-1,
+        poll_close_hm=(22, 0),
         credit_value_paise=4500,
         guest_price_paise=6000,
         serving_summary="12:30 PM – 2:30 PM",
         cutoff_summary="9:00 AM (same day)",
-        poll_window_summary="6:00 AM – 9:00 AM (same day)",
-        duration_hours=3.0,
+        poll_window_summary="6:00 PM – 10:00 PM (1 day before)",
+        duration_hours=4.0,
     ),
     "snacks": MealSlotSpec(
         meal_type="snacks",
@@ -86,16 +86,16 @@ MEAL_SLOT_SPECS: dict[str, MealSlotSpec] = {
         weekend_end_hm=(18, 0),
         cutoff_day_offset=0,
         cutoff_hm=(14, 30),
-        poll_open_day_offset=0,
-        poll_open_hm=(11, 0),
-        poll_close_day_offset=0,
-        poll_close_hm=(14, 30),
+        poll_open_day_offset=-1,
+        poll_open_hm=(18, 0),
+        poll_close_day_offset=-1,
+        poll_close_hm=(22, 0),
         credit_value_paise=2000,
         guest_price_paise=3000,
         serving_summary="5:00 PM – 6:00 PM",
         cutoff_summary="2:30 PM (same day)",
-        poll_window_summary="11:00 AM – 2:30 PM (same day)",
-        duration_hours=3.5,
+        poll_window_summary="6:00 PM – 10:00 PM (1 day before)",
+        duration_hours=4.0,
     ),
     "dinner": MealSlotSpec(
         meal_type="dinner",
@@ -106,16 +106,16 @@ MEAL_SLOT_SPECS: dict[str, MealSlotSpec] = {
         weekend_end_hm=(22, 0),
         cutoff_day_offset=0,
         cutoff_hm=(16, 30),
-        poll_open_day_offset=0,
-        poll_open_hm=(13, 0),
-        poll_close_day_offset=0,
-        poll_close_hm=(16, 30),
+        poll_open_day_offset=-1,
+        poll_open_hm=(18, 0),
+        poll_close_day_offset=-1,
+        poll_close_hm=(22, 0),
         credit_value_paise=4500,
         guest_price_paise=6000,
         serving_summary="8:00 PM – 10:00 PM",
         cutoff_summary="4:30 PM (same day)",
-        poll_window_summary="1:00 PM – 4:30 PM (same day)",
-        duration_hours=3.5,
+        poll_window_summary="6:00 PM – 10:00 PM (1 day before)",
+        duration_hours=4.0,
     ),
 }
 

@@ -145,6 +145,7 @@ def update_meal_preference(
         delta_paise=res.delta_paise,
         balance_paise=res.balance_paise,
         balance_rupees=format_paise_rupees(res.balance_paise),
+        removed_poll_votes=res.removed_poll_votes,
         updated_at=res.updated_at,
     )
 

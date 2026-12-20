@@ -274,14 +274,22 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                     )
                 )
 
-        # Seed today's 4 standard IST daily meal polls (voting day == today in IST).
-        # Lunch, Snacks, and Dinner polls target today; Breakfast poll runs tonight 6-10 PM IST
-        # for tomorrow morning's breakfast.
+        # Seed tomorrow's 4 standard Dish Choice Polls (all run 1 day before: today 6-10 PM IST, 4 hrs).
         tomorrow = today + timedelta(days=1)
         poll_seeds = (
             (
+                "breakfast",
+                "Tomorrow's Breakfast Dish Poll",
+                [
+                    "Masala Dosa, Sambar & Filter Coffee",
+                    "Aloo Paratha, Curd & Ginger Tea",
+                    "Poha, Sprouts / Boiled Egg & Masala Chai",
+                ],
+                7,
+            ),
+            (
                 "lunch",
-                "Today's Lunch Menu Poll",
+                "Tomorrow's Lunch Dish Poll",
                 [
                     "Hyderabadi Veg Biryani, Raita & Gulab Jamun",
                     "Chole Bhature, Green Salad & Lassi",
@@ -291,7 +299,7 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
             ),
             (
                 "snacks",
-                "Today's Evening Snacks Poll",
+                "Tomorrow's Evening Snacks Poll",
                 [
                     "Samosa, Mint Chutney & Masala Chai",
                     "Bread Pakora, Tamarind Chutney & Ginger Tea",
@@ -301,23 +309,13 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
             ),
             (
                 "dinner",
-                "Today's Dinner Menu Poll",
+                "Tomorrow's Dinner Dish Poll",
                 [
                     "Dal Makhani, Matar Paneer, 4 Butter Roti & Pulao",
                     "Veg Biryani, Mirchi Ka Salan & Raita",
                     "Palak Paneer, Yellow Dal, Jeera Rice & Phulka",
                 ],
                 9,
-            ),
-            (
-                "breakfast",
-                "Tomorrow's Breakfast Menu Poll",
-                [
-                    "Masala Dosa, Sambar & Filter Coffee",
-                    "Aloo Paratha, Curd & Ginger Tea",
-                    "Poha, Sprouts / Boiled Egg & Masala Chai",
-                ],
-                7,
             ),
         )
         poll_notif_created = False
@@ -349,9 +347,23 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
             db.add_all(opts)
             db.flush()
 
-            # Only seed votes if the poll's voting window has already opened.
+            # Only seed votes if the poll window has opened and voter is not skipping that meal.
             if now >= pw.opens_at:
-                for idx, voter in enumerate(students[1 : 1 + voter_count]):
+                skipped_ids = set(
+                    db.execute(
+                        select(MealPreference.user_id)
+                        .join(Meal, Meal.id == MealPreference.meal_id)
+                        .where(
+                            Meal.meal_date == target_meal_date,
+                            Meal.meal_type == meal_type,
+                            MealPreference.status == "skipped",
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+                eligible_voters = [s for s in students[1:] if s.id not in skipped_ids][:voter_count]
+                for idx, voter in enumerate(eligible_voters):
                     choice = opts[0] if idx % 2 == 0 else (opts[2] if idx % 3 == 0 else opts[1])
                     vote_time = min(pw.closes_at - timedelta(minutes=5), now - timedelta(minutes=5 + idx))
                     vote_time = max(vote_time, pw.opens_at + timedelta(seconds=10))
@@ -371,10 +383,11 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                     Notification(
                         user_id=demo_student.id,
                         notif_type="poll_opened",
-                        title=f"Today's Meal Polls Schedule ({today.isoformat()})",
+                        title=f"Tomorrow's Dish Polls ({tomorrow.isoformat()})",
                         message=(
-                            "Lunch (6:00–9:00 AM), Evening Snacks (11:00 AM–2:30 PM), "
-                            "Dinner (1:00–4:30 PM), and tomorrow's Breakfast (6:00–10:00 PM IST)."
+                            "Eating/Skipping is open now for all 4 days. Dish Choice Polls for "
+                            "tomorrow's 4 meals open tonight 6:00 PM – 10:00 PM IST (4 hrs) — "
+                            "eating students only."
                         ),
                         is_read=False,
                         related_id=poll.id,

@@ -6,11 +6,20 @@ import secrets
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from ..database import ensure_utc
-from ..models import CreditLedger, GuestPass, Meal, MealCheckin, MealPreference, User
+from ..models import (
+    CreditLedger,
+    GuestPass,
+    Meal,
+    MealCheckin,
+    MealPoll,
+    MealPollVote,
+    MealPreference,
+    User,
+)
 from .notifications import notify_role
 
 
@@ -49,6 +58,7 @@ class PreferenceUpdateResult:
     delta_paise: int
     balance_paise: int
     updated_at: datetime
+    removed_poll_votes: int = 0
 
 
 @dataclass(frozen=True)
@@ -282,6 +292,29 @@ def set_meal_preference(
                 related_id=meal_id,
                 now_utc=effective_now,
             )
+
+        removed_poll_votes = 0
+        if new_status == "skipped":
+            open_poll_ids = (
+                db.execute(
+                    select(MealPoll.id).where(
+                        MealPoll.meal_date == meal.meal_date,
+                        MealPoll.meal_type == meal.meal_type,
+                        MealPoll.status == "open",
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            if open_poll_ids:
+                res = db.execute(
+                    delete(MealPollVote).where(
+                        MealPollVote.user_id == user_id,
+                        MealPollVote.poll_id.in_(open_poll_ids),
+                    )
+                )
+                removed_poll_votes = int(res.rowcount or 0)
+
         db.flush()
         new_balance = get_user_balance_paise(db, user_id)
         db.commit()
@@ -295,6 +328,7 @@ def set_meal_preference(
             delta_paise=delta_paise,
             balance_paise=new_balance,
             updated_at=effective_now,
+            removed_poll_votes=removed_poll_votes,
         )
     except Exception:
         db.rollback()

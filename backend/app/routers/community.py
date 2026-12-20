@@ -72,6 +72,7 @@ def _to_poll_out(view: PollView) -> PollOut:
         window_state=view.window_state,
         is_not_open_yet=view.is_not_open_yet,
         is_locked=view.is_locked,
+        is_user_skipping=view.is_user_skipping,
         winning_option_id=view.winning_option_id,
         winning_label=view.winning_label,
         total_votes=view.total_votes,

@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from ..database import ensure_utc
-from ..models import Meal, MealPoll, MealPollOption, MealPollVote
+from ..models import Meal, MealPoll, MealPollOption, MealPollVote, MealPreference
 from ..schedules import (
     MEAL_SLOT_SPECS,
     POLL_DAY_ORDER,
@@ -64,6 +64,7 @@ class PollView:
     window_state: Literal["upcoming", "open", "closed_time", "finalized"]
     is_not_open_yet: bool
     is_locked: bool
+    is_user_skipping: bool
     winning_option_id: int | None
     winning_label: str | None
     total_votes: int
@@ -72,6 +73,24 @@ class PollView:
     options: list[PollOptionView]
     created_at: datetime
     closed_at: datetime | None
+
+
+def _is_user_skipping_meal(
+    db: Session,
+    user_id: int,
+    meal_date: date,
+    meal_type: str,
+) -> bool:
+    status_val = db.execute(
+        select(MealPreference.status)
+        .join(Meal, Meal.id == MealPreference.meal_id)
+        .where(
+            Meal.meal_date == meal_date,
+            Meal.meal_type == meal_type,
+            MealPreference.user_id == user_id,
+        )
+    ).scalar_one_or_none()
+    return status_val == "skipped"
 
 
 def _build_poll_view(
@@ -143,6 +162,8 @@ def _build_poll_view(
         is_not_open_yet = False
         is_locked = True
 
+    is_user_skipping = _is_user_skipping_meal(db, viewer_user_id, poll.meal_date, poll.meal_type)
+
     return PollView(
         id=poll.id,
         meal_date=poll.meal_date,
@@ -158,6 +179,7 @@ def _build_poll_view(
         window_state=window_state,
         is_not_open_yet=is_not_open_yet,
         is_locked=is_locked,
+        is_user_skipping=is_user_skipping,
         winning_option_id=poll.winning_option_id,
         winning_label=winning_label,
         total_votes=total_votes,
@@ -186,15 +208,9 @@ def create_poll(
     spec = MEAL_SLOT_SPECS[meal_type]
 
     if meal_date != expected_meal_date:
-        if meal_type == "breakfast":
-            raise InvalidStateError(
-                f"Daily polls are for today's voting window only ({today_ist.isoformat()}). "
-                f"Breakfast voting runs tonight (6:00 PM – 10:00 PM IST) for "
-                f"{expected_meal_date.isoformat()}."
-            )
         raise InvalidStateError(
-            f"Daily polls are for today only ({today_ist.isoformat()}). "
-            f"For {spec.display_name}, select today's date."
+            f"Dish Choice Polls open 1 day before serving ({today_ist.isoformat()} voting "
+            f"window is for tomorrow, {expected_meal_date.isoformat()}, 6:00 PM – 10:00 PM IST)."
         )
 
     std_window = get_poll_window_utc(meal_date, meal_type)
@@ -321,6 +337,12 @@ def cast_vote(
         if not (effective_now < closes_at):
             raise CutoffExpiredError(
                 f"Poll closed at {format_ist_datetime(closes_at)}."
+            )
+
+        if _is_user_skipping_meal(db, user_id, poll.meal_date, poll.meal_type):
+            raise CutoffExpiredError(
+                "You marked Skipping for this meal. Switch back to Eating before cutoff "
+                "to vote in tomorrow's Dish Choice Poll."
             )
 
         valid_option_ids = {opt.id for opt in poll.options}

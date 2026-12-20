@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarDays, CheckCircle2, Clock, Lock, Plus, Trash2, Trophy, Vote } from 'lucide-react';
+import {
+  AlertCircle,
+  CalendarDays,
+  CheckCircle2,
+  Clock,
+  Lock,
+  Plus,
+  Trash2,
+  Trophy,
+  Vote,
+} from 'lucide-react';
 import { api } from '../api';
 import { MealSlotBadge } from '../components/MealCard';
 import {
@@ -13,10 +23,6 @@ import {
   getIstDateStr,
 } from '../format';
 
-function getPollDateForSlot(mealType, todayIstStr) {
-  return mealType === 'breakfast' ? addDaysToDateStr(todayIstStr, 1) : todayIstStr;
-}
-
 export function PollsPage({ token, user, onNotificationsChange }) {
   const isManager = user.role === 'manager';
   const [polls, setPolls] = useState([]);
@@ -29,8 +35,9 @@ export function PollsPage({ token, user, onNotificationsChange }) {
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const todayIst = getIstDateStr(0, nowMs);
+  const tomorrowIst = getIstDateStr(1, nowMs);
   const [form, setForm] = useState({
-    mealType: 'snacks',
+    mealType: 'breakfast',
     title: '',
     options: ['', ''],
   });
@@ -63,8 +70,8 @@ export function PollsPage({ token, user, onNotificationsChange }) {
   }, []);
 
   const selectedSpec =
-    schedules.find((s) => s.meal_type === form.mealType) || FALLBACK_STANDARD_SCHEDULES[2];
-  const selectedMealDate = getPollDateForSlot(form.mealType, todayIst);
+    schedules.find((s) => s.meal_type === form.mealType) || FALLBACK_STANDARD_SCHEDULES[0];
+  const selectedMealDate = tomorrowIst;
   const selectedOpenIso = `${addDaysToDateStr(selectedMealDate, selectedSpec.poll_open_day_offset)}T${selectedSpec.poll_open_time}:00+05:30`;
   const selectedCloseIso = `${addDaysToDateStr(selectedMealDate, selectedSpec.poll_close_day_offset)}T${selectedSpec.poll_close_time}:00+05:30`;
   const selectedWindowClosed = new Date(selectedCloseIso).getTime() <= nowMs;
@@ -143,19 +150,43 @@ export function PollsPage({ token, user, onNotificationsChange }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
-            Daily Meal Polls
+            Dish Choice Polls
           </h1>
           <p className="mt-0.5 text-sm text-stone-600">
             {isManager
-              ? "Today's voting cycle only (IST). Every slot follows standard Indian hostel poll & meal timings."
-              : "Today's voting polls only (IST). Vote during each meal's poll window — most votes wins."}
+              ? "Open 1 day before (6:00 PM – 10:00 PM IST, 4 hrs) for tomorrow's 4 meals — only students marked Eating can vote."
+              : "Vote 1 day before (6:00 PM – 10:00 PM IST, 4 hrs) for tomorrow's dishes. Only students eating tomorrow can vote."}
           </p>
         </div>
 
         <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
           <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
-          Today: {formatShortDate(todayIst)}
+          Tonight ({formatShortDate(todayIst)}) → For {formatShortDate(tomorrowIst)}
         </span>
+      </div>
+
+      {/* Clear 2-Rule Summary Banner: Opt-Out vs Dish Choice Polls */}
+      <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
+          <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+            Eating / Skipping (Opt-Out) · 4 Days Open
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-emerald-900/90">
+            Always open on the <strong>Meals</strong> tab for <strong>Today + next 3 days</strong>.
+            Each meal locks at its own cutoff (e.g., tomorrow&apos;s Breakfast locks tonight at
+            10:00 PM; day-after locks tomorrow night at 10:00 PM).
+          </p>
+        </div>
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
+          <p className="text-xs font-bold uppercase tracking-wider text-amber-900">
+            Dish Choice Polls · 1 Day Before (4 hrs)
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-amber-900/90">
+            Opens <strong>6:00 PM – 10:00 PM IST</strong> the evening before so only students who
+            plan to eat tomorrow vote. Switching to <strong>Skipping</strong> blocks voting and
+            removes any open vote automatically.
+          </p>
+        </div>
       </div>
 
       {/* Standard Hostel Meal & Poll Timings Reference */}
@@ -219,11 +250,11 @@ export function PollsPage({ token, user, onNotificationsChange }) {
         >
           <h2 className="flex items-center gap-2 text-lg font-semibold text-stone-900">
             <Plus className="h-5 w-5 text-emerald-600" aria-hidden="true" />
-            Create Today&apos;s Multiple-Choice Poll
+            Create Tomorrow&apos;s Dish Choice Poll
           </h2>
           <p className="mt-0.5 text-xs text-stone-500">
-            Dates and open/close times lock automatically to today&apos;s standard hostel IST poll
-            schedule. Breakfast polls run tonight (6:00 PM – 10:00 PM IST) for tomorrow morning.
+            All 4 dish polls for tomorrow ({formatShortDate(tomorrowIst)}) open tonight from
+            6:00 PM – 10:00 PM IST (4 hrs). Only students eating that meal can vote.
           </p>
 
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -237,17 +268,16 @@ export function PollsPage({ token, user, onNotificationsChange }) {
                 onChange={(e) => setForm((p) => ({ ...p, mealType: e.target.value }))}
                 className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm"
               >
-                <option value="lunch">Lunch (6:00 AM – 9:00 AM IST)</option>
-                <option value="snacks">Evening Snacks (11:00 AM – 2:30 PM IST)</option>
-                <option value="dinner">Dinner (1:00 PM – 4:30 PM IST)</option>
-                <option value="breakfast">Breakfast (Tonight 6:00 PM – 10:00 PM IST)</option>
+                <option value="breakfast">Breakfast (Tonight 6:00 – 10:00 PM IST)</option>
+                <option value="lunch">Lunch (Tonight 6:00 – 10:00 PM IST)</option>
+                <option value="snacks">Evening Snacks (Tonight 6:00 – 10:00 PM IST)</option>
+                <option value="dinner">Dinner (Tonight 6:00 – 10:00 PM IST)</option>
               </select>
             </div>
             <div>
               <p className="block text-xs font-medium text-stone-600">Target Meal Date</p>
               <div className="mt-1 flex min-h-[44px] items-center rounded-xl border border-stone-200 bg-stone-50 px-3 text-sm font-medium tabular-nums text-stone-800">
-                {formatShortDate(selectedMealDate)}
-                {form.mealType === 'breakfast' ? ' (Next Morning)' : ' (Today)'}
+                {formatShortDate(selectedMealDate)} (Tomorrow)
               </div>
             </div>
             <div>
@@ -392,7 +422,9 @@ export function PollsPage({ token, user, onNotificationsChange }) {
             const isFinalized = poll.status === 'closed';
             const isUpcoming = !isFinalized && countdown.state === 'upcoming';
             const isClosedTime = !isFinalized && countdown.state === 'closed';
-            const votingDisabled = isManager || isFinalized || isUpcoming || isClosedTime || busyId === poll.id;
+            const isSkipping = !isManager && Boolean(poll.is_user_skipping);
+            const votingDisabled =
+              isManager || isFinalized || isUpcoming || isClosedTime || isSkipping || busyId === poll.id;
             const maxVotes = Math.max(...poll.options.map((o) => o.votes), 0);
 
             return (
@@ -468,6 +500,16 @@ export function PollsPage({ token, user, onNotificationsChange }) {
                     {poll.total_votes === 1 ? 'vote' : 'votes'}
                   </p>
                 </div>
+
+                {isSkipping && !isFinalized && (
+                  <p className="mt-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">
+                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      You&apos;re marked <strong>Skipping</strong> for this meal. Switch back to{' '}
+                      <strong>Eating</strong> on the Meals tab before cutoff to vote.
+                    </span>
+                  </p>
+                )}
 
                 {isFinalized && poll.winning_label && (
                   <p className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">

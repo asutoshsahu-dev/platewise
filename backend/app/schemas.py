@@ -277,6 +277,7 @@ class PreferenceResponse(BaseModel):
     delta_paise: int
     balance_paise: int
     balance_rupees: str
+    removed_poll_votes: int = 0
     updated_at: datetime
 
 
@@ -556,6 +557,7 @@ class PollOut(BaseModel):
     window_state: Literal["upcoming", "open", "closed_time", "finalized"]
     is_not_open_yet: bool
     is_locked: bool
+    is_user_skipping: bool = False
     winning_option_id: int | None
     winning_label: str | None
     total_votes: int

@@ -57,11 +57,15 @@ export function StudentDashboard({ token, onShowQr, onBalanceChange }) {
       );
       onBalanceChange?.(res.balance_paise);
       if (res.changed) {
+        const voteNote =
+          res.removed_poll_votes > 0
+            ? ' Your Dish Choice Poll vote for this meal was also removed.'
+            : '';
         setNotice({
           tone: res.delta_paise > 0 ? 'emerald' : 'stone',
           text:
             res.delta_paise > 0
-              ? `Meal skipped. ${formatRupeesFromPaise(res.delta_paise, { showSign: true })} credited to your wallet.`
+              ? `Meal skipped. ${formatRupeesFromPaise(res.delta_paise, { showSign: true })} credited to your wallet.${voteNote}`
               : `Back to eating. ${formatRupeesFromPaise(res.delta_paise, { showSign: true })} reversed from your wallet.`,
         });
       } else if (nextStatus === 'skipped') {
@@ -90,7 +94,9 @@ export function StudentDashboard({ token, onShowQr, onBalanceChange }) {
             Today&apos;s Meals
           </h1>
           <p className="mt-0.5 text-sm text-stone-600">
-            Showing Today + next 3 days. Toggle before cutoff to earn meal rebate credits.
+            Today + next 3 days (4 days). Eating / Skipping is open now until each meal&apos;s
+            cutoff; tomorrow&apos;s Dish Choice Polls open 1 day before (6–10 PM IST) for eating
+            students only.
           </p>
         </div>
 
