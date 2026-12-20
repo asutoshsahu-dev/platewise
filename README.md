@@ -27,7 +27,15 @@ Built with **FastAPI + SQLAlchemy + PostgreSQL/SQLite** on the backend and **Rea
 - **WMA Demand Forecaster & Waste Analytics:** 4-week Weighted Moving Average (`0.40, 0.30, 0.20, 0.10`) over matching `(weekday, meal_type)` sessions with `exam_week` (`0.95`) / `holiday` (`0.60`) factors and `85%` cold-start baseline fallback, plus post-meal `cooked_kg`/`leftover_kg` logging and Recharts visualizations.
 
 ### Student Voice, Special Meals & Accountability
-- **Daily Multiple-Choice Meal Polls (`Polls` tab):** Managers publish daily polls for `breakfast`, `lunch`, `snacks`, or `dinner` with 2–6 unique options and a UTC closing time. Every student receives a notification, gets one changeable vote before close, and sees live vote bars with a `Most Votes` badge. Closing a poll applies the winning dish straight onto the matching `Meal` menu (with `409` tie-breaker selection when tied).
+- **Daily Multiple-Choice Meal Polls (`Polls` tab):** Shows **today's voting cycle only (IST)** (`GET /api/polls?scope=today`, managers can toggle `All Poll History` via `?scope=all`). All 4 slots enforce exact Indian hostel poll open/close windows (`opens_at <= now < closes_at`), with live `Opens in` / `Closes in` countdowns, 2–6 unique options, one changeable vote, live percentage bars, `Most Votes` badge, and winner sync onto the matching `Meal` row (`409` tie-breaker when tied). Managers cannot create off-date or custom-window polls.
+- **Standard Indian Hostel Meal & Poll Timings (`IST` / `Asia/Kolkata`, `GET /api/schedules/standard`):**
+
+  | Meal | Serving Window | Opt-Out Cutoff | Poll Window | Total |
+  | :--- | :--- | :--- | :--- | :--- |
+  | **Breakfast** | 7:30 AM – 9:30 AM (Weekends: 8:00 AM – 10:00 AM) | 10:00 PM (previous night) | 6:00 PM – 10:00 PM (previous day) | 4 hrs |
+  | **Lunch** | 12:30 PM – 2:30 PM | 9:00 AM (same day) | 6:00 AM – 9:00 AM (same day) | 3 hrs |
+  | **Evening Snacks** | 5:00 PM – 6:00 PM | 2:30 PM (same day) | 11:00 AM – 2:30 PM (same day) | 3.5 hrs |
+  | **Dinner** | 8:00 PM – 10:00 PM | 4:30 PM (same day) | 1:00 PM – 4:30 PM (same day) | 3.5 hrs |
 - **Paid Special Meal Requests (`Requests` tab):**
   1. Student submits a custom dish request (`pending_approval` → notifies managers).
   2. Manager accepts with a rupee price (`awaiting_payment` → notifies student) or declines with a required reason (`rejected`).
@@ -70,7 +78,8 @@ platewise/
 │   ├── app/
 │   │   ├── main.py                    # FastAPI app, CORS, router mounts
 │   │   ├── database.py                # Engine/session factory, UTCDateTime, SQLite WAL
-│   │   ├── models.py                  # 14 SQLAlchemy ORM tables + immutability guards
+│   │   ├── models.py                  # 16 SQLAlchemy ORM tables + immutability guards
+│   │   ├── schedules.py               # Canonical IST hostel meal & poll windows
 │   │   ├── schemas.py                 # Pydantic v2 schemas & paise formatting helpers
 │   │   ├── auth.py                    # bcrypt hashing, typed JWTs, demo provisioning
 │   │   ├── services/
@@ -93,7 +102,7 @@ platewise/
 │   │       └── welfare.py             # Charter, care requests & welfare summary
 │   ├── seed.py                        # Idempotent realistic hostel seed data
 │   ├── tests/
-│   │   └── test_platewise.py          # 27 pytest unit, API & concurrency tests
+│   │   └── test_platewise.py          # 28 pytest unit, API & concurrency tests
 │   ├── pytest.ini
 │   └── requirements.txt
 └── frontend/
@@ -150,7 +159,7 @@ platewise/
 | **Meals & Wallet** | `GET /api/meals/upcoming`, `POST /api/meals/{id}/preference`, `GET /api/wallet`, `GET /api/guest-passes`, `POST /api/guest-passes`, `POST /api/guest-passes/{id}/cancel` |
 | **Wallet Top-Ups** | `GET/POST /api/wallet/topups`, `POST /api/wallet/topups/demo-instant` (demo only), `POST /api/wallet/topups/{id}/cancel`, `POST /api/manager/wallet/topups/{id}/review` |
 | **Manager Kitchen** | `GET/POST /api/manager/meals`, `PATCH /api/manager/meals/{id}`, `GET /api/manager/prep-summary`, `POST /api/manager/checkin/verify`, `POST /api/manager/checkin/emergency-walkin`, `GET /api/manager/forecast`, `POST /api/manager/waste`, `GET /api/manager/analytics` |
-| **Polls** | `GET /api/polls`, `POST /api/manager/polls`, `POST /api/polls/{id}/vote`, `POST /api/manager/polls/{id}/close` |
+| **Polls & Schedules** | `GET /api/schedules/standard`, `GET /api/polls?scope=today\|all`, `POST /api/manager/polls`, `POST /api/polls/{id}/vote`, `POST /api/manager/polls/{id}/close` |
 | **Special Requests** | `GET/POST /api/special-requests`, `POST /api/special-requests/{id}/cancel`, `POST /api/special-requests/{id}/pay`, `POST /api/manager/special-requests/{id}/decision`, `POST /api/manager/special-requests/{id}/fulfill` |
 | **Notifications** | `GET /api/notifications`, `POST /api/notifications/{id}/read`, `POST /api/notifications/read-all` |
 | **Complaints & Escalation** | `GET /api/complaints/contacts`, `PATCH /api/manager/complaints/contacts`, `GET/POST /api/complaints`, `POST /api/manager/complaints/{id}/respond`, `POST /api/complaints/{id}/escalate` |
@@ -206,10 +215,10 @@ Open `http://127.0.0.1:5173/` (Vite proxies `/api` requests to `http://127.0.0.1
 ## Verification
 
 ```bash
-# Backend pytest suite (27 tests: cutoff, idempotency, reversal, concurrency,
+# Backend pytest suite (28 tests: cutoff, idempotency, reversal, concurrency,
 # guest passes, QR verification, WMA forecast, polls, special requests,
 # complaints escalation, care requests, skip reasons, medical guide, top-ups,
-# account management, optional diet_preference, 4/7-day meal windows)
+# account management, optional diet_preference, 4/7-day meal windows, IST schedules)
 pytest backend/tests/test_platewise.py
 
 # Backend lint check (ignoring FastAPI's standard B008 Depends() pattern)
@@ -220,7 +229,7 @@ npm run build --prefix frontend
 ```
 
 Latest verified results:
-- `pytest`: **`27 passed, 1 warning`** (upstream Starlette `httpx`/`httpx2` deprecation warning in `TestClient`)
+- `pytest`: **`28 passed, 1 warning`** (upstream Starlette `httpx`/`httpx2` deprecation warning in `TestClient`)
 - `ruff check --ignore B008`: **`All checks passed!`**
 - `vite build`: **`dist/` built cleanly**
 

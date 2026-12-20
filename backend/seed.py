@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import random
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from app.auth import get_or_create_demo_user, hash_password
@@ -26,16 +26,15 @@ from app.models import (
     WalletTopupRequest,
     WasteLog,
 )
+from app.schedules import (
+    MEAL_SLOT_ORDER,
+    get_meal_window_utc,
+    get_poll_window_utc,
+    ist_today,
+    meal_date_for_poll_day,
+)
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-
-MEAL_SLOTS = (
-    # (meal_type, start_utc_hm, end_utc_hm, cutoff_hours_before_start, credit_paise, guest_paise)
-    ("breakfast", (2, 30), (4, 0), 2, 3000, 4500),
-    ("lunch", (7, 0), (9, 0), 2, 4500, 6000),
-    ("snacks", (11, 30), (12, 30), 2, 2000, 3000),
-    ("dinner", (14, 0), (16, 0), 2, 4500, 6000),
-)
 
 MENU_CATALOG: dict[str, list[str]] = {
     "breakfast": [
@@ -88,10 +87,6 @@ STUDENT_NAMES = [
 ]
 
 
-def _utc_dt(d: date, hm: tuple[int, int]) -> datetime:
-    return datetime.combine(d, time(hm[0], hm[1]), tzinfo=timezone.utc)
-
-
 def seed_database(db: Session | None = None, base_now: datetime | None = None) -> None:
     """Populate realistic PlateWise sample data idempotently."""
     owns_session = db is None
@@ -101,7 +96,7 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
 
     rng = random.Random(42)
     now = (base_now or datetime.now(timezone.utc)).astimezone(timezone.utc)
-    today = now.date()
+    today = ist_today(now)
 
     try:
         demo_student = get_or_create_demo_user(db, "student")
@@ -137,21 +132,17 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
             elif offset in (-7, 5):
                 day_tag = "holiday"
 
-            for slot_idx, (meal_type, start_hm, end_hm, cutoff_h, credit_p, guest_p) in enumerate(
-                MEAL_SLOTS
-            ):
+            for slot_idx, meal_type in enumerate(MEAL_SLOT_ORDER):
                 meal = db.execute(
                     select(Meal).where(Meal.meal_date == meal_day, Meal.meal_type == meal_type)
                 ).scalar_one_or_none()
                 if meal is None:
-                    starts_at = _utc_dt(meal_day, start_hm)
-                    ends_at = _utc_dt(meal_day, end_hm)
-                    # Keep at least one of today's upcoming meals open for demo clicks.
-                    cutoff_at = starts_at - timedelta(hours=cutoff_h)
-                    if offset == 0 and slot_idx == len(MEAL_SLOTS) - 1 and cutoff_at <= now:
-                        cutoff_at = now + timedelta(hours=4)
-                        starts_at = now + timedelta(hours=5)
-                        ends_at = now + timedelta(hours=7)
+                    mw = get_meal_window_utc(meal_day, meal_type)
+                    starts_at = mw.starts_at
+                    ends_at = mw.ends_at
+                    cutoff_at = mw.cutoff_at
+                    credit_p = mw.credit_value_paise
+                    guest_p = mw.guest_price_paise
                     menu_options = MENU_CATALOG[meal_type]
                     menu = menu_options[(meal_day.toordinal() + slot_idx) % len(menu_options)]
                     dietary_options = None
@@ -283,54 +274,113 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                     )
                 )
 
-        # Seed 1 open daily poll (tomorrow lunch) with realistic votes + notifications.
+        # Seed today's 4 standard IST daily meal polls (voting day == today in IST).
+        # Lunch, Snacks, and Dinner polls target today; Breakfast poll runs tonight 6-10 PM IST
+        # for tomorrow morning's breakfast.
         tomorrow = today + timedelta(days=1)
-        existing_poll = db.execute(
-            select(MealPoll).where(MealPoll.meal_date == tomorrow, MealPoll.meal_type == "lunch")
-        ).scalar_one_or_none()
-        if existing_poll is None:
+        poll_seeds = (
+            (
+                "lunch",
+                "Today's Lunch Menu Poll",
+                [
+                    "Hyderabadi Veg Biryani, Raita & Gulab Jamun",
+                    "Chole Bhature, Green Salad & Lassi",
+                    "Paneer Butter Masala, Butter Naan & Dal Fry",
+                ],
+                12,
+            ),
+            (
+                "snacks",
+                "Today's Evening Snacks Poll",
+                [
+                    "Samosa, Mint Chutney & Masala Chai",
+                    "Bread Pakora, Tamarind Chutney & Ginger Tea",
+                    "Corn Chaat, Roasted Peanuts & Lemon Tea",
+                ],
+                8,
+            ),
+            (
+                "dinner",
+                "Today's Dinner Menu Poll",
+                [
+                    "Dal Makhani, Matar Paneer, 4 Butter Roti & Pulao",
+                    "Veg Biryani, Mirchi Ka Salan & Raita",
+                    "Palak Paneer, Yellow Dal, Jeera Rice & Phulka",
+                ],
+                9,
+            ),
+            (
+                "breakfast",
+                "Tomorrow's Breakfast Menu Poll",
+                [
+                    "Masala Dosa, Sambar & Filter Coffee",
+                    "Aloo Paratha, Curd & Ginger Tea",
+                    "Poha, Sprouts / Boiled Egg & Masala Chai",
+                ],
+                7,
+            ),
+        )
+        poll_notif_created = False
+        for meal_type, title, opt_labels, voter_count in poll_seeds:
+            target_meal_date = meal_date_for_poll_day(today, meal_type)
+            existing_poll = db.execute(
+                select(MealPoll).where(
+                    MealPoll.meal_date == target_meal_date,
+                    MealPoll.meal_type == meal_type,
+                )
+            ).scalar_one_or_none()
+            if existing_poll is not None:
+                continue
+
+            pw = get_poll_window_utc(target_meal_date, meal_type)
             poll = MealPoll(
-                meal_date=tomorrow,
-                meal_type="lunch",
-                title="Choose tomorrow's special lunch menu",
+                meal_date=target_meal_date,
+                meal_type=meal_type,
+                title=title,
                 created_by=demo_manager.id,
-                closes_at=now + timedelta(hours=18),
+                opens_at=pw.opens_at,
+                closes_at=pw.closes_at,
                 status="open",
-                created_at=now - timedelta(hours=2),
+                created_at=min(now - timedelta(minutes=15), pw.opens_at - timedelta(minutes=30)),
             )
             db.add(poll)
             db.flush()
-            opt_labels = [
-                "Hyderabadi Veg Biryani, Raita & Gulab Jamun",
-                "Chole Bhature, Green Salad & Lassi",
-                "Paneer Butter Masala, Butter Naan & Dal Fry",
-            ]
             opts = [MealPollOption(poll_id=poll.id, label=lbl) for lbl in opt_labels]
             db.add_all(opts)
             db.flush()
-            # Give 12 sample student votes across the 3 options (skip demo_student so they can vote).
-            for idx, voter in enumerate(students[1:13]):
-                choice = opts[0] if idx < 6 else (opts[2] if idx < 10 else opts[1])
+
+            # Only seed votes if the poll's voting window has already opened.
+            if now >= pw.opens_at:
+                for idx, voter in enumerate(students[1 : 1 + voter_count]):
+                    choice = opts[0] if idx % 2 == 0 else (opts[2] if idx % 3 == 0 else opts[1])
+                    vote_time = min(pw.closes_at - timedelta(minutes=5), now - timedelta(minutes=5 + idx))
+                    vote_time = max(vote_time, pw.opens_at + timedelta(seconds=10))
+                    db.add(
+                        MealPollVote(
+                            poll_id=poll.id,
+                            option_id=choice.id,
+                            user_id=voter.id,
+                            created_at=vote_time,
+                            updated_at=vote_time,
+                        )
+                    )
+
+            if not poll_notif_created:
+                poll_notif_created = True
                 db.add(
-                    MealPollVote(
-                        poll_id=poll.id,
-                        option_id=choice.id,
-                        user_id=voter.id,
-                        created_at=now - timedelta(minutes=90 - idx * 4),
-                        updated_at=now - timedelta(minutes=90 - idx * 4),
+                    Notification(
+                        user_id=demo_student.id,
+                        notif_type="poll_opened",
+                        title=f"Today's Meal Polls Schedule ({today.isoformat()})",
+                        message=(
+                            "Lunch (6:00–9:00 AM), Evening Snacks (11:00 AM–2:30 PM), "
+                            "Dinner (1:00–4:30 PM), and tomorrow's Breakfast (6:00–10:00 PM IST)."
+                        ),
+                        is_read=False,
+                        related_id=poll.id,
+                        created_at=now - timedelta(minutes=15),
                     )
                 )
-            db.add(
-                Notification(
-                    user_id=demo_student.id,
-                    notif_type="poll_opened",
-                    title=f"Vote for Lunch ({tomorrow.isoformat()})",
-                    message="Choose tomorrow's special lunch menu before voting closes.",
-                    is_read=False,
-                    related_id=poll.id,
-                    created_at=now - timedelta(hours=2),
-                )
-            )
 
         # Seed 2 sample special meal requests:
         # 1) awaiting_payment for demo_student (₹80.00, covered by demo ₹120.00 balance)

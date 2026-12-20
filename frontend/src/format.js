@@ -18,10 +18,171 @@ export function formatMealType(mealType) {
   const map = {
     breakfast: 'Breakfast',
     lunch: 'Lunch',
-    snacks: 'Snacks',
+    snacks: 'Evening Snacks',
     dinner: 'Dinner',
   };
   return map[mealType] || mealType;
+}
+
+export const IST_TIMEZONE = 'Asia/Kolkata';
+
+export function getIstDateStr(offsetDays = 0, baseMs = Date.now()) {
+  const shifted = new Date(baseMs + offsetDays * 86400000);
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: IST_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(shifted);
+  const get = (type) => parts.find((p) => p.type === type)?.value || '00';
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
+export function addDaysToDateStr(dateStr, offsetDays) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || ''))) return getIstDateStr(offsetDays);
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + offsetDays));
+  if (Number.isNaN(dt.getTime())) return getIstDateStr(offsetDays);
+  return dt.toISOString().slice(0, 10);
+}
+
+export function isWeekendDateStr(dateStr) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || ''))) return false;
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const day = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return day === 0 || day === 6;
+}
+
+export function formatIstTime(isoString) {
+  if (!isoString) return '—';
+  return new Date(isoString).toLocaleTimeString('en-IN', {
+    timeZone: IST_TIMEZONE,
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+export function formatIstTimeWindow(startsAt, endsAt) {
+  return `${formatIstTime(startsAt)} – ${formatIstTime(endsAt)} IST`;
+}
+
+export function formatDurationHours(hours) {
+  const n = Number(hours || 0);
+  const txt = Number.isInteger(n) ? String(n) : n.toFixed(1);
+  return `${txt} ${n === 1 ? 'hr' : 'hrs'}`;
+}
+
+export function formatPollCountdown(opensAtIso, closesAtIso, nowMs) {
+  const openMs = new Date(opensAtIso).getTime();
+  const closeMs = new Date(closesAtIso).getTime();
+  if (nowMs < openMs) {
+    const cd = formatCountdown(opensAtIso, nowMs);
+    return { state: 'upcoming', label: cd.label.replace(/^Locks in /, 'Opens in ') };
+  }
+  if (nowMs < closeMs) {
+    const cd = formatCountdown(closesAtIso, nowMs);
+    return { state: 'open', label: cd.label.replace(/^Locks in /, 'Closes in ') };
+  }
+  return { state: 'closed', label: 'Voting closed' };
+}
+
+export const FALLBACK_STANDARD_SCHEDULES = [
+  {
+    meal_type: 'breakfast',
+    display_name: 'Breakfast',
+    serving_summary: '7:30 AM – 9:30 AM (Weekends: 8:00 AM – 10:00 AM)',
+    cutoff_summary: '10:00 PM (previous night)',
+    poll_window_summary: '6:00 PM – 10:00 PM (previous day)',
+    poll_duration_hours: 4,
+    weekday_start_time: '07:30',
+    weekday_end_time: '09:30',
+    weekend_start_time: '08:00',
+    weekend_end_time: '10:00',
+    cutoff_day_offset: -1,
+    cutoff_time: '22:00',
+    poll_open_day_offset: -1,
+    poll_open_time: '18:00',
+    poll_close_day_offset: -1,
+    poll_close_time: '22:00',
+    credit_value_paise: 3000,
+    guest_price_paise: 4500,
+  },
+  {
+    meal_type: 'lunch',
+    display_name: 'Lunch',
+    serving_summary: '12:30 PM – 2:30 PM',
+    cutoff_summary: '9:00 AM (same day)',
+    poll_window_summary: '6:00 AM – 9:00 AM (same day)',
+    poll_duration_hours: 3,
+    weekday_start_time: '12:30',
+    weekday_end_time: '14:30',
+    weekend_start_time: '12:30',
+    weekend_end_time: '14:30',
+    cutoff_day_offset: 0,
+    cutoff_time: '09:00',
+    poll_open_day_offset: 0,
+    poll_open_time: '06:00',
+    poll_close_day_offset: 0,
+    poll_close_time: '09:00',
+    credit_value_paise: 4500,
+    guest_price_paise: 6000,
+  },
+  {
+    meal_type: 'snacks',
+    display_name: 'Evening Snacks',
+    serving_summary: '5:00 PM – 6:00 PM',
+    cutoff_summary: '2:30 PM (same day)',
+    poll_window_summary: '11:00 AM – 2:30 PM (same day)',
+    poll_duration_hours: 3.5,
+    weekday_start_time: '17:00',
+    weekday_end_time: '18:00',
+    weekend_start_time: '17:00',
+    weekend_end_time: '18:00',
+    cutoff_day_offset: 0,
+    cutoff_time: '14:30',
+    poll_open_day_offset: 0,
+    poll_open_time: '11:00',
+    poll_close_day_offset: 0,
+    poll_close_time: '14:30',
+    credit_value_paise: 2000,
+    guest_price_paise: 3000,
+  },
+  {
+    meal_type: 'dinner',
+    display_name: 'Dinner',
+    serving_summary: '8:00 PM – 10:00 PM',
+    cutoff_summary: '4:30 PM (same day)',
+    poll_window_summary: '1:00 PM – 4:30 PM (same day)',
+    poll_duration_hours: 3.5,
+    weekday_start_time: '20:00',
+    weekday_end_time: '22:00',
+    weekend_start_time: '20:00',
+    weekend_end_time: '22:00',
+    cutoff_day_offset: 0,
+    cutoff_time: '16:30',
+    poll_open_day_offset: 0,
+    poll_open_time: '13:00',
+    poll_close_day_offset: 0,
+    poll_close_time: '16:30',
+    credit_value_paise: 4500,
+    guest_price_paise: 6000,
+  },
+];
+
+export function getMealFormDefaults(dateStr, mealType, schedules = FALLBACK_STANDARD_SCHEDULES) {
+  const spec =
+    schedules.find((s) => s.meal_type === mealType) || FALLBACK_STANDARD_SCHEDULES[1];
+  const weekend = isWeekendDateStr(dateStr);
+  return {
+    startsTime: weekend ? spec.weekend_start_time : spec.weekday_start_time,
+    endsTime: weekend ? spec.weekend_end_time : spec.weekday_end_time,
+    cutoffDate: addDaysToDateStr(dateStr, spec.cutoff_day_offset),
+    cutoffTime: spec.cutoff_time,
+    creditRupees: String(Math.round(spec.credit_value_paise / 100)),
+    guestRupees: String(Math.round(spec.guest_price_paise / 100)),
+    isWeekend: weekend,
+  };
 }
 
 const MEAL_ORDER = { breakfast: 0, lunch: 1, snacks: 2, dinner: 3 };
@@ -63,9 +224,9 @@ export function groupMealsByDate(meals) {
 }
 
 export function formatTimeWindow(startsAt, endsAt) {
-  const opts = { hour: 'numeric', minute: '2-digit' };
-  const start = new Date(startsAt).toLocaleTimeString([], opts);
-  const end = new Date(endsAt).toLocaleTimeString([], opts);
+  const opts = { timeZone: IST_TIMEZONE, hour: 'numeric', minute: '2-digit', hour12: true };
+  const start = new Date(startsAt).toLocaleTimeString('en-IN', opts);
+  const end = new Date(endsAt).toLocaleTimeString('en-IN', opts);
   return `${start} – ${end}`;
 }
 
@@ -77,8 +238,17 @@ export function formatShortDate(dateStr) {
 export function formatTimestamp(isoString) {
   if (!isoString) return '—';
   const dt = new Date(isoString);
-  const datePart = dt.toLocaleDateString([], { month: 'short', day: 'numeric' });
-  const timePart = dt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const datePart = dt.toLocaleDateString('en-IN', {
+    timeZone: IST_TIMEZONE,
+    month: 'short',
+    day: 'numeric',
+  });
+  const timePart = dt.toLocaleTimeString('en-IN', {
+    timeZone: IST_TIMEZONE,
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
   return `${datePart} · ${timePart}`;
 }
 

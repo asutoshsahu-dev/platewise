@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from ..auth import create_meal_qr_token, require_student
 from ..database import ensure_utc, get_db, get_utc_now
 from ..models import CreditLedger, GuestPass, Meal, MealPreference, User
+from ..schedules import ist_today
 from ..schemas import (
     GuestPassCreateRequest,
     GuestPassOut,
@@ -45,7 +46,7 @@ def list_upcoming_meals(
     now_utc: datetime = Depends(get_utc_now),
 ) -> list[UpcomingMealOut]:
     effective_now = ensure_utc(now_utc)
-    today = effective_now.date()
+    today = ist_today(effective_now)
     # Student meal view strictly shows Today + Next 3 days (4 days total).
     last_date = today + timedelta(days=3)
     meals = (

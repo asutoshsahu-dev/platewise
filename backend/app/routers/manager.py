@@ -21,6 +21,7 @@ from ..models import (
     User,
     WasteLog,
 )
+from ..schedules import ist_today
 from ..schemas import (
     AnalyticsResponse,
     CheckinVerifyRequest,
@@ -62,7 +63,7 @@ def list_meals(
     if scope == "all":
         stmt = select(Meal).order_by(Meal.meal_date.desc(), Meal.starts_at.desc(), Meal.id.desc())
     else:
-        today = ensure_utc(now_utc).date()
+        today = ist_today(ensure_utc(now_utc))
         # Manager default schedule strictly shows 7 days (Today + next 6 days).
         end_date = today + timedelta(days=6)
         stmt = (
@@ -260,7 +261,7 @@ def get_forecast(
     db: Session = Depends(get_db),
     now_utc: datetime = Depends(get_utc_now),
 ) -> list[MealForecastItem]:
-    items = forecast_upcoming_meals(db, start_date=ensure_utc(now_utc).date(), days=days)
+    items = forecast_upcoming_meals(db, start_date=ist_today(ensure_utc(now_utc)), days=days)
     return [
         MealForecastItem(
             meal_id=item.meal_id,

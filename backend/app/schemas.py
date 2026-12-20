@@ -452,6 +452,30 @@ class AnalyticsResponse(BaseModel):
     top_skipped_meals: list[TopSkippedMealItem]
 
 
+# --- Standard Hostel Schedule ---
+
+
+class StandardSlotScheduleOut(BaseModel):
+    meal_type: MealType
+    display_name: str
+    serving_summary: str
+    cutoff_summary: str
+    poll_window_summary: str
+    poll_duration_hours: float
+    weekday_start_time: str
+    weekday_end_time: str
+    weekend_start_time: str
+    weekend_end_time: str
+    cutoff_day_offset: int
+    cutoff_time: str
+    poll_open_day_offset: int
+    poll_open_time: str
+    poll_close_day_offset: int
+    poll_close_time: str
+    credit_value_paise: int
+    guest_price_paise: int
+
+
 # --- Daily Meal Polls ---
 
 
@@ -459,14 +483,19 @@ class PollCreateRequest(BaseModel):
     meal_date: date
     meal_type: MealType
     title: str = Field(min_length=3, max_length=160)
-    closes_at: datetime
+    opens_at: datetime | None = None
+    closes_at: datetime | None = None
     options: list[str] = Field(min_length=2, max_length=6)
 
-    @field_validator("closes_at")
+    @field_validator("opens_at", "closes_at")
     @classmethod
-    def require_tz_aware_close(cls, value: datetime) -> datetime:
+    def require_tz_aware_poll_time(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
         if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError("closes_at must include timezone offset (e.g. 'Z' or '+05:30').")
+            raise ValueError(
+                "Poll timestamps must include timezone offset (e.g. 'Z' or '+05:30')."
+            )
         return value.astimezone(timezone.utc)
 
     @field_validator("title")
@@ -515,10 +544,17 @@ class PollOptionOut(BaseModel):
 class PollOut(BaseModel):
     id: int
     meal_date: date
+    poll_date: date
     meal_type: MealType
     title: str
+    opens_at: datetime
     closes_at: datetime
+    serving_starts_at: datetime
+    serving_ends_at: datetime
+    duration_hours: float
     status: Literal["open", "closed"]
+    window_state: Literal["upcoming", "open", "closed_time", "finalized"]
+    is_not_open_yet: bool
     is_locked: bool
     winning_option_id: int | None
     winning_label: str | None

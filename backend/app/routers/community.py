@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from ..auth import get_current_user, require_manager, require_student
 from ..database import ensure_utc, get_db, get_utc_now
 from ..models import Notification, User
+from ..schedules import get_standard_schedule_reference
 from ..schemas import (
     NotificationListResponse,
     NotificationOut,
@@ -23,6 +25,7 @@ from ..schemas import (
     SpecialRequestDecisionRequest,
     SpecialRequestFulfillRequest,
     SpecialRequestOut,
+    StandardSlotScheduleOut,
     format_paise_rupees,
 )
 from ..services.ledger import (
@@ -57,10 +60,17 @@ def _to_poll_out(view: PollView) -> PollOut:
     return PollOut(
         id=view.id,
         meal_date=view.meal_date,
+        poll_date=view.poll_date,
         meal_type=view.meal_type,
         title=view.title,
+        opens_at=view.opens_at,
         closes_at=view.closes_at,
+        serving_starts_at=view.serving_starts_at,
+        serving_ends_at=view.serving_ends_at,
+        duration_hours=view.duration_hours,
         status=view.status,
+        window_state=view.window_state,
+        is_not_open_yet=view.is_not_open_yet,
         is_locked=view.is_locked,
         winning_option_id=view.winning_option_id,
         winning_label=view.winning_label,
@@ -170,16 +180,26 @@ def mark_all_notifications_read(
     return {"updated": int(result.rowcount or 0)}
 
 
+# --- Standard Hostel Schedule ---
+
+
+@router.get("/schedules/standard", response_model=list[StandardSlotScheduleOut])
+def get_standard_schedules() -> list[StandardSlotScheduleOut]:
+    """Return canonical Indian hostel/PG meal serving, cutoff, and poll windows (IST)."""
+    return [StandardSlotScheduleOut(**item) for item in get_standard_schedule_reference()]
+
+
 # --- Daily Meal Polls ---
 
 
 @router.get("/polls", response_model=list[PollOut])
 def get_polls(
+    scope: Literal["today", "all"] = Query(default="today"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     now_utc: datetime = Depends(get_utc_now),
 ) -> list[PollOut]:
-    views = list_polls(db, current_user.id, now_utc=ensure_utc(now_utc))
+    views = list_polls(db, current_user.id, scope=scope, now_utc=ensure_utc(now_utc))
     return [_to_poll_out(v) for v in views]
 
 
@@ -197,8 +217,9 @@ def create_meal_poll(
             meal_date=payload.meal_date,
             meal_type=payload.meal_type,
             title=payload.title,
-            closes_at=payload.closes_at,
             option_labels=payload.options,
+            opens_at=payload.opens_at,
+            closes_at=payload.closes_at,
             now_utc=ensure_utc(now_utc),
         )
     except PollConflictError as exc:

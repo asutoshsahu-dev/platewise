@@ -1215,31 +1215,34 @@ def test_daily_meal_polls_notifications_and_tie_handling(env: dict[str, object])
     s1_token, _ = _register(client, "s1@platewise.test", role="student", name="Student 1")
     s2_token, _ = _register(client, "s2@platewise.test", role="student", name="Student 2")
 
+    # At 2026-12-20T10:00Z (15:30 IST), Today's Dinner poll window is open (13:00–16:30 IST).
     meal = _create_meal(
         client,
         mgr_token,
-        meal_date="2026-12-21",
-        meal_type="lunch",
+        meal_date="2026-12-20",
+        meal_type="dinner",
         menu_items="Old Default Menu",
-        starts_at="2026-12-21T07:00:00Z",
-        ends_at="2026-12-21T09:00:00Z",
-        cutoff_at="2026-12-21T05:00:00Z",
+        starts_at="2026-12-20T14:30:00Z",
+        ends_at="2026-12-20T16:30:00Z",
+        cutoff_at="2026-12-20T11:00:00Z",
     )
-    closes_at = datetime(2026, 12, 20, 15, 0, 0, tzinfo=timezone.utc)
+    closes_at = datetime(2026, 12, 20, 11, 0, 0, tzinfo=timezone.utc)
 
     created = client.post(
         "/api/manager/polls",
         headers=_auth_header(mgr_token),
         json={
-            "meal_date": "2026-12-21",
-            "meal_type": "lunch",
-            "title": "Pick tomorrow's lunch",
-            "closes_at": closes_at.isoformat(),
+            "meal_date": "2026-12-20",
+            "meal_type": "dinner",
+            "title": "Pick today's dinner",
             "options": ["Rajma Chawal", "Chole Bhature", "Paneer Pulao"],
         },
     )
     assert created.status_code == 201, created.text
     poll = created.json()
+    assert poll["closes_at"] == "2026-12-20T11:00:00Z"
+    assert poll["opens_at"] == "2026-12-20T07:30:00Z"
+    assert poll["window_state"] == "open"
     opts = poll["options"]
     assert len(opts) == 3
 
@@ -1248,10 +1251,9 @@ def test_daily_meal_polls_notifications_and_tie_handling(env: dict[str, object])
         "/api/manager/polls",
         headers=_auth_header(mgr_token),
         json={
-            "meal_date": "2026-12-21",
-            "meal_type": "lunch",
-            "title": "Duplicate lunch poll",
-            "closes_at": closes_at.isoformat(),
+            "meal_date": "2026-12-20",
+            "meal_type": "dinner",
+            "title": "Duplicate dinner poll",
             "options": ["A", "B"],
         },
     )
@@ -2022,3 +2024,200 @@ def test_account_profile_diet_preference_and_date_windows(
     # scope=all includes Day -1 and Day +7 too.
     mgr_all = client.get("/api/manager/meals?scope=all", headers=_auth_header(mgr_token)).json()
     assert len(mgr_all) == 6
+
+
+def test_ist_standard_meal_and_poll_windows(env: dict[str, object]) -> None:
+    """Verify standard Indian hostel IST serving, cutoff, today-only poll rules, and boundaries."""
+    from app.schedules import IST, get_meal_window_utc, get_poll_window_utc
+    from seed import seed_database
+
+    client: TestClient = env["client"]  # type: ignore[assignment]
+    clock: MutableClock = env["clock"]  # type: ignore[assignment]
+    session_factory: sessionmaker[Session] = env["SessionLocal"]  # type: ignore[assignment]
+
+    # 1. Public reference schedule returns all 4 canonical slots.
+    sched = client.get("/api/schedules/standard")
+    assert sched.status_code == 200
+    by_type = {row["meal_type"]: row for row in sched.json()}
+    assert list(by_type.keys()) == ["breakfast", "lunch", "snacks", "dinner"]
+    assert by_type["breakfast"]["poll_duration_hours"] == 4.0
+    assert by_type["lunch"]["poll_duration_hours"] == 3.0
+    assert by_type["snacks"]["poll_duration_hours"] == 3.5
+    assert by_type["dinner"]["poll_duration_hours"] == 3.5
+
+    # 2. Check weekday (Mon 2026-12-21) vs weekend (Sun 2026-12-20) Breakfast serving windows.
+    sun_bf = get_meal_window_utc(date(2026, 12, 20), "breakfast")
+    assert sun_bf.starts_at.astimezone(IST).strftime("%H:%M") == "08:00"
+    assert sun_bf.ends_at.astimezone(IST).strftime("%H:%M") == "10:00"
+    assert sun_bf.cutoff_at.astimezone(IST).strftime("%Y-%m-%d %H:%M") == "2026-12-19 22:00"
+
+    mon_bf = get_meal_window_utc(date(2026, 12, 21), "breakfast")
+    assert mon_bf.starts_at.astimezone(IST).strftime("%H:%M") == "07:30"
+    assert mon_bf.ends_at.astimezone(IST).strftime("%H:%M") == "09:30"
+    assert mon_bf.cutoff_at.astimezone(IST).strftime("%Y-%m-%d %H:%M") == "2026-12-20 22:00"
+
+    # Check Lunch, Evening Snacks, and Dinner canonical IST serving + cutoffs.
+    lunch = get_meal_window_utc(date(2026, 12, 20), "lunch")
+    assert lunch.starts_at.astimezone(IST).strftime("%H:%M") == "12:30"
+    assert lunch.ends_at.astimezone(IST).strftime("%H:%M") == "14:30"
+    assert lunch.cutoff_at.astimezone(IST).strftime("%Y-%m-%d %H:%M") == "2026-12-20 09:00"
+
+    snacks = get_meal_window_utc(date(2026, 12, 20), "snacks")
+    assert snacks.starts_at.astimezone(IST).strftime("%H:%M") == "17:00"
+    assert snacks.ends_at.astimezone(IST).strftime("%H:%M") == "18:00"
+    assert snacks.cutoff_at.astimezone(IST).strftime("%Y-%m-%d %H:%M") == "2026-12-20 14:30"
+
+    dinner = get_meal_window_utc(date(2026, 12, 20), "dinner")
+    assert dinner.starts_at.astimezone(IST).strftime("%H:%M") == "20:00"
+    assert dinner.ends_at.astimezone(IST).strftime("%H:%M") == "22:00"
+    assert dinner.cutoff_at.astimezone(IST).strftime("%Y-%m-%d %H:%M") == "2026-12-20 16:30"
+
+    # Check poll windows (IST) for all 4 slots.
+    bf_pw = get_poll_window_utc(date(2026, 12, 21), "breakfast")
+    assert bf_pw.opens_at.astimezone(IST).strftime("%Y-%m-%d %H:%M") == "2026-12-20 18:00"
+    assert bf_pw.closes_at.astimezone(IST).strftime("%Y-%m-%d %H:%M") == "2026-12-20 22:00"
+    lunch_pw = get_poll_window_utc(date(2026, 12, 20), "lunch")
+    assert lunch_pw.opens_at.astimezone(IST).strftime("%H:%M") == "06:00"
+    assert lunch_pw.closes_at.astimezone(IST).strftime("%H:%M") == "09:00"
+    snacks_pw = get_poll_window_utc(date(2026, 12, 20), "snacks")
+    assert snacks_pw.opens_at.astimezone(IST).strftime("%H:%M") == "11:00"
+    assert snacks_pw.closes_at.astimezone(IST).strftime("%H:%M") == "14:30"
+    dinner_pw = get_poll_window_utc(date(2026, 12, 20), "dinner")
+    assert dinner_pw.opens_at.astimezone(IST).strftime("%H:%M") == "13:00"
+    assert dinner_pw.closes_at.astimezone(IST).strftime("%H:%M") == "16:30"
+
+    # 3. Manager & Student API enforcement at 2026-12-20 15:30 IST (10:00Z).
+    mgr_token, _ = _register(client, "mgr@platewise.test", role="manager", name="Manager")
+    stu_token, _ = _register(client, "stu@platewise.test", role="student", name="Student")
+
+    # Reject non-today Lunch poll, today Breakfast poll, and custom off-window closes_at.
+    assert (
+        client.post(
+            "/api/manager/polls",
+            headers=_auth_header(mgr_token),
+            json={
+                "meal_date": "2026-12-21",
+                "meal_type": "lunch",
+                "title": "Future lunch",
+                "options": ["A", "B"],
+            },
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/manager/polls",
+            headers=_auth_header(mgr_token),
+            json={
+                "meal_date": "2026-12-20",
+                "meal_type": "breakfast",
+                "title": "Past breakfast",
+                "options": ["A", "B"],
+            },
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/manager/polls",
+            headers=_auth_header(mgr_token),
+            json={
+                "meal_date": "2026-12-20",
+                "meal_type": "dinner",
+                "title": "Wrong close dinner",
+                "closes_at": "2026-12-20T18:00:00+05:30",
+                "options": ["A", "B"],
+            },
+        ).status_code
+        == 400
+    )
+    # Already-closed Lunch poll window at 15:30 IST must fail with 400.
+    assert (
+        client.post(
+            "/api/manager/polls",
+            headers=_auth_header(mgr_token),
+            json={
+                "meal_date": "2026-12-20",
+                "meal_type": "lunch",
+                "title": "Late lunch poll",
+                "options": ["A", "B"],
+            },
+        ).status_code
+        == 400
+    )
+
+    # Create tomorrow's Breakfast poll (window runs TONIGHT 18:00–22:00 IST).
+    bf_poll = client.post(
+        "/api/manager/polls",
+        headers=_auth_header(mgr_token),
+        json={
+            "meal_date": "2026-12-21",
+            "meal_type": "breakfast",
+            "title": "Tomorrow breakfast",
+            "options": ["Masala Dosa", "Aloo Paratha"],
+        },
+    )
+    assert bf_poll.status_code == 201, bf_poll.text
+    bf_data = bf_poll.json()
+    assert bf_data["window_state"] == "upcoming"
+    assert bf_data["is_not_open_yet"] is True
+    assert bf_data["is_locked"] is True
+    assert bf_data["poll_date"] == "2026-12-20"
+    bf_opt = bf_data["options"][0]["id"]
+
+    # Voting 1s before opens_at (17:59:59 IST) returns 403.
+    clock.set(bf_pw.opens_at - timedelta(seconds=1))
+    assert (
+        client.post(
+            f"/api/polls/{bf_data['id']}/vote",
+            headers=_auth_header(stu_token),
+            json={"option_id": bf_opt},
+        ).status_code
+        == 403
+    )
+    # Voting exactly at opens_at (18:00:00 IST) succeeds (200).
+    clock.set(bf_pw.opens_at)
+    assert (
+        client.post(
+            f"/api/polls/{bf_data['id']}/vote",
+            headers=_auth_header(stu_token),
+            json={"option_id": bf_opt},
+        ).status_code
+        == 200
+    )
+    # Voting 1s before closes_at (21:59:59 IST) succeeds (200).
+    clock.set(bf_pw.closes_at - timedelta(seconds=1))
+    assert (
+        client.post(
+            f"/api/polls/{bf_data['id']}/vote",
+            headers=_auth_header(stu_token),
+            json={"option_id": bf_opt},
+        ).status_code
+        == 200
+    )
+    # Voting at closes_at (22:00:00 IST) returns 403.
+    clock.set(bf_pw.closes_at)
+    assert (
+        client.post(
+            f"/api/polls/{bf_data['id']}/vote",
+            headers=_auth_header(stu_token),
+            json={"option_id": bf_opt},
+        ).status_code
+        == 403
+    )
+
+    # 4. Seed creates today's 4 standard IST polls (lunch, snacks, dinner, tomorrow breakfast).
+    clock.set(datetime(2026, 12, 20, 4, 0, 0, tzinfo=timezone.utc))  # 09:30 IST
+    with session_factory() as db:
+        seed_database(db, base_now=clock.now())
+    today_polls = client.get("/api/polls", headers=_auth_header(stu_token)).json()
+    assert [p["meal_type"] for p in today_polls] == ["lunch", "snacks", "dinner", "breakfast"]
+    assert all(p["poll_date"] == "2026-12-20" for p in today_polls)
+    # At 09:30 IST, Lunch poll is closed_time while Snacks/Dinner/Breakfast are upcoming.
+    states = {p["meal_type"]: p["window_state"] for p in today_polls}
+    assert states == {
+        "lunch": "closed_time",
+        "snacks": "upcoming",
+        "dinner": "upcoming",
+        "breakfast": "upcoming",
+    }

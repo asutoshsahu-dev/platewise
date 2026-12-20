@@ -114,8 +114,10 @@ export const api = {
   markAllNotificationsRead: (token) =>
     apiRequest('/api/notifications/read-all', { method: 'POST', token }),
 
-  // Daily Meal Polls
-  getPolls: (token) => apiRequest('/api/polls', { token }),
+  // Standard Schedules & Daily Meal Polls
+  getStandardSchedules: () => apiRequest('/api/schedules/standard'),
+  getPolls: (token, scope = 'today') =>
+    apiRequest(`/api/polls?scope=${encodeURIComponent(scope)}`, { token }),
   createPoll: (token, payload) =>
     apiRequest('/api/manager/polls', { method: 'POST', token, body: payload }),
   votePoll: (token, pollId, optionId) =>

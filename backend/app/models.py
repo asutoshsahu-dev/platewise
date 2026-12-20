@@ -307,6 +307,7 @@ class MealPoll(Base):
             name="ck_meal_polls_type",
         ),
         CheckConstraint("status IN ('open', 'closed')", name="ck_meal_polls_status"),
+        CheckConstraint("opens_at < closes_at", name="ck_meal_polls_window"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -316,6 +317,7 @@ class MealPoll(Base):
     created_by: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
+    opens_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
     closes_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="open")
     winning_option_id: Mapped[int | None] = mapped_column(Integer, nullable=True)

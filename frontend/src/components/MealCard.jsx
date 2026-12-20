@@ -4,13 +4,14 @@ import {
   SKIP_REASON_LABELS,
   SKIP_REASON_OPTIONS,
   formatCountdown,
+  formatIstTime,
   formatMealType,
   formatRupeesWhole,
   formatTimeWindow,
 } from '../format';
 import { DayTagBadge } from './StatusPill';
 
-function MealSlotBadge({ mealType }) {
+export function MealSlotBadge({ mealType }) {
   const styles = {
     breakfast: { Icon: Sunrise, cls: 'bg-amber-50 text-amber-800 border-amber-200' },
     lunch: { Icon: Sun, cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
@@ -20,7 +21,7 @@ function MealSlotBadge({ mealType }) {
   const { Icon, cls } = styles[mealType] || styles.lunch;
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold uppercase tracking-wider ${cls}`}
+      className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-bold uppercase tracking-wider ${cls}`}
     >
       <Icon className="h-3.5 w-3.5" aria-hidden="true" />
       {formatMealType(mealType)}
@@ -73,6 +74,13 @@ export function MealCard({ meal, nowMs, isUpdating, onToggle, onShowQr }) {
       </div>
 
       <p className="mt-3 text-sm leading-relaxed text-stone-600">{meal.menu_items}</p>
+      <p className="mt-1.5 text-xs text-stone-500">
+        Opt-out cutoff:{' '}
+        <span className="font-medium tabular-nums text-stone-700">
+          {formatIstTime(meal.cutoff_at)} IST
+        </span>
+        {meal.meal_type === 'breakfast' ? ' (previous night)' : ''}
+      </p>
 
       {!isEating && meal.skip_reason && !showSkipForm && (
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-rose-200/80 bg-rose-50/70 px-3 py-2 text-xs text-rose-800">

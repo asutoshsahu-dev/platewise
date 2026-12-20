@@ -3,37 +3,54 @@ import { CalendarDays, Plus, Save } from 'lucide-react';
 import { api } from '../api';
 import { DayTagBadge } from '../components/StatusPill';
 import {
+  FALLBACK_STANDARD_SCHEDULES,
+  formatIstTime,
   formatMealType,
   formatRupeesFromPaise,
+  getIstDateStr,
+  getMealFormDefaults,
   groupMealsByDate,
   rupeesStringToPaise,
 } from '../format';
 
 function defaultDate() {
-  return new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  return getIstDateStr(1);
 }
 
 export function MenuManagerPage({ token }) {
   const [meals, setMeals] = useState([]);
+  const [schedules, setSchedules] = useState(FALLBACK_STANDARD_SCHEDULES);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState(null);
-  const [form, setForm] = useState({
-    mealDate: defaultDate(),
-    mealType: 'lunch',
-    menuItems: '',
-    creditRupees: '45',
-    guestRupees: '60',
-    dayTag: 'normal',
-    dietaryOptions: '',
-    startsTime: '12:30',
-    endsTime: '14:30',
-    cutoffTime: '10:30',
+  const [form, setForm] = useState(() => {
+    const initialDate = defaultDate();
+    const defs = getMealFormDefaults(initialDate, 'lunch');
+    return {
+      mealDate: initialDate,
+      mealType: 'lunch',
+      menuItems: '',
+      creditRupees: defs.creditRupees,
+      guestRupees: defs.guestRupees,
+      dayTag: 'normal',
+      dietaryOptions: '',
+      startsTime: defs.startsTime,
+      endsTime: defs.endsTime,
+      cutoffDate: defs.cutoffDate,
+      cutoffTime: defs.cutoffTime,
+    };
   });
   const [saving, setSaving] = useState(false);
 
   const loadMeals = useCallback(async () => {
     try {
-      setMeals(await api.getManagerMeals(token));
+      const [mealRows, scheduleRows] = await Promise.all([
+        api.getManagerMeals(token),
+        api.getStandardSchedules().catch(() => FALLBACK_STANDARD_SCHEDULES),
+      ]);
+      setMeals(mealRows);
+      if (Array.isArray(scheduleRows) && scheduleRows.length === 4) {
+        setSchedules(scheduleRows);
+      }
     } catch (err) {
       setNotice({ tone: 'rose', text: err.message || 'Failed to load meals.' });
     } finally {
@@ -44,6 +61,25 @@ export function MenuManagerPage({ token }) {
   useEffect(() => {
     loadMeals();
   }, [loadMeals]);
+
+  const applyStandardSlot = (nextDate, nextType) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
+      setForm((p) => ({ ...p, mealDate: nextDate, mealType: nextType }));
+      return;
+    }
+    const defs = getMealFormDefaults(nextDate, nextType, schedules);
+    setForm((p) => ({
+      ...p,
+      mealDate: nextDate,
+      mealType: nextType,
+      startsTime: defs.startsTime,
+      endsTime: defs.endsTime,
+      cutoffDate: defs.cutoffDate,
+      cutoffTime: defs.cutoffTime,
+      creditRupees: defs.creditRupees,
+      guestRupees: defs.guestRupees,
+    }));
+  };
 
   const handleCreate = async (event) => {
     event.preventDefault();
@@ -56,14 +92,14 @@ export function MenuManagerPage({ token }) {
     }
     setSaving(true);
     try {
-      const toIsoUtc = (dateStr, timeStr) => new Date(`${dateStr}T${timeStr}:00`).toISOString();
+      const toIsoIst = (dateStr, timeStr) => new Date(`${dateStr}T${timeStr}:00+05:30`).toISOString();
       await api.createMeal(token, {
         meal_date: form.mealDate,
         meal_type: form.mealType,
         menu_items: form.menuItems.trim(),
-        starts_at: toIsoUtc(form.mealDate, form.startsTime),
-        ends_at: toIsoUtc(form.mealDate, form.endsTime),
-        cutoff_at: toIsoUtc(form.mealDate, form.cutoffTime),
+        starts_at: toIsoIst(form.mealDate, form.startsTime),
+        ends_at: toIsoIst(form.mealDate, form.endsTime),
+        cutoff_at: toIsoIst(form.cutoffDate, form.cutoffTime),
         credit_value_paise: creditPaise,
         guest_price_paise: guestPaise,
         day_tag: form.dayTag,
@@ -133,7 +169,7 @@ export function MenuManagerPage({ token }) {
               type="date"
               required
               value={form.mealDate}
-              onChange={(e) => setForm((p) => ({ ...p, mealDate: e.target.value }))}
+              onChange={(e) => applyStandardSlot(e.target.value, form.mealType)}
               className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
             />
           </div>
@@ -144,12 +180,12 @@ export function MenuManagerPage({ token }) {
             <select
               id="m-type"
               value={form.mealType}
-              onChange={(e) => setForm((p) => ({ ...p, mealType: e.target.value }))}
+              onChange={(e) => applyStandardSlot(form.mealDate, e.target.value)}
               className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm"
             >
               <option value="breakfast">Breakfast</option>
               <option value="lunch">Lunch</option>
-              <option value="snacks">Snacks</option>
+              <option value="snacks">Evening Snacks</option>
               <option value="dinner">Dinner</option>
             </select>
           </div>
@@ -181,7 +217,7 @@ export function MenuManagerPage({ token }) {
           </div>
           <div>
             <label htmlFor="m-cutoff" className="block text-xs font-medium text-stone-600">
-              Cutoff Time
+              Cutoff (IST) {form.mealType === 'breakfast' ? '· Prev night' : '· Same day'}
             </label>
             <input
               id="m-cutoff"
@@ -310,6 +346,17 @@ export function MenuManagerPage({ token }) {
                       </span>
                     </div>
                     <p className="mt-1.5 text-sm text-stone-700">{m.menu_items}</p>
+                    <p className="mt-1 text-xs text-stone-500">
+                      Serving:{' '}
+                      <span className="tabular-nums text-stone-700">
+                        {formatIstTime(m.starts_at)} – {formatIstTime(m.ends_at)} IST
+                      </span>{' '}
+                      · Cutoff:{' '}
+                      <span className="tabular-nums font-medium text-stone-700">
+                        {formatIstTime(m.cutoff_at)} IST
+                      </span>
+                      {m.meal_type === 'breakfast' ? ' (prev night)' : ''}
+                    </p>
                     {m.dietary_options && (
                       <p className="mt-1 text-xs font-medium text-emerald-700">
                         Options: {m.dietary_options}
