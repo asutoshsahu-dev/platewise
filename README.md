@@ -11,7 +11,8 @@ Built with **FastAPI + SQLAlchemy + PostgreSQL/SQLite** on the backend and **Rea
 ## Key Features
 
 ### Core Meal & Wallet Engine
-- **Auth & 1-Click Recruiter Demo:** Email/password registration and login (`bcrypt` + typed `PyJWT`), password visibility toggles (`Eye` / `EyeOff`, independent on Password & Confirm Password), client + server `confirm_password` validation (`422` on mismatch), and instant **`Try Demo Student`** / **`Try Demo Manager`** buttons.
+- **Auth, Account Management & 1-Click Recruiter Demo:** Email/password registration and login (`bcrypt` + typed `PyJWT`), password visibility toggles (`Eye` / `EyeOff`, independent on Password & Confirm Password), client + server `confirm_password` validation (`422` on mismatch), and instant **`Try Demo Student`** / **`Try Demo Manager`** buttons. Users can click their profile button in the header to edit **Name**, **Hostel Block**, **Room No**, **Dietary / Cultural Food Preference** (`standard`, `vegetarian`, `eggetarian`, `jain`, `halal`, `vegan`, `sattvic`), and change password (`POST /api/auth/change-password`, disabled for shared demo accounts).
+- **Date Windows & Multi-Religion Occasional Meals:** Student `My Meals` (`GET /api/meals/upcoming`) strictly displays **Today + next 3 days (4 days total)**, while Manager `Prep Board` / `Menu Manager` (`GET /api/manager/meals`) defaults to **7 days (Today + next 6 days)** (`?scope=all` available for past-meal waste logging). Managers can tag meals with inclusive cultural/religious occasions (`hindu_festival`, `islamic_eid_ramadan`, `christian_festival`, `sikh_gurpurab`, `jain_paryushan`, `buddhist_vesak`, `regional_cultural`), an `occasion_label`, and `dietary_options` hints.
 - **Strict UTC Cutoff Enforcement:** Students toggle `Eating` ↔ `Skipping` before `cutoff_at`. The backend strictly enforces `UTC_NOW < meal.cutoff_at` (`403 Forbidden` at or after cutoff, including exact equality) with timezone-aware UTC storage on both PostgreSQL and SQLite (`UTCDateTime`).
 - **Structured Skip Reasons & Wellbeing Alerts:** Skipping lets students pick a reason (`going_home`, `eating_out`, `unwell_sick`, `fasting`, `exam_study`, `late_class_lab`, `menu_preference`, `other`) plus an optional note. Picking `unwell_sick` triggers a manager wellbeing notification and points the student to sick-care/infirmary support.
 - **Immutable Integer-Paise Credit Ledger:** Append-only `credit_ledger` table storing all money in integer paise (`4500` = `₹45.00`). Balance is always `SUM(delta_paise)` with ORM `before_update`/`before_delete` guards, idempotent no-op repeat toggles, exact net-credit reversals (safe even if `credit_value_paise` changes), post-check-in preference locks, and a non-negative wallet invariant.
@@ -92,7 +93,7 @@ platewise/
 │   │       └── welfare.py             # Charter, care requests & welfare summary
 │   ├── seed.py                        # Idempotent realistic hostel seed data
 │   ├── tests/
-│   │   └── test_platewise.py          # 26 pytest unit, API & concurrency tests
+│   │   └── test_platewise.py          # 27 pytest unit, API & concurrency tests
 │   ├── pytest.ini
 │   └── requirements.txt
 └── frontend/
@@ -105,6 +106,7 @@ platewise/
     │   │   ├── MobileBottomNav.jsx
     │   │   ├── NotificationBell.jsx
     │   │   ├── PasswordInput.jsx
+    │   │   ├── AccountModal.jsx
     │   │   ├── MealCard.jsx
     │   │   ├── MealQrModal.jsx
     │   │   ├── GuestPassModal.jsx
@@ -144,7 +146,7 @@ platewise/
 
 | Group | Endpoints |
 | :--- | :--- |
-| **Auth** | `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/demo` |
+| **Auth** | `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/demo`, `GET/PATCH /api/auth/me`, `POST /api/auth/change-password` |
 | **Meals & Wallet** | `GET /api/meals/upcoming`, `POST /api/meals/{id}/preference`, `GET /api/wallet`, `GET /api/guest-passes`, `POST /api/guest-passes`, `POST /api/guest-passes/{id}/cancel` |
 | **Wallet Top-Ups** | `GET/POST /api/wallet/topups`, `POST /api/wallet/topups/demo-instant` (demo only), `POST /api/wallet/topups/{id}/cancel`, `POST /api/manager/wallet/topups/{id}/review` |
 | **Manager Kitchen** | `GET/POST /api/manager/meals`, `PATCH /api/manager/meals/{id}`, `GET /api/manager/prep-summary`, `POST /api/manager/checkin/verify`, `POST /api/manager/checkin/emergency-walkin`, `GET /api/manager/forecast`, `POST /api/manager/waste`, `GET /api/manager/analytics` |
@@ -204,9 +206,10 @@ Open `http://127.0.0.1:5173/` (Vite proxies `/api` requests to `http://127.0.0.1
 ## Verification
 
 ```bash
-# Backend pytest suite (26 tests: cutoff, idempotency, reversal, concurrency,
+# Backend pytest suite (27 tests: cutoff, idempotency, reversal, concurrency,
 # guest passes, QR verification, WMA forecast, polls, special requests,
-# complaints escalation, care requests, skip reasons, medical guide, top-ups, confirm_password)
+# complaints escalation, care requests, skip reasons, medical guide, top-ups,
+# account management, multi-religion occasions, 4/7-day meal windows)
 pytest backend/tests/test_platewise.py
 
 # Backend lint check (ignoring FastAPI's standard B008 Depends() pattern)
@@ -217,7 +220,7 @@ npm run build --prefix frontend
 ```
 
 Latest verified results:
-- `pytest`: **`26 passed, 1 warning`** (upstream Starlette `httpx`/`httpx2` deprecation warning in `TestClient`)
+- `pytest`: **`27 passed, 1 warning`** (upstream Starlette `httpx`/`httpx2` deprecation warning in `TestClient`)
 - `ruff check --ignore B008`: **`All checks passed!`**
 - `vite build`: **`dist/` built cleanly**
 

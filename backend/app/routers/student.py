@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
@@ -45,11 +45,18 @@ def list_upcoming_meals(
     now_utc: datetime = Depends(get_utc_now),
 ) -> list[UpcomingMealOut]:
     effective_now = ensure_utc(now_utc)
+    today = effective_now.date()
+    # Student meal view strictly shows Today + Next 3 days (4 days total).
+    last_date = today + timedelta(days=3)
     meals = (
         db.execute(
             select(Meal)
-            .where(Meal.ends_at >= effective_now)
-            .order_by(Meal.starts_at.asc(), Meal.id.asc())
+            .where(
+                Meal.meal_date >= today,
+                Meal.meal_date <= last_date,
+                Meal.ends_at >= effective_now,
+            )
+            .order_by(Meal.meal_date.asc(), Meal.starts_at.asc(), Meal.id.asc())
         )
         .scalars()
         .all()
@@ -88,6 +95,9 @@ def list_upcoming_meals(
                 credit_value_paise=meal.credit_value_paise,
                 guest_price_paise=meal.guest_price_paise,
                 day_tag=meal.day_tag,
+                occasion_tag=meal.occasion_tag,
+                occasion_label=meal.occasion_label,
+                dietary_options=meal.dietary_options,
                 status=pref.status if pref is not None else "eating",
                 skip_reason=pref.skip_reason if pref is not None else None,
                 skip_note=pref.skip_note if pref is not None else None,

@@ -1,4 +1,4 @@
-import { LogOut, UtensilsCrossed } from 'lucide-react';
+import { LogOut, UserCircle2, UtensilsCrossed } from 'lucide-react';
 import { NotificationBell } from './NotificationBell';
 
 export function Navbar({
@@ -6,6 +6,7 @@ export function Navbar({
   tabs,
   activeTab,
   onSelectTab,
+  onOpenAccount,
   onLogout,
   notifications,
   onMarkNotifRead,
@@ -14,7 +15,7 @@ export function Navbar({
   return (
     <header className="sticky top-0 z-30 h-16 border-b border-stone-200 bg-white/90 backdrop-blur">
       <div
-        className={`mx-auto flex h-full items-center justify-between gap-3 px-4 sm:px-6 ${
+        className={`mx-auto flex h-full items-center justify-between gap-2 px-4 sm:px-6 ${
           user.role === 'manager' ? 'max-w-7xl' : 'max-w-5xl'
         }`}
       >
@@ -41,7 +42,7 @@ export function Navbar({
                 key={tab.id}
                 type="button"
                 onClick={() => onSelectTab(tab.id)}
-                className={`relative inline-flex min-h-[40px] shrink-0 whitespace-nowrap items-center gap-1 rounded-xl px-2.5 text-sm font-medium transition-colors ${
+                className={`relative inline-flex min-h-[40px] shrink-0 whitespace-nowrap items-center gap-1 rounded-xl px-2.5 text-[13px] font-medium transition-colors ${
                   active
                     ? 'bg-emerald-50 text-emerald-700'
                     : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900'
@@ -59,7 +60,7 @@ export function Navbar({
           })}
         </nav>
 
-        <div className="flex shrink-0 items-center gap-2.5">
+        <div className="flex shrink-0 items-center gap-2">
           <NotificationBell
             unreadCount={notifications?.unread_count ?? 0}
             items={notifications?.items ?? []}
@@ -67,13 +68,23 @@ export function Navbar({
             onMarkAllRead={onMarkAllNotifRead}
             onNavigate={onSelectTab}
           />
-          <div className="hidden whitespace-nowrap text-right xl:block">
-            <p className="text-sm font-medium leading-tight text-stone-900">{user.name}</p>
-            <p className="text-xs text-stone-500">
-              {user.hostel_block || (user.role === 'manager' ? 'Main Mess' : 'Resident')}
-              {user.room_no ? ` · ${user.room_no}` : ''}
-            </p>
-          </div>
+          <button
+            type="button"
+            onClick={onOpenAccount}
+            aria-label="Account settings"
+            className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-stone-200 bg-white px-2 text-left transition-colors hover:border-stone-300 hover:bg-stone-50"
+          >
+            <UserCircle2 className="h-5 w-5 shrink-0 text-stone-600" aria-hidden="true" />
+            <span className="hidden 2xl:block">
+              <span className="block text-sm font-medium leading-tight text-stone-900">
+                {user.name}
+              </span>
+              <span className="block text-xs text-stone-500">
+                {user.hostel_block || (user.role === 'manager' ? 'Main Mess' : 'Resident')}
+                {user.room_no ? ` · ${user.room_no}` : ''}
+              </span>
+            </span>
+          </button>
           <button
             type="button"
             onClick={onLogout}

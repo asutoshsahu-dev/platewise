@@ -31,7 +31,7 @@ export function AnalyticsPage({ token }) {
       const [fc, an, mealList] = await Promise.all([
         api.getForecast(token, 7),
         api.getAnalytics(token),
-        api.getManagerMeals(token),
+        api.getManagerMeals(token, 'all'),
       ]);
       setForecast(fc);
       setAnalytics(an);

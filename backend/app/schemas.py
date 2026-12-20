@@ -14,6 +14,25 @@ EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 Role = Literal["student", "manager"]
 MealType = Literal["breakfast", "lunch", "snacks", "dinner"]
 DayTag = Literal["normal", "exam_week", "holiday"]
+DietaryPreference = Literal[
+    "standard",
+    "vegetarian",
+    "eggetarian",
+    "jain",
+    "halal",
+    "vegan",
+    "sattvic",
+]
+OccasionTag = Literal[
+    "none",
+    "hindu_festival",
+    "islamic_eid_ramadan",
+    "christian_festival",
+    "sikh_gurpurab",
+    "jain_paryushan",
+    "buddhist_vesak",
+    "regional_cultural",
+]
 PreferenceStatus = Literal["eating", "skipped"]
 
 
@@ -89,8 +108,54 @@ class UserOut(BaseModel):
     role: Role
     hostel_block: str | None
     room_no: str | None
+    dietary_preference: DietaryPreference = "standard"
     is_demo: bool
     created_at: datetime
+
+
+class ProfileUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    hostel_block: str | None = Field(default=None, max_length=30)
+    room_no: str | None = Field(default=None, max_length=20)
+    dietary_preference: DietaryPreference | None = None
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Name cannot be blank.")
+        return cleaned
+
+    @field_validator("hostel_block", "room_no")
+    @classmethod
+    def strip_optional(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip() or None
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=72)
+    new_password: str = Field(min_length=6, max_length=72)
+    confirm_new_password: str = Field(min_length=1, max_length=72)
+
+    @field_validator("new_password")
+    @classmethod
+    def check_new_bcrypt_len(cls, value: str) -> str:
+        if len(value.encode("utf-8")) > 72:
+            raise ValueError("New password must be at most 72 UTF-8 bytes.")
+        return value
+
+    @model_validator(mode="after")
+    def match_new_passwords(self) -> ChangePasswordRequest:
+        if self.new_password != self.confirm_new_password:
+            raise ValueError("New passwords do not match.")
+        if self.current_password == self.new_password:
+            raise ValueError("New password must be different from current password.")
+        return self
 
 
 class AuthResponse(BaseModel):
@@ -112,6 +177,16 @@ class MealCreateRequest(BaseModel):
     credit_value_paise: int = Field(gt=0)
     guest_price_paise: int = Field(gt=0)
     day_tag: DayTag = "normal"
+    occasion_tag: OccasionTag = "none"
+    occasion_label: str | None = Field(default=None, max_length=100)
+    dietary_options: str | None = Field(default=None, max_length=120)
+
+    @field_validator("occasion_label", "dietary_options")
+    @classmethod
+    def strip_occasion_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip() or None
 
     @field_validator("starts_at", "ends_at", "cutoff_at")
     @classmethod
@@ -142,6 +217,9 @@ class MealOut(BaseModel):
     credit_value_paise: int
     guest_price_paise: int
     day_tag: DayTag
+    occasion_tag: OccasionTag = "none"
+    occasion_label: str | None = None
+    dietary_options: str | None = None
 
 
 class MealUpdateRequest(BaseModel):
@@ -149,6 +227,16 @@ class MealUpdateRequest(BaseModel):
     credit_value_paise: int | None = Field(default=None, gt=0)
     guest_price_paise: int | None = Field(default=None, gt=0)
     day_tag: DayTag | None = None
+    occasion_tag: OccasionTag | None = None
+    occasion_label: str | None = Field(default=None, max_length=100)
+    dietary_options: str | None = Field(default=None, max_length=120)
+
+    @field_validator("occasion_label", "dietary_options")
+    @classmethod
+    def strip_upd_occasion_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip() or None
 
     @field_validator("menu_items")
     @classmethod

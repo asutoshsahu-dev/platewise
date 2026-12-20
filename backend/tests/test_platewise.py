@@ -1146,9 +1146,14 @@ def test_ui_support_endpoints_and_seed_idempotency(env: dict[str, object]) -> No
     assert len(passes.json()) == 1
     assert passes.json()[0]["guest_name"] == "Rohan Verma"
 
+    # Default manager meal list returns 7-day window (28 meals); scope=all returns all 84.
     meals = client.get("/api/manager/meals", headers=mgr_headers)
     assert meals.status_code == 200
-    assert len(meals.json()) == 84
+    assert len(meals.json()) == 28
+
+    all_meals = client.get("/api/manager/meals?scope=all", headers=mgr_headers)
+    assert all_meals.status_code == 200
+    assert len(all_meals.json()) == 84
 
     target_id = meals.json()[0]["id"]
     patched = client.patch(
@@ -1868,3 +1873,150 @@ def test_wallet_topup_requests_demo_guard_and_manager_approval(env: dict[str, ob
     )
     assert rej.status_code == 200 and rej.json()["status"] == "rejected"
     assert client.get("/api/wallet", headers=_auth_header(stu_token)).json()["balance_paise"] == 25000
+
+
+def test_account_profile_multi_religion_occasions_and_date_windows(
+    env: dict[str, object],
+) -> None:
+    """Verify profile edits, password change, occasion tags, Student 4-day & Manager 7-day views."""
+    client: TestClient = env["client"]  # type: ignore[assignment]
+    clock: MutableClock = env["clock"]  # type: ignore[assignment]
+    mgr_token, _ = _register(client, "mgr@platewise.test", role="manager", name="Manager")
+    stu_token, _ = _register(
+        client, "stu@platewise.test", role="student", name="Initial Name", password="OldPassword1"
+    )
+    demo_token = client.post("/api/auth/demo", json={"role": "student"}).json()["access_token"]
+
+    # Profile update persists name, block, room, and dietary preference.
+    me = client.patch(
+        "/api/auth/me",
+        headers=_auth_header(stu_token),
+        json={
+            "name": "Updated Student",
+            "hostel_block": "Block C",
+            "room_no": "305",
+            "dietary_preference": "jain",
+        },
+    )
+    assert me.status_code == 200
+    assert me.json()["name"] == "Updated Student"
+    assert me.json()["hostel_block"] == "Block C"
+    assert me.json()["room_no"] == "305"
+    assert me.json()["dietary_preference"] == "jain"
+    assert client.get("/api/auth/me", headers=_auth_header(stu_token)).json()["name"] == "Updated Student"
+
+    # Password change guards: demo blocked (403), wrong current (401), mismatch (422).
+    assert (
+        client.post(
+            "/api/auth/change-password",
+            headers=_auth_header(demo_token),
+            json={
+                "current_password": "any",
+                "new_password": "NewPassword1",
+                "confirm_new_password": "NewPassword1",
+            },
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/auth/change-password",
+            headers=_auth_header(stu_token),
+            json={
+                "current_password": "WrongPassword",
+                "new_password": "NewPassword1",
+                "confirm_new_password": "NewPassword1",
+            },
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            "/api/auth/change-password",
+            headers=_auth_header(stu_token),
+            json={
+                "current_password": "OldPassword1",
+                "new_password": "NewPassword1",
+                "confirm_new_password": "NewPassword2",
+            },
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/api/auth/change-password",
+            headers=_auth_header(stu_token),
+            json={
+                "current_password": "OldPassword1",
+                "new_password": "NewPassword1",
+                "confirm_new_password": "NewPassword1",
+            },
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            "/api/auth/login",
+            json={"email": "stu@platewise.test", "password": "OldPassword1"},
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            "/api/auth/login",
+            json={"email": "stu@platewise.test", "password": "NewPassword1"},
+        ).status_code
+        == 200
+    )
+
+    # Create meals across Day -1, 0, +3, +4, +6, +7 relative to clock.now() (2026-12-20).
+    base_day = clock.now().date()
+    for offset, occ_tag, occ_label in (
+        (-1, "none", None),
+        (0, "hindu_festival", "Rath Yatra Special"),
+        (3, "islamic_eid_ramadan", "Eid Mubarak Biryani"),
+        (4, "christian_festival", "Christmas Cake"),
+        (6, "sikh_gurpurab", "Gurpurab Langar"),
+        (7, "none", None),
+    ):
+        d = base_day + timedelta(days=offset)
+        resp = client.post(
+            "/api/manager/meals",
+            headers=_auth_header(mgr_token),
+            json={
+                "meal_date": d.isoformat(),
+                "meal_type": "lunch",
+                "menu_items": f"Meal {offset}",
+                "starts_at": f"{d.isoformat()}T12:30:00Z",
+                "ends_at": f"{d.isoformat()}T14:30:00Z",
+                "cutoff_at": f"{d.isoformat()}T10:30:00Z",
+                "credit_value_paise": 4500,
+                "guest_price_paise": 6000,
+                "occasion_tag": occ_tag,
+                "occasion_label": occ_label,
+                "dietary_options": "Veg · Halal · Jain" if occ_label else None,
+            },
+        )
+        assert resp.status_code == 201, resp.text
+
+    # Student sees STRICTLY Today + Next 3 days (offsets 0 and 3).
+    stu_meals = client.get("/api/meals/upcoming", headers=_auth_header(stu_token)).json()
+    assert [m["meal_date"] for m in stu_meals] == [
+        base_day.isoformat(),
+        (base_day + timedelta(days=3)).isoformat(),
+    ]
+    assert stu_meals[0]["occasion_tag"] == "hindu_festival"
+    assert stu_meals[0]["occasion_label"] == "Rath Yatra Special"
+    assert stu_meals[1]["occasion_tag"] == "islamic_eid_ramadan"
+
+    # Manager default schedule sees STRICTLY 7 days (Today + next 6 days: offsets 0, 3, 4, 6).
+    mgr_7 = client.get("/api/manager/meals", headers=_auth_header(mgr_token)).json()
+    assert [m["meal_date"] for m in mgr_7] == [
+        base_day.isoformat(),
+        (base_day + timedelta(days=3)).isoformat(),
+        (base_day + timedelta(days=4)).isoformat(),
+        (base_day + timedelta(days=6)).isoformat(),
+    ]
+    # scope=all includes Day -1 and Day +7 too.
+    mgr_all = client.get("/api/manager/meals?scope=all", headers=_auth_header(mgr_token)).json()
+    assert len(mgr_all) == 6

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { QrCode, RefreshCw, Users, Utensils } from 'lucide-react';
 import { api } from '../api';
-import { DayTagBadge } from '../components/StatusPill';
+import { DayTagBadge, OccasionBadge } from '../components/StatusPill';
 import { formatMealType, formatShortDate, formatTimeWindow } from '../format';
 
 export function ManagerPrepBoard({ token, onOpenScanner }) {
@@ -49,8 +49,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
   const selectedMeal = meals.find((m) => m.id === selectedMealId) ?? null;
   const upcomingMeals = meals
     .filter((m) => new Date(m.ends_at).getTime() >= Date.now())
-    .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at))
-    .slice(0, 6);
+    .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
 
   const servedPct =
     summary && summary.plates_to_cook > 0
@@ -203,14 +202,21 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                   {formatTimeWindow(selectedMeal.starts_at, selectedMeal.ends_at)})
                 </h2>
                 <DayTagBadge tag={selectedMeal.day_tag} />
+                <OccasionBadge
+                  tag={selectedMeal.occasion_tag}
+                  label={selectedMeal.occasion_label}
+                />
               </div>
-              <p className="mt-1.5 text-sm text-stone-600">{selectedMeal.menu_items}</p>
+              <p className="mt-1.5 text-sm text-stone-600">
+                {selectedMeal.menu_items}
+                {selectedMeal.dietary_options ? ` · Options: ${selectedMeal.dietary_options}` : ''}
+              </p>
             </section>
           )}
 
           {upcomingMeals.length > 0 && (
             <section className="mt-6">
-              <h2 className="text-lg font-semibold text-stone-900">Upcoming Schedule</h2>
+              <h2 className="text-lg font-semibold text-stone-900">7-Day Schedule</h2>
               <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {upcomingMeals.map((m) => (
                   <button

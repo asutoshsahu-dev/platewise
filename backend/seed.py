@@ -154,6 +154,26 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                         ends_at = now + timedelta(hours=7)
                     menu_options = MENU_CATALOG[meal_type]
                     menu = menu_options[(meal_day.toordinal() + slot_idx) % len(menu_options)]
+                    occasion_tag = "none"
+                    occasion_label = None
+                    dietary_options = None
+                    if offset == 1 and meal_type == "lunch":
+                        occasion_tag = "hindu_festival"
+                        occasion_label = "Festive Sattvic Special"
+                        dietary_options = "Veg · Jain · Sattvic"
+                    elif offset == 2 and meal_type == "dinner":
+                        occasion_tag = "islamic_eid_ramadan"
+                        occasion_label = "Eid Special — Sheer Khurma & Biryani"
+                        dietary_options = "Halal · Veg Option"
+                    elif offset == 3 and meal_type == "dinner":
+                        occasion_tag = "christian_festival"
+                        occasion_label = "Christmas Special — Plum Cake & Feast"
+                        dietary_options = "Veg · Eggetarian · Halal"
+                    elif offset == 5 and meal_type == "lunch":
+                        occasion_tag = "sikh_gurpurab"
+                        occasion_label = "Gurpurab Langar-Style Thali"
+                        dietary_options = "Veg · Community Meal"
+
                     meal = Meal(
                         meal_date=meal_day,
                         meal_type=meal_type,
@@ -164,6 +184,9 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                         credit_value_paise=credit_p,
                         guest_price_paise=guest_p,
                         day_tag=day_tag,
+                        occasion_tag=occasion_tag,
+                        occasion_label=occasion_label,
+                        dietary_options=dietary_options,
                     )
                     db.add(meal)
                     db.flush()

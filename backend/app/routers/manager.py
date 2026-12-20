@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import desc, func, select
@@ -53,16 +54,23 @@ router = APIRouter(prefix="/api/manager", tags=["manager"])
 
 @router.get("/meals", response_model=list[MealOut])
 def list_meals(
+    scope: Literal["upcoming_7", "all"] = Query(default="upcoming_7"),
     _manager: User = Depends(require_manager),
     db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
 ) -> list[MealOut]:
-    meals = (
-        db.execute(
-            select(Meal).order_by(Meal.meal_date.desc(), Meal.starts_at.desc(), Meal.id.desc())
+    if scope == "all":
+        stmt = select(Meal).order_by(Meal.meal_date.desc(), Meal.starts_at.desc(), Meal.id.desc())
+    else:
+        today = ensure_utc(now_utc).date()
+        # Manager default schedule strictly shows 7 days (Today + next 6 days).
+        end_date = today + timedelta(days=6)
+        stmt = (
+            select(Meal)
+            .where(Meal.meal_date >= today, Meal.meal_date <= end_date)
+            .order_by(Meal.meal_date.asc(), Meal.starts_at.asc(), Meal.id.asc())
         )
-        .scalars()
-        .all()
-    )
+    meals = db.execute(stmt).scalars().all()
     return [MealOut.model_validate(meal) for meal in meals]
 
 
@@ -82,6 +90,9 @@ def create_meal(
         credit_value_paise=payload.credit_value_paise,
         guest_price_paise=payload.guest_price_paise,
         day_tag=payload.day_tag,
+        occasion_tag=payload.occasion_tag,
+        occasion_label=payload.occasion_label,
+        dietary_options=payload.dietary_options,
     )
     db.add(meal)
     try:
@@ -115,6 +126,13 @@ def update_meal(
         meal.guest_price_paise = payload.guest_price_paise
     if payload.day_tag is not None:
         meal.day_tag = payload.day_tag
+    provided = payload.model_fields_set
+    if "occasion_tag" in provided and payload.occasion_tag is not None:
+        meal.occasion_tag = payload.occasion_tag
+    if "occasion_label" in provided:
+        meal.occasion_label = payload.occasion_label
+    if "dietary_options" in provided:
+        meal.dietary_options = payload.dietary_options
 
     db.commit()
     db.refresh(meal)

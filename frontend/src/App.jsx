@@ -12,6 +12,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { api } from './api';
+import { AccountModal } from './components/AccountModal';
 import { MealQrModal } from './components/MealQrModal';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { Navbar } from './components/Navbar';
@@ -29,11 +30,12 @@ import { StudentMyQrView } from './pages/StudentMyQrView';
 import { WalletPage } from './pages/WalletPage';
 
 export default function App() {
-  const { user, token, isAuthenticated, logout } = useAuth();
+  const { user, token, isAuthenticated, updateUser, logout } = useAuth();
   const [studentTab, setStudentTab] = useState('meals');
   const [managerTab, setManagerTab] = useState('prep');
   const [scannerMealId, setScannerMealId] = useState(null);
   const [qrModalMeal, setQrModalMeal] = useState(null);
+  const [showAccountModal, setShowAccountModal] = useState(false);
   const [notifications, setNotifications] = useState({ unread_count: 0, items: [] });
 
   const loadNotifications = useCallback(async () => {
@@ -137,6 +139,7 @@ export default function App() {
         tabs={tabs}
         activeTab={activeTab}
         onSelectTab={onSelectTab}
+        onOpenAccount={() => setShowAccountModal(true)}
         onLogout={logout}
         notifications={notifications}
         onMarkNotifRead={handleMarkNotifRead}
@@ -216,6 +219,14 @@ export default function App() {
 
       <MobileBottomNav tabs={tabs} activeTab={activeTab} onSelectTab={onSelectTab} />
       {qrModalMeal && <MealQrModal meal={qrModalMeal} onClose={() => setQrModalMeal(null)} />}
+      {showAccountModal && (
+        <AccountModal
+          token={token}
+          user={user}
+          onUserUpdated={updateUser}
+          onClose={() => setShowAccountModal(false)}
+        />
+      )}
     </div>
   );
 }

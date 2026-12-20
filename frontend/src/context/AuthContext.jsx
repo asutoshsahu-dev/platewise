@@ -45,6 +45,19 @@ export function AuthProvider({ children }) {
     [persist],
   );
 
+  const updateUser = useCallback((nextUser) => {
+    setSession((prev) => {
+      if (!prev) return prev;
+      const updated = { ...prev, user: nextUser };
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      } catch {
+        // Ignore storage quota errors.
+      }
+      return updated;
+    });
+  }, []);
+
   const logout = useCallback(() => {
     setSession(null);
     try {
@@ -62,9 +75,10 @@ export function AuthProvider({ children }) {
       login,
       register,
       demoLogin,
+      updateUser,
       logout,
     }),
-    [session, login, register, demoLogin, logout],
+    [session, login, register, demoLogin, updateUser, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

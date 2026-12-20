@@ -84,7 +84,7 @@ export function StudentDashboard({ token, onShowQr, onBalanceChange }) {
             Today&apos;s Meals
           </h1>
           <p className="mt-0.5 text-sm text-stone-600">
-            Toggle before cutoff to earn meal rebate credits in your ledger.
+            Showing Today + next 3 days. Toggle before cutoff to earn meal rebate credits.
           </p>
         </div>
 

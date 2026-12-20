@@ -51,6 +51,11 @@ export const api = {
   register: (payload) => apiRequest('/api/auth/register', { method: 'POST', body: payload }),
   login: (payload) => apiRequest('/api/auth/login', { method: 'POST', body: payload }),
   demoLogin: (role) => apiRequest('/api/auth/demo', { method: 'POST', body: { role } }),
+  getMe: (token) => apiRequest('/api/auth/me', { token }),
+  updateProfile: (token, payload) =>
+    apiRequest('/api/auth/me', { method: 'PATCH', token, body: payload }),
+  changePassword: (token, payload) =>
+    apiRequest('/api/auth/change-password', { method: 'POST', token, body: payload }),
 
   // Student
   getUpcomingMeals: (token) => apiRequest('/api/meals/upcoming', { token }),
@@ -76,7 +81,8 @@ export const api = {
     apiRequest(`/api/guest-passes/${passId}/cancel`, { method: 'POST', token }),
 
   // Manager
-  getManagerMeals: (token) => apiRequest('/api/manager/meals', { token }),
+  getManagerMeals: (token, scope = 'upcoming_7') =>
+    apiRequest(`/api/manager/meals?scope=${encodeURIComponent(scope)}`, { token }),
   createMeal: (token, payload) =>
     apiRequest('/api/manager/meals', { method: 'POST', token, body: payload }),
   updateMeal: (token, mealId, payload) =>
