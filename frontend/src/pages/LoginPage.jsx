@@ -11,7 +11,7 @@ function getUtf8ByteLength(value) {
 }
 
 export function LoginPage() {
-  const { login, register, demoLogin } = useAuth();
+  const { login, register, demoLogin, authNotice, clearAuthNotice } = useAuth();
   const [mode, setMode] = useState('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -29,6 +29,7 @@ export function LoginPage() {
     setConfirmPassword('');
     setFieldErrors({});
     setError('');
+    clearAuthNotice?.();
   };
 
   const liveConfirmError =
@@ -140,6 +141,15 @@ export function LoginPage() {
               ]}
             />
           </div>
+
+          {authNotice && !error && (
+            <p
+              role="status"
+              className="mb-4 rounded-2xl border border-amber-500/25 bg-amber-500/12 px-3.5 py-2.5 text-xs font-semibold text-amber-800 backdrop-blur-sm"
+            >
+              {authNotice}
+            </p>
+          )}
 
           <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
             {mode === 'register' && (

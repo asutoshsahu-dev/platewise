@@ -61,7 +61,8 @@ def _build_transfer_view(db: Session, transfer: MealTransfer) -> MealTransferVie
     meal = db.get(Meal, transfer.meal_id)
     sender = db.get(User, transfer.from_user_id)
     recipient = db.get(User, transfer.to_user_id)
-    assert meal is not None and sender is not None and recipient is not None
+    if meal is None or sender is None or recipient is None:
+        raise NotFoundError("Referenced meal or user record not found.")
     return MealTransferView(
         transfer=transfer,
         meal=meal,
@@ -156,7 +157,7 @@ def create_meal_transfer(
         if recipient.id == from_user_id:
             raise InvalidStateError("You cannot transfer a meal to yourself.")
 
-        transfer_code = f"MT-{secrets.token_hex(6).upper()}"
+        transfer_code = f"MT-{secrets.token_hex(12).upper()}"
         transfer = MealTransfer(
             meal_id=meal_id,
             from_user_id=from_user_id,
@@ -201,7 +202,11 @@ def cancel_meal_transfer(
     effective_now = ensure_utc(now_utc or datetime.now(timezone.utc))
     try:
         acquire_user_write_lock(db, from_user_id)
-        transfer = db.get(MealTransfer, transfer_id)
+        transfer_stmt = select(MealTransfer).where(MealTransfer.id == transfer_id)
+        bind = db.get_bind()
+        if bind is not None and bind.dialect.name == "postgresql":
+            transfer_stmt = transfer_stmt.with_for_update()
+        transfer = db.execute(transfer_stmt).scalar_one_or_none()
         if transfer is None:
             raise NotFoundError("Meal transfer not found.")
         if transfer.from_user_id != from_user_id:
@@ -420,7 +425,8 @@ def update_surplus_alert_status(
     if alert is None:
         raise NotFoundError("Surplus alert not found.")
     meal = db.get(Meal, alert.meal_id)
-    assert meal is not None
+    if meal is None:
+        raise NotFoundError("Referenced meal not found.")
     alert.status = new_status
     alert.updated_at = effective_now
     db.commit()

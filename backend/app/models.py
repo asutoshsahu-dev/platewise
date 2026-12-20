@@ -11,6 +11,7 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
@@ -20,7 +21,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from .database import Base, UTCDateTime, get_utc_now
+from .database import Base, UTCDateTime, utc_now_default
 
 VALID_ROLES = ("student", "manager")
 VALID_DIET_PREFERENCES = ("veg", "non_veg", "eggetarian", "jain")
@@ -117,7 +118,7 @@ class User(Base):
     phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
     diet_preference: Mapped[str | None] = mapped_column(String(20), nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
 
     preferences: Mapped[list[MealPreference]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
@@ -167,6 +168,7 @@ class MealPreference(Base):
             "'exam_study', 'late_class_lab', 'menu_preference', 'other')",
             name="ck_meal_preferences_skip_reason",
         ),
+        Index("ix_meal_preferences_meal_status", "meal_id", "status"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -179,7 +181,7 @@ class MealPreference(Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False)
     skip_reason: Mapped[str | None] = mapped_column(String(30), nullable=True)
     skip_note: Mapped[str | None] = mapped_column(Text, nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
 
     user: Mapped[User] = relationship(back_populates="preferences")
 
@@ -196,6 +198,7 @@ class CreditLedger(Base):
             "'special_request_refund', 'missed_meal_compensation', 'wallet_topup')",
             name="ck_credit_ledger_tx_type",
         ),
+        Index("ix_credit_ledger_user_created", "user_id", "created_at"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -208,7 +211,7 @@ class CreditLedger(Base):
     delta_paise: Mapped[int] = mapped_column(Integer, nullable=False)
     tx_type: Mapped[str] = mapped_column(String(30), nullable=False)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
 
     user: Mapped[User] = relationship(back_populates="ledger_entries")
 
@@ -242,7 +245,7 @@ class GuestPass(Base):
     guest_name: Mapped[str] = mapped_column(String(100), nullable=False)
     pass_code: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
-    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
     used_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 
@@ -281,7 +284,7 @@ class MealCheckin(Base):
         Integer, ForeignKey("meal_transfers.id", ondelete="CASCADE"), nullable=True
     )
     checkin_type: Mapped[str] = mapped_column(String(20), nullable=False)
-    checked_in_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    checked_in_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
 
 
 class MealTransfer(Base):
@@ -313,7 +316,7 @@ class MealTransfer(Base):
     purpose: Mapped[str] = mapped_column(String(20), nullable=False, default="friend_eating")
     note: Mapped[str | None] = mapped_column(String(200), nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
-    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
     used_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 
@@ -346,8 +349,8 @@ class SurplusAlert(Base):
     contact_phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
     pickup_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="alerted")
-    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
-    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
 
 
 class WasteLog(Base):
@@ -367,7 +370,7 @@ class WasteLog(Base):
     logged_by: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
-    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
 
 
 class MealPoll(Base):
@@ -396,7 +399,7 @@ class MealPoll(Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="open")
     winning_option_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     auto_closed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
     closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
     options: Mapped[list[MealPollOption]] = relationship(
@@ -437,8 +440,8 @@ class MealPollVote(Base):
     user_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
-    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
 
 
 class SpecialMealRequest(Base):
@@ -476,12 +479,12 @@ class SpecialMealRequest(Base):
     manager_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     not_prepared_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
     decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     paid_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     prepared_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     refunded_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
 
 
 class Notification(Base):
@@ -498,7 +501,7 @@ class Notification(Base):
     message: Mapped[str] = mapped_column(Text, nullable=False)
     is_read: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
     related_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
 
 
 class EscalationSettings(Base):
@@ -532,7 +535,7 @@ class EscalationSettings(Base):
         default="https://food.odisha.gov.in",
     )
     escalation_hours: Mapped[int] = mapped_column(Integer, nullable=False, default=24)
-    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
 
 
 class Complaint(Base):
@@ -570,8 +573,8 @@ class Complaint(Base):
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="open")
     manager_response: Mapped[str | None] = mapped_column(Text, nullable=True)
     escalation_note: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
-    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
     resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     escalated_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
@@ -610,8 +613,8 @@ class MissedMealCareRequest(Base):
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="pending")
     manager_response: Mapped[str | None] = mapped_column(Text, nullable=True)
     compensation_paise: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
-    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
     resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 
@@ -643,7 +646,7 @@ class WalletTopupRequest(Base):
     reviewed_by: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
-    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
     reviewed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 
@@ -655,6 +658,12 @@ class MealConfirmationNudge(Base):
         CheckConstraint(
             "channel IN ('message', 'call')",
             name="ck_meal_confirmation_nudges_channel",
+        ),
+        Index(
+            "ix_meal_confirmation_nudges_meal_user_created",
+            "meal_id",
+            "user_id",
+            "created_at",
         ),
     )
 
@@ -670,4 +679,4 @@ class MealConfirmationNudge(Base):
     sent_by: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
-    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)

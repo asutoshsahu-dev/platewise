@@ -98,9 +98,16 @@ export function PollsPage({ token, user, onNotificationsChange }) {
   useEffect(() => {
     const tick = setInterval(() => setNowMs(Date.now() + clockOffsetRef.current), 1000);
     const sync = setInterval(() => loadPolls(), 30000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        loadPolls();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       clearInterval(tick);
       clearInterval(sync);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [loadPolls]);
 

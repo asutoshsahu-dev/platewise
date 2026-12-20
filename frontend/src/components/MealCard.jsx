@@ -38,6 +38,7 @@ export function MealCard({
   onShowQr,
   onTransfer,
   onCancelTransfer,
+  isCancellingTransfer = false,
 }) {
   const countdown = formatCountdown(meal.cutoff_at, nowMs);
   const locked = meal.is_locked || countdown.isLocked;
@@ -274,10 +275,11 @@ export function MealCard({
           {meal.active_transfer_status === 'active' && !meal.is_ended && onCancelTransfer && (
             <button
               type="button"
+              disabled={isCancellingTransfer}
               onClick={() => onCancelTransfer(meal.active_transfer_id)}
-              className="rounded-full border border-rose-500/25 bg-rose-500/12 px-3 py-1 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-500/20"
+              className="rounded-full border border-rose-500/25 bg-rose-500/12 px-3 py-1 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Cancel
+              {isCancellingTransfer ? 'Cancelling...' : 'Cancel'}
             </button>
           )}
         </div>

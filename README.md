@@ -109,7 +109,7 @@ platewise/
 │   │       └── welfare.py             # Charter, care requests & welfare summary
 │   ├── seed.py                        # Idempotent realistic hostel seed data
 │   ├── tests/
-│   │   └── test_platewise.py          # 31 pytest unit, API & concurrency tests
+│   │   └── test_platewise.py          # 32 pytest unit, API & concurrency tests
 │   ├── pytest.ini
 │   └── requirements.txt
 └── frontend/
@@ -210,6 +210,7 @@ Open `http://127.0.0.1:5173/` (Vite proxies `/api` requests to `http://127.0.0.1
 | :--- | :--- | :--- |
 | `DATABASE_URL` | PostgreSQL or SQLite URL | `sqlite:///./platewise.db` |
 | `PLATEWISE_SECRET_KEY` | JWT & meal QR signing secret (set in prod so sessions persist across restarts) | Random per-process key |
+| `ALLOW_MANAGER_REGISTRATION` | Set to `false` in prod to disable self-registered manager accounts | `true` (dev/test) |
 | `CORS_ORIGINS` | Comma-separated allowed frontend origins | `http://localhost:5173,http://127.0.0.1:5173` |
 | `CHIEF_WARDEN_NAME` | Default Level 1 escalation contact name | `College Chief Warden` |
 | `CHIEF_WARDEN_PHONE` | Optional Chief Warden phone number | Unconfigured (`null`) |
@@ -224,12 +225,13 @@ Open `http://127.0.0.1:5173/` (Vite proxies `/api` requests to `http://127.0.0.1
 ## Verification
 
 ```bash
-# Backend pytest suite (31 tests: cutoff, idempotency, reversal, concurrency,
+# Backend pytest suite (32 tests: cutoff, idempotency, reversal, concurrency,
 # guest passes, QR verification, WMA forecast, polls, special requests,
 # complaints escalation, care requests, skip reasons, medical guide, top-ups,
 # account management, optional diet_preference, 4/7-day meal windows, IST schedules,
 # meal transfers, surplus alerts, smart no-show buffer, gentle no-show nudge,
-# poll auto-approval, real-time /api/time sync, today live headcounts & nudges)
+# poll auto-approval, real-time /api/time sync, today live headcounts & nudges,
+# and SDE-4 RBAC/IDOR/QR-forgery/demo-guard/DB-index/UTC audit proofs)
 pytest backend/tests/test_platewise.py
 
 # Backend lint check (ignoring FastAPI's standard B008 Depends() pattern)
@@ -240,7 +242,7 @@ npm run build --prefix frontend
 ```
 
 Latest verified results:
-- `pytest`: **`31 passed, 1 warning`** (upstream Starlette `httpx`/`httpx2` deprecation warning in `TestClient`)
+- `pytest`: **`32 passed, 1 warning`** (upstream Starlette `httpx`/`httpx2` deprecation warning in `TestClient`)
 - `ruff check --ignore B008`: **`All checks passed!`**
 - `vite build`: **`dist/` built cleanly**
 

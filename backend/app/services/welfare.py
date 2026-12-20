@@ -272,7 +272,11 @@ def resolve_care_request(
         if prelim is None:
             raise NotFoundError("Care request not found.")
         student = acquire_user_write_lock(db, prelim.student_id)
-        req = db.get(MissedMealCareRequest, request_id)
+        req_stmt = select(MissedMealCareRequest).where(MissedMealCareRequest.id == request_id)
+        bind = db.get_bind()
+        if bind is not None and bind.dialect.name == "postgresql":
+            req_stmt = req_stmt.with_for_update()
+        req = db.execute(req_stmt).scalar_one_or_none()
         if req is None:
             raise NotFoundError("Care request not found.")
         if req.status != "pending":

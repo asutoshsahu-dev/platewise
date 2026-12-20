@@ -11,6 +11,7 @@ export function NotificationBell({
   onConfirmMeal,
 }) {
   const [open, setOpen] = useState(false);
+  const [confirmingId, setConfirmingId] = useState(null);
   const containerRef = useRef(null);
 
   useEffect(() => {
@@ -138,23 +139,35 @@ export function NotificationBell({
                         <div className="mt-2 flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => {
-                              onConfirmMeal(item.related_id, 'eating', item.id);
-                              setOpen(false);
+                            disabled={confirmingId === item.id}
+                            onClick={async () => {
+                              setConfirmingId(item.id);
+                              try {
+                                await onConfirmMeal(item.related_id, 'eating', item.id);
+                              } finally {
+                                setConfirmingId(null);
+                                setOpen(false);
+                              }
                             }}
-                            className="min-h-[30px] rounded-full border border-emerald-500/25 bg-emerald-500/15 px-3 text-[11px] font-semibold text-emerald-800 transition hover:bg-emerald-500/25"
+                            className="min-h-[30px] rounded-full border border-emerald-500/25 bg-emerald-500/15 px-3 text-[11px] font-semibold text-emerald-800 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
                           >
-                            I&apos;m Eating
+                            {confirmingId === item.id ? 'Saving...' : "I'm Eating"}
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
-                              onConfirmMeal(item.related_id, 'skipped', item.id);
-                              setOpen(false);
+                            disabled={confirmingId === item.id}
+                            onClick={async () => {
+                              setConfirmingId(item.id);
+                              try {
+                                await onConfirmMeal(item.related_id, 'skipped', item.id);
+                              } finally {
+                                setConfirmingId(null);
+                                setOpen(false);
+                              }
                             }}
-                            className="min-h-[30px] rounded-full border border-rose-500/25 bg-rose-500/12 px-3 text-[11px] font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20"
+                            className="min-h-[30px] rounded-full border border-rose-500/25 bg-rose-500/12 px-3 text-[11px] font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-50"
                           >
-                            Skip Meal
+                            {confirmingId === item.id ? 'Saving...' : 'Skip Meal'}
                           </button>
                         </div>
                       )}

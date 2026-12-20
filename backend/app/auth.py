@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -23,7 +24,13 @@ MEAL_QR_EXPIRE_HOURS = 48
 
 # Production deployments should set PLATEWISE_SECRET_KEY so tokens remain valid
 # across restarts and multiple replicas.
-SECRET_KEY = os.getenv("PLATEWISE_SECRET_KEY") or secrets.token_urlsafe(32)
+_ENV_SECRET = os.getenv("PLATEWISE_SECRET_KEY")
+if not _ENV_SECRET and os.getenv("DATABASE_URL", "").startswith("postgres"):
+    logging.getLogger(__name__).warning(
+        "PLATEWISE_SECRET_KEY is not set while using PostgreSQL; "
+        "tokens and meal QRs will invalidate across restarts/replicas."
+    )
+SECRET_KEY = _ENV_SECRET or secrets.token_urlsafe(32)
 
 bearer_scheme = HTTPBearer(auto_error=False)
 

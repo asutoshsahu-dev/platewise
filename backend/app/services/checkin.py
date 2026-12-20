@@ -129,7 +129,18 @@ def _verify_guest_pass_scan(
 def _verify_transfer_scan(
     db: Session, meal_id: int, transfer_code: str, effective_now: datetime
 ) -> CheckinResult:
-    stmt = select(MealTransfer).where(MealTransfer.transfer_code == transfer_code)
+    prelim = db.execute(
+        select(MealTransfer).where(MealTransfer.transfer_code == transfer_code)
+    ).scalar_one_or_none()
+    if prelim is None:
+        raise InvalidQRError("INVALID_QR: Transfer pass code not found.")
+
+    # Always acquire sender's user row lock before locking MealTransfer so lock order
+    # matches verify_checkin_qr (student QR) and cancel_meal_transfer — preventing
+    # simultaneous student-QR + transfer-pass double-eat races on PostgreSQL.
+    sender = acquire_user_write_lock(db, prelim.from_user_id)
+
+    stmt = select(MealTransfer).where(MealTransfer.id == prelim.id)
     bind = db.get_bind()
     if bind is not None and bind.dialect.name == "postgresql":
         stmt = stmt.with_for_update()
@@ -143,12 +154,11 @@ def _verify_transfer_scan(
     if transfer.status == "cancelled":
         raise InvalidQRError("INVALID_QR: Meal transfer was cancelled by sender.")
 
-    sender = db.get(User, transfer.from_user_id)
     recipient = db.get(User, transfer.to_user_id)
     display_name = (
         f"{recipient.name} (via {sender.name})"
-        if recipient is not None and sender is not None
-        else (recipient.name if recipient is not None else "Transferred Guest")
+        if recipient is not None
+        else "Transferred Guest"
     )
 
     if transfer.status == "used":
@@ -161,6 +171,25 @@ def _verify_transfer_scan(
             subject_name=display_name,
             user_id=transfer.to_user_id,
             checked_in_at=used_at,
+        )
+
+    sender_checkin = db.execute(
+        select(MealCheckin).where(
+            MealCheckin.meal_id == meal_id,
+            MealCheckin.user_id == transfer.from_user_id,
+        )
+    ).scalar_one_or_none()
+    if sender_checkin is not None:
+        checked_at = ensure_utc(sender_checkin.checked_in_at)
+        db.commit()
+        return CheckinResult(
+            outcome="DUPLICATE_SCAN",
+            allowed=False,
+            message="Sender already checked in for this meal.",
+            checkin_type=sender_checkin.checkin_type,
+            subject_name=display_name,
+            user_id=transfer.from_user_id,
+            checked_in_at=checked_at,
         )
 
     transfer.status = "used"
@@ -225,7 +254,7 @@ def verify_checkin_qr(
         return _verify_transfer_scan(db, meal_id, payload_str, effective_now)
 
     try:
-        decoded = decode_typed_token(payload_str, "meal_qr")
+        decoded = decode_typed_token(payload_str, "meal_qr", now_utc=effective_now)
         token_user_id = int(decoded["sub"])
         token_meal_id = int(decoded["meal_id"])
     except (jwt.InvalidTokenError, KeyError, ValueError):
@@ -401,9 +430,13 @@ def allow_emergency_walkin(
             checked_in_at=effective_now,
         )
         db.add(checkin)
-        db.flush()
-        new_balance = get_user_balance_paise(db, user_id)
-        db.commit()
+        try:
+            db.flush()
+            new_balance = get_user_balance_paise(db, user_id)
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            raise DuplicateCheckinError("Student is already checked in for this meal.") from None
         db.refresh(checkin)
         return EmergencyWalkinResult(
             checkin=checkin,

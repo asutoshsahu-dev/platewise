@@ -30,6 +30,8 @@ def format_paise_rupees(paise: int) -> str:
 
 
 class RegisterRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str = Field(min_length=1, max_length=100)
     email: str = Field(min_length=3, max_length=150)
     password: str = Field(min_length=6, max_length=72)
@@ -111,6 +113,8 @@ class UserOut(BaseModel):
 
 
 class ProfileUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str | None = Field(default=None, min_length=1, max_length=100)
     hostel_block: str | None = Field(default=None, max_length=30)
     room_no: str | None = Field(default=None, max_length=20)
@@ -148,6 +152,8 @@ class ProfileUpdateRequest(BaseModel):
 
 
 class ChangePasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     current_password: str = Field(min_length=1, max_length=72)
     new_password: str = Field(min_length=6, max_length=72)
     confirm_new_password: str = Field(min_length=1, max_length=72)

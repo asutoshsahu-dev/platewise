@@ -2811,3 +2811,253 @@ def test_today_prep_unresponsive_nudges_and_mark_response(env: dict[str, object]
         ).status_code
         == 403
     )
+
+
+def test_sde4_audit_rbac_idor_qr_demo_indexes_and_utc(
+    env: dict[str, object], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Prove /api/manager/* RBAC, IDOR guards, demo immutability, QR forgery, DB indexes, and UTC."""
+    from sqlalchemy import inspect
+    from sqlalchemy.exc import IntegrityError
+
+    from app.services.checkin import DuplicateCheckinError, allow_emergency_walkin
+
+    client: TestClient = env["client"]  # type: ignore[assignment]
+    engine = env["engine"]
+    app = env["app"]
+    clock: MutableClock = env["clock"]  # type: ignore[assignment]
+    session_factory: sessionmaker[Session] = env["SessionLocal"]  # type: ignore[assignment]
+
+    # 1. Verify required composite/lookup indexes exist in the database schema.
+    inspector = inspect(engine)
+    ledger_idx = {idx["name"]: tuple(idx["column_names"]) for idx in inspector.get_indexes("credit_ledger")}
+    pref_idx = {idx["name"]: tuple(idx["column_names"]) for idx in inspector.get_indexes("meal_preferences")}
+    checkin_idx = {tuple(idx["column_names"]) for idx in inspector.get_indexes("meal_checkins")}
+    nudge_idx = {
+        idx["name"]: tuple(idx["column_names"])
+        for idx in inspector.get_indexes("meal_confirmation_nudges")
+    }
+    assert ledger_idx.get("ix_credit_ledger_user_created") == ("user_id", "created_at")
+    assert pref_idx.get("ix_meal_preferences_meal_status") == ("meal_id", "status")
+    assert ("meal_id",) in checkin_idx
+    assert nudge_idx.get("ix_meal_confirmation_nudges_meal_user_created") == (
+        "meal_id",
+        "user_id",
+        "created_at",
+    )
+
+    # 2. ALLOW_MANAGER_REGISTRATION=false blocks self-assigned manager accounts.
+    monkeypatch.setenv("ALLOW_MANAGER_REGISTRATION", "false")
+    blocked_mgr = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Evil Mgr",
+            "email": "evilmgr@platewise.test",
+            "password": "StrongPass123",
+            "confirm_password": "StrongPass123",
+            "role": "manager",
+        },
+    )
+    assert blocked_mgr.status_code == 403
+    monkeypatch.setenv("ALLOW_MANAGER_REGISTRATION", "true")
+
+    mgr_token, _ = _register(client, "mgr@platewise.test", role="manager", name="Manager")
+    s1_token, s1_id = _register(client, "s1@platewise.test", role="student", name="Alice")
+    s2_token, s2_id = _register(client, "s2@platewise.test", role="student", name="Bob")
+
+    # 3. Dynamically verify EVERY /api/manager/* route via OpenAPI rejects students (403) and anon (401).
+    openapi_paths = app.openapi()["paths"]  # type: ignore[attr-defined]
+    manager_ops = [
+        (path, method.upper())
+        for path, ops in openapi_paths.items()
+        if path.startswith("/api/manager/")
+        for method in ops
+        if method.lower() in ("get", "post", "put", "patch", "delete")
+    ]
+    assert len(manager_ops) >= 20
+    for path, method in manager_ops:
+        url = path
+        for param in ("{meal_id}", "{poll_id}", "{request_id}", "{complaint_id}", "{topup_id}", "{alert_id}"):
+            url = url.replace(param, "1")
+        anon_resp = client.request(method, url, json={} if method in ("POST", "PATCH", "PUT") else None)
+        assert anon_resp.status_code == 401, f"{method} {path} allowed anon: {anon_resp.status_code}"
+        stu_resp = client.request(
+            method,
+            url,
+            headers=_auth_header(s1_token),
+            json={} if method in ("POST", "PATCH", "PUT") else None,
+        )
+        assert stu_resp.status_code == 403, f"{method} {path} allowed student: {stu_resp.status_code}"
+
+    # 4. Demo account immutability & extra-field rejection (422 on injected role / is_demo).
+    demo_resp = client.post("/api/auth/demo", json={"role": "student"})
+    assert demo_resp.status_code == 200
+    demo_token = demo_resp.json()["access_token"]
+    assert (
+        client.post(
+            "/api/auth/change-password",
+            headers=_auth_header(demo_token),
+            json={
+                "current_password": "anything",
+                "new_password": "NewPassword123",
+                "confirm_new_password": "NewPassword123",
+            },
+        ).status_code
+        == 403
+    )
+    assert (
+        client.patch(
+            "/api/auth/me",
+            headers=_auth_header(demo_token),
+            json={"role": "manager"},
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/api/auth/register",
+            json={
+                "name": "Spoof Demo",
+                "email": "spoof@platewise.test",
+                "password": "StrongPass123",
+                "role": "student",
+                "is_demo": True,
+            },
+        ).status_code
+        == 422
+    )
+
+    # 5. Cross-user IDOR rejection across all mutable student resources.
+    clock.set(datetime(2026, 12, 20, 8, 0, 0, tzinfo=timezone.utc))
+    meal = _create_meal(
+        client,
+        mgr_token,
+        meal_date="2026-12-20",
+        meal_type="dinner",
+        starts_at="2026-12-20T14:30:00Z",
+        ends_at="2026-12-20T16:30:00Z",
+        cutoff_at="2026-12-20T11:00:00Z",
+        credit_value_paise=7000,
+        guest_price_paise=6000,
+    )
+    future = _create_meal(
+        client,
+        mgr_token,
+        meal_date="2026-12-21",
+        meal_type="dinner",
+        starts_at="2026-12-21T14:30:00Z",
+        ends_at="2026-12-21T16:30:00Z",
+        cutoff_at="2026-12-21T11:00:00Z",
+        credit_value_paise=7000,
+    )
+    client.post(f"/api/meals/{future['id']}/preference", headers=_auth_header(s1_token), json={"status": "skipped"})
+    gp = client.post(
+        "/api/guest-passes",
+        headers=_auth_header(s1_token),
+        json={"meal_id": meal["id"], "guest_name": "Alice Guest"},
+    ).json()
+    assert client.post(f"/api/guest-passes/{gp['id']}/cancel", headers=_auth_header(s2_token)).status_code == 403
+
+    topup = client.post(
+        "/api/wallet/topups",
+        headers=_auth_header(s1_token),
+        json={"amount_paise": 10000, "payment_method": "upi"},
+    ).json()
+    assert client.post(f"/api/wallet/topups/{topup['id']}/cancel", headers=_auth_header(s2_token)).status_code == 403
+    assert client.post(
+        "/api/wallet/topups/demo-instant",
+        headers=_auth_header(s1_token),
+        json={"amount_paise": 5000},
+    ).status_code == 403
+
+    sr = client.post(
+        "/api/special-requests",
+        headers=_auth_header(s1_token),
+        json={"dish_name": "Pasta", "meal_date": "2026-12-21", "meal_type": "dinner"},
+    ).json()
+    assert client.post(f"/api/special-requests/{sr['id']}/cancel", headers=_auth_header(s2_token)).status_code == 403
+    assert client.post(f"/api/special-requests/{sr['id']}/pay", headers=_auth_header(s2_token)).status_code == 403
+
+    cmp_item = client.post(
+        "/api/complaints",
+        headers=_auth_header(s1_token),
+        json={
+            "category": "hygiene",
+            "severity": "high",
+            "title": "Water taste issue",
+            "description": "Dining hall cooler water tasted metallic today.",
+        },
+    ).json()
+    assert (
+        client.post(
+            f"/api/complaints/{cmp_item['id']}/escalate",
+            headers=_auth_header(s2_token),
+            json={"target": "warden"},
+        ).status_code
+        == 403
+    )
+
+    # 6. Forged, wrong-type, expired, and wrong-meal QR payloads rejected (400 INVALID_QR).
+    valid_qr = create_meal_qr_token(s1_id, meal["id"], now_utc=clock.now())
+    parts = valid_qr.split(".")
+    forged_qr = f"{parts[0]}.{parts[1]}.tamperedsig"
+    for bad_qr in (forged_qr, s1_token, "GP-DOESNOTEXIST", "MT-DOESNOTEXIST"):
+        r = client.post(
+            "/api/manager/checkin/verify",
+            headers=_auth_header(mgr_token),
+            json={"meal_id": meal["id"], "qr_payload": bad_qr},
+        )
+        assert r.status_code == 400 and "INVALID_QR" in r.json()["detail"]
+
+    # Expired meal QR checked against authoritative clock returns 400 INVALID_QR.
+    expired_qr = create_meal_qr_token(s1_id, meal["id"], now_utc=clock.now() - timedelta(hours=49))
+    r_exp = client.post(
+        "/api/manager/checkin/verify",
+        headers=_auth_header(mgr_token),
+        json={"meal_id": meal["id"], "qr_payload": expired_qr},
+    )
+    assert r_exp.status_code == 400 and "INVALID_QR" in r_exp.json()["detail"]
+
+    # Transfer pass + sender QR conflict check: once sender checks in, transfer pass is DUPLICATE_SCAN.
+    clock.set(datetime(2026, 12, 20, 14, 35, 0, tzinfo=timezone.utc))
+    tr = client.post(
+        "/api/transfers",
+        headers=_auth_header(s1_token),
+        json={"meal_id": meal["id"], "recipient_email": "s2@platewise.test"},
+    ).json()
+    assert len(tr["transfer_code"]) == 27  # "MT-" + 24 hex chars (96-bit entropy)
+    # Cross-student cancel on transfer rejected (403).
+    assert client.post(f"/api/transfers/{tr['id']}/cancel", headers=_auth_header(s2_token)).status_code == 403
+    # Verify transfer pass succeeds once, second scan returns DUPLICATE_SCAN.
+    first_tr = client.post(
+        "/api/manager/checkin/verify",
+        headers=_auth_header(mgr_token),
+        json={"meal_id": meal["id"], "qr_payload": tr["transfer_code"]},
+    )
+    assert first_tr.status_code == 200 and first_tr.json()["outcome"] == "VERIFIED"
+    dup_tr = client.post(
+        "/api/manager/checkin/verify",
+        headers=_auth_header(mgr_token),
+        json={"meal_id": meal["id"], "qr_payload": tr["transfer_code"]},
+    )
+    assert dup_tr.status_code == 200 and dup_tr.json()["outcome"] == "DUPLICATE_SCAN"
+
+    # Simulated IntegrityError in allow_emergency_walkin maps cleanly to DuplicateCheckinError (not 500).
+    clock.set(datetime(2026, 12, 21, 8, 0, 0, tzinfo=timezone.utc))
+    client.post(f"/api/meals/{future['id']}/preference", headers=_auth_header(s2_token), json={"status": "skipped"})
+    with session_factory() as db:
+        orig_commit = db.commit
+
+        def raise_integrity() -> None:
+            raise IntegrityError("INSERT", {}, Exception("UNIQUE constraint failed"))
+
+        db.commit = raise_integrity  # type: ignore[method-assign]
+        with pytest.raises(DuplicateCheckinError):
+            allow_emergency_walkin(db, future["id"], s2_id, now_utc=clock.now())
+        db.commit = orig_commit  # type: ignore[method-assign]
+
+    # 7. UTC hygiene check on API timestamps.
+    t_now = client.get("/api/time").json()["now_utc"]
+    assert t_now.endswith(("Z", "+00:00"))
+    up_meal = client.get("/api/meals/upcoming", headers=_auth_header(s1_token)).json()[0]
+    assert up_meal["cutoff_at"].endswith(("Z", "+00:00"))

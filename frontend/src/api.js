@@ -1,5 +1,11 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
 
+let onUnauthorizedHandler = null;
+
+export function setUnauthorizedHandler(handler) {
+  onUnauthorizedHandler = typeof handler === 'function' ? handler : null;
+}
+
 export class ApiError extends Error {
   constructor(message, status, payload = null) {
     super(message);
@@ -35,6 +41,9 @@ export async function apiRequest(path, { method = 'GET', token, body } = {}) {
   }
 
   if (!response.ok) {
+    if (response.status === 401 && token && onUnauthorizedHandler) {
+      onUnauthorizedHandler();
+    }
     const rawDetail =
       (data && typeof data.detail === 'string' && data.detail) ||
       (data && Array.isArray(data.detail) && data.detail[0]?.msg) ||

@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .database import SessionLocal, init_db
+from .database import SessionLocal, get_db_utc_now, init_db
 from .routers import (
     auth,
     community,
@@ -33,7 +33,7 @@ async def _poll_auto_finalizer_loop() -> None:
     while True:
         try:
             with SessionLocal() as db:
-                auto_finalize_expired_polls(db)
+                auto_finalize_expired_polls(db, now_utc=get_db_utc_now(db))
         except Exception:
             logger.exception("Background poll auto-finalizer failed.")
         await asyncio.sleep(30)

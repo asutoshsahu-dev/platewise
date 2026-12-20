@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -37,6 +38,14 @@ def register(
     db: Session = Depends(get_db),
     now_utc: datetime = Depends(get_utc_now),
 ) -> AuthResponse:
+    if (
+        payload.role == "manager"
+        and os.getenv("ALLOW_MANAGER_REGISTRATION", "true").strip().lower() == "false"
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Self-registration as manager is disabled in this environment.",
+        )
     effective_now = ensure_utc(now_utc)
     existing = db.execute(select(User.id).where(User.email == payload.email)).scalar_one_or_none()
     if existing is not None:

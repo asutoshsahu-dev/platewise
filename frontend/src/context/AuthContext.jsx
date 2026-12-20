@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
-import { api } from '../api';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { api, setUnauthorizedHandler } from '../api';
 
 const STORAGE_KEY = 'platewise_session_v1';
 const AuthContext = createContext(null);
@@ -18,10 +18,12 @@ function loadStoredSession() {
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(loadStoredSession);
+  const [authNotice, setAuthNotice] = useState('');
 
   const persist = useCallback((authResp) => {
     const next = { token: authResp.access_token, user: authResp.user };
     setSession(next);
+    setAuthNotice('');
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     } catch {
@@ -58,8 +60,9 @@ export function AuthProvider({ children }) {
     });
   }, []);
 
-  const logout = useCallback(() => {
+  const logout = useCallback((noticeMessage = '') => {
     setSession(null);
+    setAuthNotice(typeof noticeMessage === 'string' ? noticeMessage : '');
     try {
       localStorage.removeItem(STORAGE_KEY);
     } catch {
@@ -67,18 +70,27 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      logout('Your session expired — please sign in again.');
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [logout]);
+
   const value = useMemo(
     () => ({
       token: session?.token ?? null,
       user: session?.user ?? null,
       isAuthenticated: Boolean(session?.token),
+      authNotice,
+      clearAuthNotice: () => setAuthNotice(''),
       login,
       register,
       demoLogin,
       updateUser,
-      logout,
+      logout: () => logout(''),
     }),
-    [session, login, register, demoLogin, updateUser, logout],
+    [session, authNotice, login, register, demoLogin, updateUser, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

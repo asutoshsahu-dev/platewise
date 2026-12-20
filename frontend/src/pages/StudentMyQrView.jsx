@@ -12,6 +12,7 @@ export function StudentMyQrView({ token }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [copiedKey, setCopiedKey] = useState('');
+  const [cancellingId, setCancellingId] = useState(null);
 
   const loadAll = useCallback(async () => {
     try {
@@ -46,11 +47,15 @@ export function StudentMyQrView({ token }) {
   };
 
   const handleCancel = async (transferId) => {
+    if (cancellingId != null) return;
+    setCancellingId(transferId);
     try {
       await api.cancelTransfer(token, transferId);
       await loadAll();
     } catch (err) {
       setError(err.message || 'Could not cancel transfer.');
+    } finally {
+      setCancellingId(null);
     }
   };
 
@@ -238,10 +243,11 @@ export function StudentMyQrView({ token }) {
                     {tr.status === 'active' && (
                       <button
                         type="button"
+                        disabled={cancellingId === tr.id}
                         onClick={() => handleCancel(tr.id)}
-                        className="rounded-full border border-rose-500/25 bg-rose-500/12 px-3 py-1 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20"
+                        className="rounded-full border border-rose-500/25 bg-rose-500/12 px-3 py-1 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-50"
                       >
-                        Cancel
+                        {cancellingId === tr.id ? 'Cancelling...' : 'Cancel'}
                       </button>
                     )}
                   </li>

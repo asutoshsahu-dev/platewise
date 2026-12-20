@@ -7,7 +7,8 @@ from collections.abc import Generator
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import DateTime, Engine, create_engine, event
+from fastapi import Depends
+from sqlalchemy import DateTime, Engine, create_engine, event, func, select
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from sqlalchemy.types import TypeDecorator
 
@@ -51,8 +52,17 @@ def ensure_utc(dt: datetime) -> datetime:
     return dt.astimezone(timezone.utc)
 
 
-def get_utc_now() -> datetime:
-    """Return current UTC time; override via FastAPI dependency injection in tests."""
+def utc_now_default() -> datetime:
+    """Pure zero-arg UTC default factory for SQLAlchemy column defaults."""
+    return datetime.now(timezone.utc)
+
+
+def get_db_utc_now(db: Session) -> datetime:
+    """Return authoritative UTC time from PostgreSQL NOW() when available."""
+    bind = db.get_bind()
+    if bind is not None and bind.dialect.name == "postgresql":
+        db_now = db.execute(select(func.now())).scalar_one()
+        return ensure_utc(db_now)
     return datetime.now(timezone.utc)
 
 
@@ -114,3 +124,8 @@ def get_db() -> Generator[Session, None, None]:
         raise
     finally:
         db.close()
+
+
+def get_utc_now(db: Session = Depends(get_db)) -> datetime:
+    """FastAPI dependency returning authoritative UTC time (DB NOW() on Postgres)."""
+    return get_db_utc_now(db)

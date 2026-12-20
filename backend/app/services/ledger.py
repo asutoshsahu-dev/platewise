@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import secrets
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime
 
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
-from ..database import ensure_utc
+from ..database import ensure_utc, get_db_utc_now
 from ..models import (
     CreditLedger,
     GuestPass,
@@ -170,7 +170,7 @@ def set_meal_preference(
     if new_status not in ("eating", "skipped"):
         raise InvalidStateError(f"Unsupported preference status: {new_status}")
 
-    effective_now = ensure_utc(now_utc or datetime.now(timezone.utc))
+    effective_now = ensure_utc(now_utc) if now_utc is not None else get_db_utc_now(db)
 
     try:
         acquire_user_write_lock(db, user_id)
@@ -380,7 +380,7 @@ def create_guest_pass(
     if not cleaned_name:
         raise InvalidStateError("Guest name cannot be blank.")
 
-    effective_now = ensure_utc(now_utc or datetime.now(timezone.utc))
+    effective_now = ensure_utc(now_utc) if now_utc is not None else get_db_utc_now(db)
 
     try:
         acquire_user_write_lock(db, host_user_id)
@@ -438,7 +438,7 @@ def cancel_guest_pass(
     now_utc: datetime | None = None,
 ) -> GuestPassResult:
     """Cancel an active guest pass before cutoff and append a matching ledger refund."""
-    effective_now = ensure_utc(now_utc or datetime.now(timezone.utc))
+    effective_now = ensure_utc(now_utc) if now_utc is not None else get_db_utc_now(db)
 
     try:
         acquire_user_write_lock(db, host_user_id)

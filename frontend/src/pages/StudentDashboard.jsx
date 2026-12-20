@@ -27,6 +27,7 @@ export function StudentDashboard({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState(null);
   const [updatingId, setUpdatingId] = useState(null);
+  const [cancellingTransferId, setCancellingTransferId] = useState(null);
   const clockOffsetRef = useRef(0);
   const prevMealBoundaryRef = useRef('');
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -69,9 +70,16 @@ export function StudentDashboard({
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now() + clockOffsetRef.current), 1000);
     const sync = setInterval(() => loadMeals(), 60000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        loadMeals();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       clearInterval(timer);
       clearInterval(sync);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [loadMeals]);
 
@@ -136,13 +144,17 @@ export function StudentDashboard({
   };
 
   const handleCancelTransfer = async (transferId) => {
+    if (cancellingTransferId != null) return;
     setNotice(null);
+    setCancellingTransferId(transferId);
     try {
       await api.cancelTransfer(token, transferId);
       setNotice({ tone: 'stone', text: 'Transfer cancelled — your QR is active again.' });
       await loadMeals();
     } catch (err) {
       setNotice({ tone: 'rose', text: err.message || 'Could not cancel transfer.' });
+    } finally {
+      setCancellingTransferId(null);
     }
   };
 
@@ -299,6 +311,7 @@ export function StudentDashboard({
                     onShowQr={onShowQr}
                     onTransfer={setTransferMeal}
                     onCancelTransfer={handleCancelTransfer}
+                    isCancellingTransfer={cancellingTransferId === meal.active_transfer_id}
                   />
                 ))}
               </div>

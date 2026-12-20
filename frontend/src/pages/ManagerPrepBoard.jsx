@@ -45,6 +45,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
   const [nudgeToast, setNudgeToast] = useState(null);
   const [nudgingKey, setNudgingKey] = useState(null);
   const [markingUserId, setMarkingUserId] = useState(null);
+  const [busyAlertId, setBusyAlertId] = useState(null);
   const [copiedMsgKey, setCopiedMsgKey] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -131,7 +132,18 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
       loadUnresponsive();
       loadSummary();
     }, 30000);
-    return () => clearInterval(sync);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        loadBoard();
+        loadUnresponsive();
+        loadSummary();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearInterval(sync);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [loadBoard, loadUnresponsive, loadSummary]);
 
   const handleSelectTodaySlot = (mealId) => {
@@ -260,11 +272,15 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
   };
 
   const handleAlertStatus = async (alertId, nextStatus) => {
+    if (busyAlertId != null) return;
+    setBusyAlertId(alertId);
     try {
       await api.updateSurplusAlert(token, alertId, nextStatus);
       await loadSummary();
     } catch (err) {
       setAlertNotice({ tone: 'rose', text: err.message || 'Could not update alert status.' });
+    } finally {
+      setBusyAlertId(null);
     }
   };
 
@@ -924,19 +940,21 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                         {al.status === 'alerted' && (
                           <button
                             type="button"
+                            disabled={busyAlertId === al.id}
                             onClick={() => handleAlertStatus(al.id, 'claimed')}
-                            className="min-h-[32px] rounded-full border border-amber-500/25 bg-amber-500/12 px-3 text-[11px] font-semibold text-amber-800 backdrop-blur-sm transition hover:bg-amber-500/20"
+                            className="min-h-[32px] rounded-full border border-amber-500/25 bg-amber-500/12 px-3 text-[11px] font-semibold text-amber-800 backdrop-blur-sm transition hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-50"
                           >
-                            Mark Claimed
+                            {busyAlertId === al.id ? 'Updating...' : 'Mark Claimed'}
                           </button>
                         )}
                         {al.status === 'claimed' && (
                           <button
                             type="button"
+                            disabled={busyAlertId === al.id}
                             onClick={() => handleAlertStatus(al.id, 'distributed')}
-                            className="min-h-[32px] rounded-full border border-emerald-500/25 bg-emerald-500/15 px-3 text-[11px] font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25"
+                            className="min-h-[32px] rounded-full border border-emerald-500/25 bg-emerald-500/15 px-3 text-[11px] font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
                           >
-                            Mark Distributed
+                            {busyAlertId === al.id ? 'Updating...' : 'Mark Distributed'}
                           </button>
                         )}
                       </div>
