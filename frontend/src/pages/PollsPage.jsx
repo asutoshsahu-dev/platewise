@@ -330,13 +330,15 @@ export function PollsPage({ token, user, onNotificationsChange }) {
                   <div className="flex min-w-0 items-center gap-1.5">
                     <MealSlotBadge mealType={poll.meal_type} />
                     <span
-                      className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider ${
+                      className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider backdrop-blur-sm ${
                         isFinalized
-                          ? 'border-emerald-500/25 bg-emerald-500/12 text-emerald-800'
+                          ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
                           : isUpcoming
-                            ? 'border-stone-200/80 bg-stone-900/[0.04] text-stone-600'
+                            ? 'border-stone-200/70 bg-stone-900/[0.04] text-stone-600'
                             : isClosedTime
-                              ? 'border-rose-500/25 bg-rose-500/12 text-rose-800'
+                              ? poll.has_tie
+                                ? 'border-amber-500/25 bg-amber-500/12 text-amber-800'
+                                : 'border-rose-500/25 bg-rose-500/12 text-rose-700'
                               : 'border-amber-500/25 bg-amber-500/12 text-amber-800'
                       }`}
                     >
@@ -360,17 +362,19 @@ export function PollsPage({ token, user, onNotificationsChange }) {
                       {poll.auto_closed ? 'Auto' : 'Applied'}
                     </span>
                   ) : isClosedTime ? (
-                    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium uppercase tracking-wider text-stone-400">
-                      <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-rose-500/25 bg-rose-500/12 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-rose-700">
+                      <Lock className="h-3 w-3" aria-hidden="true" />
                       Ended
                     </span>
                   ) : (
                     <span
-                      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] font-semibold uppercase tracking-wider tabular-nums ${
-                        isUpcoming ? 'text-stone-500' : 'text-amber-700'
+                      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider tabular-nums ${
+                        isUpcoming
+                          ? 'border-stone-200/70 bg-stone-900/[0.04] text-stone-600'
+                          : 'border-amber-500/25 bg-amber-500/12 text-amber-800'
                       }`}
                     >
-                      <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Clock className="h-3 w-3" aria-hidden="true" />
                       {countdown.label}
                     </span>
                   )}
@@ -437,7 +441,7 @@ export function PollsPage({ token, user, onNotificationsChange }) {
                             )}
                             <span>{opt.label}</span>
                             {!isFinalized && isLeader && (
-                              <span className="shrink-0 whitespace-nowrap rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white">
+                              <span className="shrink-0 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
                                 Leading
                               </span>
                             )}
@@ -479,7 +483,7 @@ export function PollsPage({ token, user, onNotificationsChange }) {
                       type="button"
                       disabled={busyId === poll.id}
                       onClick={() => handleClosePoll(poll)}
-                      className="min-h-[42px] w-full rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+                      className="min-h-[42px] w-full rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-sm font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25 disabled:opacity-60"
                     >
                       {busyId === poll.id ? 'Applying...' : 'Close & Apply Winner'}
                     </button>
@@ -562,7 +566,7 @@ export function PollsPage({ token, user, onNotificationsChange }) {
                         options: p.options.filter((_, i) => i !== idx),
                       }))
                     }
-                    className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-full border border-stone-200/80 bg-stone-900/[0.04] text-stone-500 transition hover:bg-rose-50 hover:text-rose-700"
+                    className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-full border border-rose-500/25 bg-rose-500/12 text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>

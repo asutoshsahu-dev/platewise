@@ -179,10 +179,12 @@ export function StudentMyQrView({ token }) {
                           {formatShortDate(tr.meal_date)} · {formatMealType(tr.meal_type)}
                         </p>
                         <span
-                          className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase ${
+                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase backdrop-blur-sm ${
                             tr.status === 'active'
-                              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                              : 'border-stone-200 bg-white text-stone-600'
+                              ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
+                              : tr.status === 'cancelled'
+                                ? 'border-rose-500/25 bg-rose-500/12 text-rose-700'
+                                : 'border-amber-500/25 bg-amber-500/12 text-amber-800'
                           }`}
                         >
                           {tr.status}
@@ -237,7 +239,7 @@ export function StudentMyQrView({ token }) {
                       <button
                         type="button"
                         onClick={() => handleCancel(tr.id)}
-                        className="font-semibold text-rose-700 underline hover:text-rose-900"
+                        className="rounded-full border border-rose-500/25 bg-rose-500/12 px-3 py-1 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20"
                       >
                         Cancel
                       </button>

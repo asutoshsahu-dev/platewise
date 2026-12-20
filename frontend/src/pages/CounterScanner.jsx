@@ -179,12 +179,12 @@ export function CounterScanner({ token, initialMealId }) {
       {result && (
         <section
           role={result.outcome === 'VERIFIED' ? 'status' : 'alert'}
-          className={`mt-5 rounded-2xl border-2 p-5 ${
+          className={`mt-5 rounded-2xl border p-5 backdrop-blur-sm ${
             result.outcome === 'VERIFIED'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
               : result.outcome === 'DUPLICATE_SCAN'
-                ? 'border-amber-200 bg-amber-50 text-amber-900'
-                : 'border-rose-200 bg-rose-50 text-rose-800'
+                ? 'border-amber-500/25 bg-amber-500/12 text-amber-800'
+                : 'border-rose-500/25 bg-rose-500/12 text-rose-700'
           }`}
         >
           <div className="flex items-start gap-3.5">
@@ -223,7 +223,7 @@ export function CounterScanner({ token, initialMealId }) {
                   type="button"
                   disabled={walkinBusy}
                   onClick={handleEmergencyWalkin}
-                  className="mt-3 min-h-[44px] rounded-xl border border-rose-300 bg-white px-4 text-sm font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-60"
+                  className="mt-3 min-h-[40px] rounded-full border border-rose-500/25 bg-rose-500/12 px-4 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:opacity-60"
                 >
                   {walkinBusy
                     ? 'Processing...'
@@ -246,7 +246,11 @@ export function CounterScanner({ token, initialMealId }) {
           <button
             type="button"
             onClick={cameraActive ? stopCamera : startCamera}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700"
+            className={`inline-flex min-h-[40px] items-center gap-2 rounded-full border px-4 text-xs font-semibold backdrop-blur-sm transition ${
+              cameraActive
+                ? 'border-rose-400/40 bg-rose-500/20 text-rose-200 hover:bg-rose-500/30'
+                : 'border-emerald-400/40 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
+            }`}
           >
             {cameraActive ? (
               <>
@@ -300,7 +304,7 @@ export function CounterScanner({ token, initialMealId }) {
           <button
             type="submit"
             disabled={verifying || !manualCode.trim() || !mealId}
-            className="min-h-[44px] rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+            className="min-h-[44px] rounded-full bg-emerald-600 px-6 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
           >
             {verifying ? 'Verifying...' : 'Verify Plate'}
           </button>

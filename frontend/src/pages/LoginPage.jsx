@@ -285,7 +285,7 @@ export function LoginPage() {
             <button
               type="submit"
               disabled={loading !== ''}
-              className="min-h-[44px] w-full rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
+              className="min-h-[44px] w-full rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
             >
               {loading === 'form'
                 ? 'Please wait...'
@@ -298,7 +298,7 @@ export function LoginPage() {
 
         <section
           aria-label="Instant Recruiter Demo"
-          className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5"
+          className="mt-4 rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.08] p-5 backdrop-blur-sm"
         >
           <div className="flex items-center gap-2 text-sm font-semibold text-emerald-900">
             <Sparkles className="h-4 w-4 text-emerald-700" aria-hidden="true" />
@@ -313,7 +313,7 @@ export function LoginPage() {
               type="button"
               disabled={loading !== ''}
               onClick={() => handleDemo('student')}
-              className="min-h-[44px] rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
+              className="min-h-[42px] rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-sm font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25 disabled:opacity-60"
             >
               {loading === 'student' ? 'Opening...' : 'Try Demo Student'}
             </button>
@@ -321,7 +321,7 @@ export function LoginPage() {
               type="button"
               disabled={loading !== ''}
               onClick={() => handleDemo('manager')}
-              className="min-h-[44px] rounded-xl bg-stone-900 px-4 text-sm font-semibold text-white transition-colors hover:bg-stone-800 disabled:opacity-60"
+              className="min-h-[42px] rounded-full border border-stone-200/80 bg-stone-900/[0.04] px-4 text-sm font-semibold text-stone-700 backdrop-blur-md transition hover:bg-white disabled:opacity-60"
             >
               {loading === 'manager' ? 'Opening...' : 'Try Demo Manager'}
             </button>

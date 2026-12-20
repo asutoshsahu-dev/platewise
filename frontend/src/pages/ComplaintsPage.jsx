@@ -17,9 +17,9 @@ const CATEGORY_OPTIONS = [
 ];
 
 const SEVERITY_CHIPS = [
-  { value: 'normal', label: 'Normal' },
-  { value: 'high', label: 'High' },
-  { value: 'urgent', label: 'Urgent' },
+  { value: 'normal', label: 'Normal', tone: 'emerald' },
+  { value: 'high', label: 'High', tone: 'amber' },
+  { value: 'urgent', label: 'Urgent', tone: 'rose' },
 ];
 
 export function ComplaintsPage({ token, user, onNotificationsChange }) {
@@ -149,8 +149,8 @@ export function ComplaintsPage({ token, user, onNotificationsChange }) {
               role={notice.tone === 'rose' ? 'alert' : 'status'}
               className={`mt-4 rounded-2xl border px-4 py-3 text-sm font-medium backdrop-blur-sm ${
                 notice.tone === 'emerald'
-                  ? 'border-emerald-200 bg-emerald-50/80 text-emerald-800'
-                  : 'border-rose-200 bg-rose-50/80 text-rose-700'
+                  ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
+                  : 'border-rose-500/25 bg-rose-500/12 text-rose-700'
               }`}
             >
               {notice.text}
@@ -244,8 +244,11 @@ export function ComplaintsPage({ token, user, onNotificationsChange }) {
                 className="flex min-h-[48px] w-full items-center justify-between gap-2 px-5 py-3 text-left text-sm font-semibold text-stone-800 transition hover:bg-stone-50"
               >
                 <span className="flex items-center gap-2">
-                  <ShieldAlert className="h-4 w-4 text-amber-600" aria-hidden="true" />
-                  Unresolved after {contacts.escalation_hours}h? Escalate
+                  <ShieldAlert className="h-4 w-4 text-rose-700" aria-hidden="true" />
+                  <span>Unresolved after {contacts.escalation_hours}h?</span>
+                  <span className="rounded-full border border-rose-500/25 bg-rose-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700">
+                    Escalate
+                  </span>
                 </span>
                 <ChevronDown
                   className={`h-4 w-4 text-stone-500 transition-transform ${

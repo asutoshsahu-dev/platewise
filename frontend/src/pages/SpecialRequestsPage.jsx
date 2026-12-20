@@ -98,7 +98,7 @@ export function SpecialRequestsPage({ token, user, onNotificationsChange }) {
         </div>
 
         {!isManager && walletBalance != null && (
-          <span className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/12 px-4 text-sm font-bold tabular-nums text-emerald-800 backdrop-blur-md">
+          <span className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-sm font-bold tabular-nums text-emerald-800 backdrop-blur-md">
             <Wallet className="h-4 w-4" aria-hidden="true" />
             Wallet · {formatRupeesFromPaise(walletBalance)}
           </span>
@@ -128,8 +128,8 @@ export function SpecialRequestsPage({ token, user, onNotificationsChange }) {
               role={notice.tone === 'rose' ? 'alert' : 'status'}
               className={`mt-4 rounded-2xl border px-4 py-3 text-sm font-medium backdrop-blur-sm ${
                 notice.tone === 'emerald'
-                  ? 'border-emerald-200 bg-emerald-50/80 text-emerald-800'
-                  : 'border-rose-200 bg-rose-50/80 text-rose-700'
+                  ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
+                  : 'border-rose-500/25 bg-rose-500/12 text-rose-700'
               }`}
             >
               {notice.text}

@@ -264,10 +264,10 @@ export function AnalyticsPage({ token }) {
                         </td>
                         <td className="whitespace-nowrap px-4 py-2.5">
                           <span
-                            className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+                            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tabular-nums backdrop-blur-sm ${
                               item.recommended_buffer_pct > 0
-                                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                                : 'border-stone-200 bg-stone-50 text-stone-600'
+                                ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
+                                : 'border-stone-200/70 bg-stone-900/[0.04] text-stone-600'
                             }`}
                           >
                             {item.recommended_buffer_pct > 0
@@ -305,7 +305,7 @@ export function AnalyticsPage({ token }) {
                         </p>
                         <p className="text-xs text-stone-600">{item.menu_items}</p>
                       </div>
-                      <span className="shrink-0 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-amber-800">
+                      <span className="shrink-0 rounded-full border border-amber-500/25 bg-amber-500/12 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-amber-800 backdrop-blur-sm">
                         {item.skipped_count} skipped
                       </span>
                     </li>
@@ -398,7 +398,7 @@ export function AnalyticsPage({ token }) {
                 <button
                   type="submit"
                   disabled={saving || !wasteForm.mealId}
-                  className="min-h-[44px] w-full rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                  className="min-h-[44px] w-full rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
                 >
                   {saving ? 'Saving...' : 'Save Waste Log'}
                 </button>

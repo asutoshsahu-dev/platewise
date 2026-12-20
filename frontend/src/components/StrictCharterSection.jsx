@@ -61,7 +61,7 @@ export function StrictCharterSection({ token, isManager, charter }) {
                 </li>
               ))}
             </ul>
-            <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <p className="mt-3 rounded-2xl border border-amber-500/25 bg-amber-500/12 px-3 py-2 text-xs text-amber-800 backdrop-blur-sm">
               {charter.medical_disclaimer}
             </p>
           </section>
@@ -74,27 +74,27 @@ export function StrictCharterSection({ token, isManager, charter }) {
             Student Skip-Reason Insights &amp; Care Totals
           </h2>
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="rounded-xl border border-stone-200 bg-stone-50 p-3">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-stone-500">
+            <div className="rounded-2xl border border-amber-500/25 bg-amber-500/12 p-3 backdrop-blur-sm">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-800">
                 Pending Care Requests
               </p>
-              <p className="mt-1 text-2xl font-bold tabular-nums text-stone-900">
+              <p className="mt-1 text-2xl font-bold tabular-nums text-amber-900">
                 {summary.pending_care_requests}
               </p>
             </div>
-            <div className="rounded-xl border border-rose-200 bg-rose-50 p-3">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-rose-700">
+            <div className="rounded-2xl border border-rose-500/25 bg-rose-500/12 p-3 backdrop-blur-sm">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-rose-700">
                 Urgent Medical / First-Aid
               </p>
               <p className="mt-1 text-2xl font-bold tabular-nums text-rose-700">
                 {summary.urgent_medical_requests}
               </p>
             </div>
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-emerald-700">
+            <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/15 p-3 backdrop-blur-sm">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-800">
                 Shortage Compensations
               </p>
-              <p className="mt-1 text-2xl font-bold tabular-nums text-emerald-700">
+              <p className="mt-1 text-2xl font-bold tabular-nums text-emerald-800">
                 {formatRupeesFromPaise(summary.total_compensated_paise)}
               </p>
             </div>

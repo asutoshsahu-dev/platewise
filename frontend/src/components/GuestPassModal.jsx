@@ -145,14 +145,14 @@ export function GuestPassModal({ meals, balancePaise, onClose, onSubmit }) {
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[44px] rounded-xl border border-stone-200 px-4 text-sm font-medium text-stone-700 hover:bg-stone-50"
+                className="min-h-[42px] rounded-full border border-rose-500/25 bg-rose-500/12 px-4 text-sm font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={submitting || cannotAfford}
-                className="min-h-[44px] rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+                className="min-h-[42px] rounded-full bg-emerald-600 px-5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {submitting
                   ? 'Issuing...'

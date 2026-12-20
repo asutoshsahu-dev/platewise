@@ -327,7 +327,7 @@ export const TOPUP_STATUS_META = {
   pending: { label: 'Pending Verification', tone: 'amber' },
   approved: { label: 'Approved & Credited', tone: 'emerald' },
   rejected: { label: 'Declined', tone: 'rose' },
-  cancelled: { label: 'Cancelled', tone: 'stone' },
+  cancelled: { label: 'Cancelled', tone: 'rose' },
 };
 
 export const DIET_PREFERENCE_OPTIONS = [
@@ -373,13 +373,13 @@ export const CARE_REQUEST_STATUS_META = {
 
 export const REQUEST_STATUS_META = {
   pending_approval: { label: 'Pending Approval', tone: 'amber' },
-  awaiting_payment: { label: 'Accepted · Pay Now', tone: 'emerald' },
+  awaiting_payment: { label: 'Accepted · Pay Now', tone: 'amber' },
   paid: { label: 'Paid · Queued', tone: 'emerald' },
   preparing: { label: 'Preparing', tone: 'amber' },
   prepared: { label: 'Prepared', tone: 'emerald' },
   rejected: { label: 'Declined', tone: 'rose' },
   refunded: { label: 'Not Prepared · Refunded', tone: 'rose' },
-  cancelled: { label: 'Cancelled', tone: 'stone' },
+  cancelled: { label: 'Cancelled', tone: 'rose' },
 };
 
 export const COMPLAINT_CATEGORY_LABELS = {

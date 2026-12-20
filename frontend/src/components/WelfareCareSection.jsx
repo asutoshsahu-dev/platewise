@@ -18,9 +18,13 @@ import {
 } from '../format';
 
 function badgeTone(tone) {
-  if (tone === 'emerald') return 'border-emerald-200 bg-emerald-50 text-emerald-700';
-  if (tone === 'rose') return 'border-rose-200 bg-rose-50 text-rose-700';
-  return 'border-amber-200 bg-amber-50 text-amber-800';
+  if (tone === 'emerald') {
+    return 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800 backdrop-blur-sm';
+  }
+  if (tone === 'rose') {
+    return 'border-rose-500/25 bg-rose-500/12 text-rose-700 backdrop-blur-sm';
+  }
+  return 'border-amber-500/25 bg-amber-500/12 text-amber-800 backdrop-blur-sm';
 }
 
 function CareRequestItem({ req, isManager, busy, onResolve }) {
@@ -138,7 +142,7 @@ function CareRequestItem({ req, isManager, busy, onResolve }) {
                 type="button"
                 disabled={busy}
                 onClick={() => trigger('decline')}
-                className="min-h-[44px] rounded-xl border border-rose-200 bg-rose-50 px-3.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
+                className="min-h-[40px] rounded-full border border-rose-500/25 bg-rose-500/12 px-4 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:opacity-50"
               >
                 Decline
               </button>
@@ -146,7 +150,7 @@ function CareRequestItem({ req, isManager, busy, onResolve }) {
                 type="button"
                 disabled={busy}
                 onClick={() => trigger('compensate')}
-                className="min-h-[44px] rounded-xl border border-amber-300 bg-amber-50 px-3.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+                className="min-h-[40px] rounded-full border border-amber-500/25 bg-amber-500/12 px-4 text-xs font-semibold text-amber-800 backdrop-blur-sm transition hover:bg-amber-500/20 disabled:opacity-50"
               >
                 Compensate Credit
               </button>
@@ -154,7 +158,7 @@ function CareRequestItem({ req, isManager, busy, onResolve }) {
                 type="button"
                 disabled={busy}
                 onClick={() => trigger('fulfill')}
-                className="min-h-[44px] rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                className="min-h-[40px] rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25 disabled:opacity-50"
               >
                 Arrange Food / Care
               </button>
@@ -360,7 +364,7 @@ export function WelfareCareSection({
               <button
                 type="submit"
                 disabled={submitting}
-                className="min-h-[44px] rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                className="min-h-[42px] rounded-full bg-emerald-600 px-6 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
               >
                 {submitting ? 'Submitting...' : 'Submit Care Request'}
               </button>

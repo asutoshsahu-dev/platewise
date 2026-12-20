@@ -17,10 +17,16 @@ import {
 } from '../format';
 
 function statusClasses(tone) {
-  if (tone === 'emerald') return 'border-emerald-200 bg-emerald-50 text-emerald-700';
-  if (tone === 'amber') return 'border-amber-200 bg-amber-50 text-amber-800';
-  if (tone === 'rose') return 'border-rose-200 bg-rose-50 text-rose-700';
-  return 'border-stone-200 bg-stone-100 text-stone-600';
+  if (tone === 'emerald') {
+    return 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800 backdrop-blur-sm';
+  }
+  if (tone === 'amber') {
+    return 'border-amber-500/25 bg-amber-500/12 text-amber-800 backdrop-blur-sm';
+  }
+  if (tone === 'rose') {
+    return 'border-rose-500/25 bg-rose-500/12 text-rose-700 backdrop-blur-sm';
+  }
+  return 'border-stone-200/70 bg-stone-900/[0.04] text-stone-600 backdrop-blur-sm';
 }
 
 function StatusIcon({ status }) {
@@ -109,7 +115,7 @@ export function SpecialRequestCard({
           </p>
         </div>
         {req.price_paise != null && (
-          <span className="shrink-0 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/12 px-3 py-1 text-sm font-bold tabular-nums text-emerald-800">
+          <span className="shrink-0 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-3 py-1 text-sm font-bold tabular-nums text-emerald-800 backdrop-blur-sm">
             {formatRupeesFromPaise(req.price_paise)}
           </span>
         )}
@@ -161,7 +167,7 @@ export function SpecialRequestCard({
               type="button"
               disabled={busy}
               onClick={() => onCancel(req.id)}
-              className="min-h-[44px] rounded-xl border border-stone-200 px-3 text-sm font-medium text-stone-700 hover:bg-stone-50"
+              className="min-h-[40px] rounded-full border border-rose-500/25 bg-rose-500/12 px-4 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:opacity-50"
             >
               Cancel
             </button>
@@ -169,7 +175,7 @@ export function SpecialRequestCard({
               type="button"
               disabled={busy || cannotAfford}
               onClick={() => onPay(req.id)}
-              className="min-h-[44px] rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+              className="min-h-[40px] rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25 disabled:opacity-50"
             >
               Pay {formatRupeesFromPaise(req.price_paise)}
             </button>
@@ -183,7 +189,7 @@ export function SpecialRequestCard({
             type="button"
             disabled={busy}
             onClick={() => onCancel(req.id)}
-            className="min-h-[40px] rounded-xl border border-stone-200 px-3 text-xs font-medium text-stone-700 hover:bg-stone-50"
+            className="min-h-[38px] rounded-full border border-rose-500/25 bg-rose-500/12 px-4 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:opacity-50"
           >
             Cancel Request
           </button>
@@ -223,7 +229,7 @@ export function SpecialRequestCard({
               type="button"
               disabled={busy}
               onClick={handleReject}
-              className="min-h-[44px] rounded-xl border border-rose-200 bg-rose-50 px-4 text-sm font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
+              className="min-h-[40px] rounded-full border border-rose-500/25 bg-rose-500/12 px-4 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:opacity-50"
             >
               Decline
             </button>
@@ -231,7 +237,7 @@ export function SpecialRequestCard({
               type="button"
               disabled={busy}
               onClick={handleAccept}
-              className="min-h-[44px] rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+              className="min-h-[40px] rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25 disabled:opacity-50"
             >
               Accept &amp; Request Payment
             </button>
@@ -254,7 +260,7 @@ export function SpecialRequestCard({
               type="button"
               disabled={busy}
               onClick={handleNotPrepared}
-              className="min-h-[44px] rounded-xl border border-rose-200 bg-rose-50 px-4 text-sm font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
+              className="min-h-[40px] rounded-full border border-rose-500/25 bg-rose-500/12 px-4 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:opacity-50"
             >
               Not Prepared &amp; Refund
             </button>
@@ -263,7 +269,7 @@ export function SpecialRequestCard({
                 type="button"
                 disabled={busy}
                 onClick={() => onFulfill(req.id, { action: 'preparing' })}
-                className="min-h-[44px] rounded-xl border border-amber-200 bg-amber-50 px-4 text-sm font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+                className="min-h-[40px] rounded-full border border-amber-500/25 bg-amber-500/12 px-4 text-xs font-semibold text-amber-800 backdrop-blur-sm transition hover:bg-amber-500/20 disabled:opacity-50"
               >
                 Start Preparing
               </button>
@@ -272,7 +278,7 @@ export function SpecialRequestCard({
               type="button"
               disabled={busy}
               onClick={() => onFulfill(req.id, { action: 'prepared' })}
-              className="min-h-[44px] rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+              className="min-h-[40px] rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25 disabled:opacity-50"
             >
               Mark Prepared
             </button>

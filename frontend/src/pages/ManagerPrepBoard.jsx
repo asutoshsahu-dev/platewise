@@ -319,7 +319,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
           <button
             type="button"
             onClick={() => onOpenScanner(selectedMealId)}
-            className="inline-flex min-h-[42px] items-center gap-2 whitespace-nowrap rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700"
+            className="inline-flex min-h-[42px] items-center gap-2 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-sm font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25"
           >
             <QrCode className="h-4 w-4" aria-hidden="true" />
             QR Scanner
@@ -378,9 +378,9 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                           {formatMealType(slot.meal_type)}
                         </span>
                         <span
-                          className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                          className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold backdrop-blur-sm ${
                             slot.is_locked
-                              ? 'border-stone-200/80 bg-stone-900/[0.04] text-stone-600'
+                              ? 'border-rose-500/25 bg-rose-500/12 text-rose-700'
                               : 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
                           }`}
                         >
@@ -402,11 +402,11 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                           {slot.confirmed_eating} eat · {slot.confirmed_skipped} skip
                         </span>
                         {slot.not_responded_count > 0 ? (
-                          <span className="shrink-0 whitespace-nowrap rounded-full border border-amber-500/25 bg-amber-500/12 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-amber-900">
+                          <span className="shrink-0 whitespace-nowrap rounded-full border border-amber-500/25 bg-amber-500/12 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-amber-800">
                             {slot.not_responded_count} pending
                           </span>
                         ) : (
-                          <span className="shrink-0 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                          <span className="shrink-0 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
                             All confirmed
                           </span>
                         )}
@@ -430,7 +430,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                         {activeTodaySlot.plates_to_prepare === 1 ? 'Plate' : 'Plates'}
                       </h2>
                       {!activeTodaySlot.is_locked && activeTodaySlot.not_responded_count > 0 && (
-                        <span className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/15 px-3 py-1 text-xs font-semibold tabular-nums text-amber-900">
+                        <span className="inline-flex items-center rounded-full border border-amber-500/25 bg-amber-500/12 px-3 py-1 text-xs font-semibold tabular-nums text-amber-800 backdrop-blur-sm">
                           + {activeTodaySlot.not_responded_count} unconfirmed pending
                         </span>
                       )}
@@ -497,14 +497,14 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                 <div
                   className={`rounded-2xl border p-4 backdrop-blur-sm ${
                     activeTodaySlot.not_responded_count > 0
-                      ? 'border-amber-300/80 bg-amber-50/70'
+                      ? 'border-amber-500/25 bg-amber-500/12'
                       : 'border-stone-200/80 bg-white/80'
                   }`}
                 >
-                  <p className="text-xs font-medium uppercase tracking-wider text-stone-600">
+                  <p className="text-xs font-medium uppercase tracking-wider text-amber-800">
                     Not Responded
                   </p>
-                  <p className="pw-heading mt-1.5 text-3xl font-extrabold tabular-nums text-amber-900">
+                  <p className="pw-heading mt-1.5 text-3xl font-extrabold tabular-nums text-amber-800">
                     {activeTodaySlot.not_responded_count}
                   </p>
                   <p className="mt-1 text-xs tabular-nums text-stone-600">
@@ -657,12 +657,12 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="text-sm font-semibold text-stone-900">{stu.name}</p>
                             <span
-                              className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+                              className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold tabular-nums backdrop-blur-sm ${
                                 stu.cooldown_active
-                                  ? 'border-emerald-500/25 bg-emerald-500/12 text-emerald-800'
+                                  ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
                                   : stu.last_nudged_at
-                                    ? 'border-stone-200/80 bg-white/80 text-stone-600'
-                                    : 'border-amber-500/20 bg-amber-500/10 text-amber-800'
+                                    ? 'border-stone-200/70 bg-stone-900/[0.04] text-stone-600'
+                                    : 'border-amber-500/25 bg-amber-500/12 text-amber-800'
                               }`}
                             >
                               {lastLabel}
@@ -716,7 +716,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                               type="button"
                               disabled={activeTodaySlot.is_locked || isBusy}
                               onClick={() => handleQuickMark(stu, 'eating')}
-                              className="min-h-[32px] whitespace-nowrap rounded-full border border-transparent px-2.5 text-[11px] font-semibold text-emerald-800 transition hover:border-emerald-500/25 hover:bg-emerald-500/15 disabled:cursor-not-allowed disabled:opacity-50"
+                              className="min-h-[32px] whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2.5 text-[11px] font-semibold text-emerald-800 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               Eating
                             </button>
@@ -724,7 +724,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                               type="button"
                               disabled={activeTodaySlot.is_locked || isBusy}
                               onClick={() => handleQuickMark(stu, 'skipped')}
-                              className="min-h-[32px] whitespace-nowrap rounded-full border border-transparent px-2.5 text-[11px] font-semibold text-stone-700 transition hover:bg-white/80 disabled:cursor-not-allowed disabled:opacity-50"
+                              className="min-h-[32px] whitespace-nowrap rounded-full border border-rose-500/25 bg-rose-500/12 px-2.5 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               Skip
                             </button>
@@ -868,7 +868,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                   <button
                     type="submit"
                     disabled={sendingAlert}
-                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-full bg-amber-600 px-4 text-xs font-semibold text-white transition hover:bg-amber-700 disabled:opacity-60"
+                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-full border border-amber-500/25 bg-amber-500/12 px-4 text-xs font-semibold text-amber-800 backdrop-blur-sm transition hover:bg-amber-500/20 disabled:opacity-60"
                   >
                     <Megaphone className="h-3.5 w-3.5" aria-hidden="true" />
                     {sendingAlert ? 'Sending...' : 'Send Surplus Alert'}
@@ -907,11 +907,11 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                         <button
                           type="button"
                           onClick={() => handleCopyAlert(al)}
-                          className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-stone-200 bg-white px-3 text-[11px] font-medium text-stone-700 hover:bg-stone-100"
+                          className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-stone-200/70 bg-stone-900/[0.04] px-3 text-[11px] font-semibold text-stone-600 backdrop-blur-md transition hover:bg-white"
                         >
                           {copiedId === al.id ? (
                             <>
-                              <Check className="h-3 w-3 text-emerald-600" aria-hidden="true" />
+                              <Check className="h-3 w-3 text-emerald-700" aria-hidden="true" />
                               Copied Msg
                             </>
                           ) : (
@@ -925,7 +925,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                           <button
                             type="button"
                             onClick={() => handleAlertStatus(al.id, 'claimed')}
-                            className="min-h-[32px] rounded-full border border-emerald-200 bg-emerald-50 px-3 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                            className="min-h-[32px] rounded-full border border-amber-500/25 bg-amber-500/12 px-3 text-[11px] font-semibold text-amber-800 backdrop-blur-sm transition hover:bg-amber-500/20"
                           >
                             Mark Claimed
                           </button>
@@ -934,7 +934,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                           <button
                             type="button"
                             onClick={() => handleAlertStatus(al.id, 'distributed')}
-                            className="min-h-[32px] rounded-full bg-emerald-600 px-3 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                            className="min-h-[32px] rounded-full border border-emerald-500/25 bg-emerald-500/15 px-3 text-[11px] font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25"
                           >
                             Mark Distributed
                           </button>

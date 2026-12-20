@@ -18,9 +18,13 @@ import {
 } from '../format';
 
 function statusBadgeClasses(tone) {
-  if (tone === 'emerald') return 'border-emerald-200 bg-emerald-50 text-emerald-700';
-  if (tone === 'rose') return 'border-rose-200 bg-rose-50 text-rose-700';
-  return 'border-amber-200 bg-amber-50 text-amber-800';
+  if (tone === 'emerald') {
+    return 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800 backdrop-blur-sm';
+  }
+  if (tone === 'rose') {
+    return 'border-rose-500/25 bg-rose-500/12 text-rose-700 backdrop-blur-sm';
+  }
+  return 'border-amber-500/25 bg-amber-500/12 text-amber-800 backdrop-blur-sm';
 }
 
 export function ComplaintCard({
@@ -103,7 +107,7 @@ export function ComplaintCard({
         </div>
 
         {complaint.escalation_recommended && (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-500/25 bg-amber-500/12 px-2.5 py-1 text-xs font-semibold text-amber-800 backdrop-blur-sm">
             <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
             Unresolved {complaint.hours_open}h · Escalate
           </span>
@@ -151,7 +155,7 @@ export function ComplaintCard({
                     note: escalationNote.trim() || null,
                   })
                 }
-                className="min-h-[44px] rounded-xl border border-amber-300 bg-amber-50 px-3.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+                className="min-h-[40px] rounded-full border border-rose-500/25 bg-rose-500/12 px-4 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:opacity-50"
               >
                 Escalate to Chief Warden
               </button>
@@ -159,7 +163,7 @@ export function ComplaintCard({
             {contacts?.chief_warden_phone && (
               <a
                 href={`tel:${contacts.chief_warden_phone}`}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-stone-200 px-3 text-xs font-medium text-stone-700 hover:bg-stone-50"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-stone-200/70 bg-stone-900/[0.04] px-3.5 text-xs font-semibold text-stone-600 backdrop-blur-md transition hover:bg-white"
               >
                 <Phone className="h-3.5 w-3.5" aria-hidden="true" />
                 Call Warden
@@ -168,7 +172,7 @@ export function ComplaintCard({
             {mailtoHref && (
               <a
                 href={mailtoHref}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-stone-200 px-3 text-xs font-medium text-stone-700 hover:bg-stone-50"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-stone-200/70 bg-stone-900/[0.04] px-3.5 text-xs font-semibold text-stone-600 backdrop-blur-md transition hover:bg-white"
               >
                 <Mail className="h-3.5 w-3.5" aria-hidden="true" />
                 Email Warden
@@ -183,18 +187,18 @@ export function ComplaintCard({
                   note: escalationNote.trim() || null,
                 })
               }
-              className="min-h-[44px] rounded-xl border border-rose-200 bg-rose-50 px-3.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
+              className="min-h-[40px] rounded-full border border-rose-500/25 bg-rose-500/12 px-4 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:opacity-50"
             >
               Escalate to FS&amp;CW Odisha
             </button>
             <button
               type="button"
               onClick={handleCopyForPortal}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-stone-200 px-3 text-xs font-medium text-stone-700 hover:bg-stone-50"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-stone-200/70 bg-stone-900/[0.04] px-3.5 text-xs font-semibold text-stone-600 backdrop-blur-md transition hover:bg-white"
             >
               {copied ? (
                 <>
-                  <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                  <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
                   Copied
                 </>
               ) : (
@@ -209,7 +213,7 @@ export function ComplaintCard({
                 href={contacts.portal_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-stone-900 px-3.5 text-xs font-semibold text-white hover:bg-stone-800"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-rose-500/25 bg-rose-500/12 px-4 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20"
               >
                 food.odisha.gov.in
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -234,7 +238,7 @@ export function ComplaintCard({
               type="button"
               disabled={busy}
               onClick={() => handleManagerAction('in_review')}
-              className="min-h-[44px] rounded-xl border border-amber-300 bg-amber-50 px-4 text-sm font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+              className="min-h-[40px] rounded-full border border-amber-500/25 bg-amber-500/12 px-4 text-xs font-semibold text-amber-800 backdrop-blur-sm transition hover:bg-amber-500/20 disabled:opacity-50"
             >
               Mark In Review
             </button>
@@ -242,7 +246,7 @@ export function ComplaintCard({
               type="button"
               disabled={busy}
               onClick={() => handleManagerAction('resolved')}
-              className="min-h-[44px] rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+              className="min-h-[40px] rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25 disabled:opacity-50"
             >
               Mark Resolved
             </button>

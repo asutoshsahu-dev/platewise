@@ -173,7 +173,7 @@ export function StudentDashboard({
           <button
             type="button"
             onClick={() => onShowQr(nextMeal)}
-            className="inline-flex min-h-[42px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700"
+            className="inline-flex min-h-[42px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-sm font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25"
           >
             <QrCode className="h-4 w-4" aria-hidden="true" />
             My Meal QR
@@ -188,9 +188,9 @@ export function StudentDashboard({
               key={`nudge-${nudgeMeal.id}`}
               role="region"
               aria-label={`Confirm ${formatMealType(nudgeMeal.meal_type)}`}
-              className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/[0.09] px-4 py-2.5 backdrop-blur-md"
+              className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-amber-500/25 bg-amber-500/12 px-4 py-2.5 backdrop-blur-md"
             >
-              <p className="flex items-center gap-2 text-xs font-medium text-amber-950 sm:text-sm">
+              <p className="flex items-center gap-2 text-xs font-medium text-amber-800 sm:text-sm">
                 <BellRing className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
                 <span className="tabular-nums">
                   Please confirm{' '}
@@ -203,7 +203,7 @@ export function StudentDashboard({
                   type="button"
                   disabled={updatingId === nudgeMeal.id}
                   onClick={() => handleToggle(nudgeMeal.id, 'eating')}
-                  className="min-h-[34px] whitespace-nowrap rounded-full border border-emerald-500/30 bg-emerald-500/20 px-3.5 text-xs font-semibold text-emerald-900 backdrop-blur-sm transition hover:bg-emerald-500/30 disabled:opacity-50"
+                  className="min-h-[34px] whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-3.5 text-xs font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25 disabled:opacity-50"
                 >
                   I&apos;m Eating
                 </button>
@@ -211,7 +211,7 @@ export function StudentDashboard({
                   type="button"
                   disabled={updatingId === nudgeMeal.id}
                   onClick={() => handleToggle(nudgeMeal.id, 'skipped')}
-                  className="min-h-[34px] whitespace-nowrap rounded-full border border-stone-200/80 bg-white/80 px-3.5 text-xs font-semibold text-stone-700 backdrop-blur-sm transition hover:bg-white disabled:opacity-50"
+                  className="min-h-[34px] whitespace-nowrap rounded-full border border-rose-500/25 bg-rose-500/12 px-3.5 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:opacity-50"
                 >
                   Skip Meal
                 </button>
@@ -226,10 +226,10 @@ export function StudentDashboard({
           role={notice.tone === 'rose' ? 'alert' : 'status'}
           className={`mt-4 rounded-2xl border px-4 py-3 text-sm font-medium backdrop-blur-sm ${
             notice.tone === 'emerald'
-              ? 'border-emerald-200 bg-emerald-50/80 text-emerald-800'
+              ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
               : notice.tone === 'rose'
-                ? 'border-rose-200 bg-rose-50/80 text-rose-700'
-                : 'border-stone-200 bg-white/80 text-stone-700'
+                ? 'border-rose-500/25 bg-rose-500/12 text-rose-700'
+                : 'border-stone-200/70 bg-stone-900/[0.04] text-stone-700'
           }`}
         >
           {notice.text}

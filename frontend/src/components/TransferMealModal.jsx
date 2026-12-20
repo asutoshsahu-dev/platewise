@@ -132,7 +132,7 @@ export function TransferMealModal({ token, meal, onTransferred, onClose }) {
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[44px] flex-1 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700"
+                className="min-h-[42px] flex-1 rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-sm font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25"
               >
                 Done
               </button>
@@ -140,7 +140,7 @@ export function TransferMealModal({ token, meal, onTransferred, onClose }) {
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
-            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <p className="rounded-2xl border border-amber-500/25 bg-amber-500/12 px-3 py-2 text-xs text-amber-800 backdrop-blur-sm">
               Cutoff has passed, so no credit refund is issued — passing your plate ensures freshly
               cooked food is not wasted.
             </p>
@@ -218,14 +218,14 @@ export function TransferMealModal({ token, meal, onTransferred, onClose }) {
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[44px] flex-1 rounded-xl border border-stone-200 bg-white px-4 text-sm font-medium text-stone-700 hover:bg-stone-50"
+                className="min-h-[42px] flex-1 rounded-full border border-rose-500/25 bg-rose-500/12 px-4 text-sm font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
               >
                 <Send className="h-4 w-4" aria-hidden="true" />
                 {submitting ? 'Transferring...' : 'Transfer Meal'}

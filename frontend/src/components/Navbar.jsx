@@ -52,7 +52,7 @@ export function Navbar({
                 <Icon className="h-4 w-4" aria-hidden="true" />
                 {tab.label}
                 {tab.badge > 0 && (
-                  <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 text-[10px] font-bold tabular-nums text-white">
+                  <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full border border-amber-500/30 bg-amber-500/15 px-1.5 text-[10px] font-bold tabular-nums text-amber-800">
                     {tab.badge}
                   </span>
                 )}
@@ -91,7 +91,7 @@ export function Navbar({
             type="button"
             onClick={onLogout}
             aria-label="Sign out"
-            className="inline-flex min-h-[40px] min-w-[40px] shrink-0 whitespace-nowrap items-center justify-center rounded-full border border-stone-200/80 bg-white/75 px-3 text-sm font-medium text-stone-600 backdrop-blur-md transition hover:bg-white hover:text-stone-900"
+            className="inline-flex min-h-[40px] min-w-[40px] shrink-0 whitespace-nowrap items-center justify-center rounded-full border border-rose-500/25 bg-rose-500/12 px-3 text-sm font-semibold text-rose-700 backdrop-blur-md transition hover:bg-rose-500/20"
           >
             <LogOut className="h-4 w-4" aria-hidden="true" />
             <span className="ml-1.5 hidden sm:inline">Sign out</span>

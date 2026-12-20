@@ -180,7 +180,7 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                 <button
                   type="button"
                   onClick={() => setShowTopupModal(true)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-emerald-700 transition-colors hover:bg-emerald-100"
+                  className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-sm font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   Add Balance
@@ -188,7 +188,7 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                 <button
                   type="button"
                   onClick={() => setShowModal(true)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-emerald-700"
+                  className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-sm font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   Issue Guest Pass
@@ -205,12 +205,12 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                   const meta = TOPUP_STATUS_META[t.status] || { label: t.status, tone: 'stone' };
                   const badgeClass =
                     meta.tone === 'emerald'
-                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                      ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
                       : meta.tone === 'rose'
-                        ? 'border-rose-200 bg-rose-50 text-rose-700'
+                        ? 'border-rose-500/25 bg-rose-500/12 text-rose-700'
                         : meta.tone === 'amber'
-                          ? 'border-amber-200 bg-amber-50 text-amber-800'
-                          : 'border-stone-200 bg-stone-100 text-stone-600';
+                          ? 'border-amber-500/25 bg-amber-500/12 text-amber-800'
+                          : 'border-stone-200/70 bg-stone-900/[0.04] text-stone-600';
                   return (
                     <div
                       key={t.id}
@@ -239,7 +239,7 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                           type="button"
                           disabled={cancellingTopupId === t.id}
                           onClick={() => handleCancelTopup(t.id)}
-                          className="min-h-[38px] rounded-xl border border-stone-200 px-3 text-xs font-medium text-stone-700 hover:bg-stone-50"
+                          className="min-h-[36px] rounded-full border border-rose-500/25 bg-rose-500/12 px-3.5 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:opacity-50"
                         >
                           Cancel
                         </button>
@@ -279,12 +279,12 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                           <p className="mt-2 font-mono text-xs text-stone-600">{gp.pass_code}</p>
                         </div>
                         <span
-                          className={`rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize ${
+                          className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold capitalize backdrop-blur-sm ${
                             gp.status === 'active'
-                              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                              ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
                               : gp.status === 'used'
-                                ? 'border-amber-200 bg-amber-50 text-amber-800'
-                                : 'border-stone-200 bg-stone-100 text-stone-600'
+                                ? 'border-amber-500/25 bg-amber-500/12 text-amber-800'
+                                : 'border-rose-500/25 bg-rose-500/12 text-rose-700'
                           }`}
                         >
                           {gp.status}
@@ -302,7 +302,7 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                           type="button"
                           disabled={cancellingId === gp.id}
                           onClick={() => handleCancelPass(gp.id)}
-                          className="mt-3 min-h-[44px] w-full rounded-xl border border-rose-200 bg-rose-50 text-sm font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-60"
+                          className="mt-3 min-h-[42px] w-full rounded-full border border-rose-500/25 bg-rose-500/12 text-sm font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:opacity-50"
                         >
                           {cancellingId === gp.id ? 'Cancelling...' : 'Cancel & Refund'}
                         </button>
@@ -350,7 +350,7 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                             </td>
                             <td
                               className={`whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums ${
-                                tx.delta_paise >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                                tx.delta_paise >= 0 ? 'text-emerald-800' : 'text-rose-700'
                               }`}
                             >
                               {formatRupeesFromPaise(tx.delta_paise, { showSign: true })}

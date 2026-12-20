@@ -259,9 +259,9 @@ export function MenuManagerPage({ token }) {
               value={form.dayTag}
               onChange={(val) => setForm((p) => ({ ...p, dayTag: val }))}
               options={[
-                { value: 'normal', label: 'Normal' },
-                { value: 'exam_week', label: 'Exam Week' },
-                { value: 'holiday', label: 'Holiday' },
+                { value: 'normal', label: 'Normal', tone: 'emerald' },
+                { value: 'exam_week', label: 'Exam Week', tone: 'amber' },
+                { value: 'holiday', label: 'Holiday', tone: 'amber' },
               ]}
               className="mt-1.5"
             />
@@ -296,7 +296,7 @@ export function MenuManagerPage({ token }) {
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-emerald-600 px-6 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
           >
             <Save className="h-4 w-4" aria-hidden="true" />
             {saving ? 'Adding...' : 'Publish Meal'}
@@ -366,9 +366,9 @@ export function MenuManagerPage({ token }) {
                         onChange={(val) => handleTagUpdate(m.id, val)}
                         size="sm"
                         options={[
-                          { value: 'normal', label: 'Normal' },
-                          { value: 'exam_week', label: 'Exam' },
-                          { value: 'holiday', label: 'Holiday' },
+                          { value: 'normal', label: 'Normal', tone: 'emerald' },
+                          { value: 'exam_week', label: 'Exam', tone: 'amber' },
+                          { value: 'holiday', label: 'Holiday', tone: 'amber' },
                         ]}
                       />
                     </div>

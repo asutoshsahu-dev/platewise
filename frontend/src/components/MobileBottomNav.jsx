@@ -20,12 +20,12 @@ export function MobileBottomNav({ tabs, activeTab, onSelectTab }) {
             >
               <span
                 className={`relative flex h-7 w-10 items-center justify-center rounded-full ${
-                  active ? 'bg-emerald-50 text-emerald-700' : ''
+                  active ? 'border border-emerald-500/25 bg-emerald-500/15 text-emerald-800' : ''
                 }`}
               >
                 <Icon className="h-4 w-4" aria-hidden="true" />
                 {tab.badge > 0 && (
-                  <span className="absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-bold tabular-nums text-white">
+                  <span className="absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-600 px-1 text-[9px] font-bold tabular-nums text-white">
                     {tab.badge}
                   </span>
                 )}

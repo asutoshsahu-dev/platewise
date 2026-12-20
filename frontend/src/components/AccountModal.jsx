@@ -147,7 +147,7 @@ export function AccountModal({ token, user, onUserUpdated, onClose }) {
         </div>
 
         {user.role === 'student' && noShowStats && (
-          <div className="mt-4 flex items-center gap-2 rounded-full border border-amber-500/20 bg-amber-500/[0.08] px-3.5 py-2 text-xs text-amber-900">
+          <div className="mt-4 flex items-center gap-2 rounded-full border border-amber-500/25 bg-amber-500/12 px-3.5 py-2 text-xs text-amber-800 backdrop-blur-sm">
             <Leaf className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
             <span className="tabular-nums">
               <strong>{noShowStats.no_show_count}</strong> missed{' '}
@@ -250,7 +250,7 @@ export function AccountModal({ token, user, onUserUpdated, onClose }) {
           <button
             type="submit"
             disabled={savingProfile}
-            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
           >
             <Save className="h-4 w-4" aria-hidden="true" />
             {savingProfile ? 'Saving...' : 'Save Profile Changes'}
@@ -305,7 +305,7 @@ export function AccountModal({ token, user, onUserUpdated, onClose }) {
               <button
                 type="submit"
                 disabled={savingPwd}
-                className="min-h-[44px] w-full rounded-xl bg-stone-900 px-4 text-sm font-semibold text-white hover:bg-stone-800 disabled:opacity-60"
+                className="min-h-[44px] w-full rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
               >
                 {savingPwd ? 'Updating...' : 'Update Password'}
               </button>

@@ -16,6 +16,34 @@ export const GLASS_ACTIVE_CLS =
 export const GLASS_INACTIVE_CLS =
   'rounded-full border border-transparent text-stone-600 hover:bg-white/60 hover:text-stone-900 transition';
 
+// Strict Green / Amber / Red / Neutral rounded-transparent semantic tokens
+export const SEMANTIC_GREEN_CLS =
+  'border border-emerald-500/25 bg-emerald-500/15 text-emerald-800 backdrop-blur-sm';
+export const SEMANTIC_GREEN_BTN_CLS =
+  'rounded-full border border-emerald-500/25 bg-emerald-500/15 text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50';
+export const SEMANTIC_GREEN_SUBMIT_CLS =
+  'rounded-full bg-emerald-600 text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60';
+export const SEMANTIC_AMBER_CLS =
+  'border border-amber-500/25 bg-amber-500/12 text-amber-800 backdrop-blur-sm';
+export const SEMANTIC_AMBER_BTN_CLS =
+  'rounded-full border border-amber-500/25 bg-amber-500/12 text-amber-800 backdrop-blur-sm transition hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-50';
+export const SEMANTIC_RED_CLS =
+  'border border-rose-500/25 bg-rose-500/12 text-rose-700 backdrop-blur-sm';
+export const SEMANTIC_RED_BTN_CLS =
+  'rounded-full border border-rose-500/25 bg-rose-500/12 text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-50';
+export const SEMANTIC_NEUTRAL_CLS =
+  'border border-stone-200/70 bg-stone-900/[0.04] text-stone-600 backdrop-blur-md';
+
+function activeChipToneClass(tone) {
+  if (tone === 'amber') {
+    return 'rounded-full border border-amber-500/25 bg-amber-500/12 text-amber-800 shadow-xs';
+  }
+  if (tone === 'rose') {
+    return 'rounded-full border border-rose-500/25 bg-rose-500/12 text-rose-700 shadow-xs';
+  }
+  return 'rounded-full border border-emerald-500/25 bg-emerald-500/15 text-emerald-800 shadow-xs';
+}
+
 export function GlassSegmented({
   options,
   value,
@@ -89,7 +117,7 @@ export function GlassChips({
             onClick={() => onChange(opt.value)}
             className={`inline-flex ${chipPad} items-center gap-1.5 whitespace-nowrap font-semibold transition backdrop-blur-md ${
               active
-                ? 'rounded-full border border-emerald-500/25 bg-emerald-500/15 text-emerald-800 shadow-xs'
+                ? activeChipToneClass(opt.tone)
                 : 'rounded-full border border-stone-200/70 bg-stone-900/[0.04] text-stone-600 hover:bg-white/70 hover:text-stone-900'
             } ${disabled || opt.disabled ? 'cursor-not-allowed opacity-50' : ''}`}
           >
@@ -103,7 +131,7 @@ export function GlassChips({
           type="button"
           disabled={disabled}
           onClick={() => onChange('')}
-          className={`inline-flex ${chipPad} items-center gap-1 whitespace-nowrap rounded-full border border-stone-200/70 bg-white/60 font-medium text-stone-500 transition hover:bg-white hover:text-stone-800`}
+          className={`inline-flex ${chipPad} items-center gap-1 whitespace-nowrap rounded-full border border-rose-500/25 bg-rose-500/12 font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20`}
         >
           <X className="h-3 w-3" aria-hidden="true" />
           {clearLabel}

@@ -66,12 +66,12 @@ export function MealCard({
         </div>
 
         {locked ? (
-          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-stone-200/80 bg-stone-900/[0.04] px-2.5 py-1 text-[11px] font-semibold text-stone-500">
+          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-rose-500/25 bg-rose-500/12 px-2.5 py-1 text-[11px] font-semibold text-rose-700 backdrop-blur-sm">
             <Lock className="h-3 w-3" aria-hidden="true" />
             Locked
           </span>
         ) : (
-          <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/12 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-emerald-800">
+          <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-emerald-800 backdrop-blur-sm">
             Skip to earn {formatRupeesWhole(meal.credit_value_paise)}
           </span>
         )}
@@ -135,8 +135,8 @@ export function MealCard({
                 onClick={() => setReason(opt.value)}
                 className={`min-h-[34px] rounded-full border px-3 text-xs font-medium backdrop-blur-sm transition ${
                   reason === opt.value
-                    ? 'border-rose-500/30 bg-rose-500/15 font-semibold text-rose-800'
-                    : 'border-stone-200/70 bg-white/70 text-stone-600 hover:bg-white'
+                    ? 'border-rose-500/25 bg-rose-500/12 font-semibold text-rose-700'
+                    : 'border-stone-200/70 bg-stone-900/[0.04] text-stone-600 hover:bg-white/70'
                 }`}
               >
                 {opt.label}
@@ -144,7 +144,7 @@ export function MealCard({
             ))}
           </div>
           {reason === 'unwell_sick' && (
-            <p className="mt-2 flex items-start gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] font-medium text-amber-900">
+            <p className="mt-2 flex items-start gap-1.5 rounded-2xl border border-amber-500/25 bg-amber-500/12 px-2.5 py-2 text-[11px] font-medium text-amber-800 backdrop-blur-sm">
               <HeartPulse className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               Manager alerted for wellbeing check. Use Complaints → Missed Meal &amp; Care for light
               food or infirmary referral.
@@ -163,14 +163,14 @@ export function MealCard({
             <button
               type="button"
               onClick={() => setShowSkipForm(false)}
-              className="min-h-[36px] rounded-full border border-stone-200/80 bg-white/75 px-3.5 text-xs font-medium text-stone-700 hover:bg-white"
+              className="min-h-[36px] rounded-full border border-rose-500/25 bg-rose-500/12 px-3.5 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isUpdating}
-              className="min-h-[36px] rounded-full bg-rose-600 px-4 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
+              className="min-h-[36px] rounded-full border border-rose-500/25 bg-rose-500/15 px-4 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:opacity-60"
             >
               {isUpdating ? 'Saving...' : 'Confirm Skip'}
             </button>
@@ -181,13 +181,13 @@ export function MealCard({
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-3.5">
         <div className="flex items-center gap-2">
           {locked ? (
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-stone-400">
-              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/25 bg-rose-500/12 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-rose-700 backdrop-blur-sm">
+              <Lock className="h-3 w-3" aria-hidden="true" />
               Cutoff passed
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider tabular-nums text-amber-600">
-              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/25 bg-amber-500/12 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider tabular-nums text-amber-800 backdrop-blur-sm">
+              <Clock className="h-3 w-3" aria-hidden="true" />
               {countdown.label}
             </span>
           )}
@@ -254,7 +254,7 @@ export function MealCard({
               }}
               className={`min-h-[34px] px-3.5 text-xs font-semibold ${
                 !isEating
-                  ? 'rounded-full border border-rose-500/25 bg-rose-500/15 text-rose-800 shadow-xs backdrop-blur-sm'
+                  ? 'rounded-full border border-rose-500/25 bg-rose-500/12 text-rose-700 shadow-xs backdrop-blur-sm'
                   : GLASS_INACTIVE_CLS
               } ${locked || isUpdating ? 'cursor-not-allowed' : ''}`}
             >
@@ -275,7 +275,7 @@ export function MealCard({
             <button
               type="button"
               onClick={() => onCancelTransfer(meal.active_transfer_id)}
-              className="font-semibold text-rose-700 underline hover:text-rose-900"
+              className="rounded-full border border-rose-500/25 bg-rose-500/12 px-3 py-1 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-500/20"
             >
               Cancel
             </button>

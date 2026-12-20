@@ -67,11 +67,11 @@ export function NotificationBell({
             : 'Notifications'
         }
         aria-expanded={open}
-        className="relative inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-stone-200 bg-white text-stone-700 transition-colors hover:bg-stone-50"
+        className="relative inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full border border-stone-200/80 bg-stone-900/[0.04] text-stone-600 backdrop-blur-md transition hover:bg-white hover:text-stone-900"
       >
         <Bell className="h-4 w-4" aria-hidden="true" />
         {unreadCount > 0 && (
-          <span className="absolute -right-1 -top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-600 px-1 text-[10px] font-bold tabular-nums text-white">
+          <span className="absolute -right-1 -top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-600 px-1 text-[10px] font-bold tabular-nums text-white shadow-xs">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
@@ -152,7 +152,7 @@ export function NotificationBell({
                               onConfirmMeal(item.related_id, 'skipped', item.id);
                               setOpen(false);
                             }}
-                            className="min-h-[30px] rounded-full border border-stone-200/80 bg-white/85 px-3 text-[11px] font-semibold text-stone-700 transition hover:bg-white"
+                            className="min-h-[30px] rounded-full border border-rose-500/25 bg-rose-500/12 px-3 text-[11px] font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20"
                           >
                             Skip Meal
                           </button>

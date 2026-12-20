@@ -9,10 +9,16 @@ import {
 } from '../format';
 
 function toneClasses(tone) {
-  if (tone === 'emerald') return 'border-emerald-200 bg-emerald-50 text-emerald-700';
-  if (tone === 'rose') return 'border-rose-200 bg-rose-50 text-rose-700';
-  if (tone === 'amber') return 'border-amber-200 bg-amber-50 text-amber-800';
-  return 'border-stone-200 bg-stone-100 text-stone-600';
+  if (tone === 'emerald') {
+    return 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800 backdrop-blur-sm';
+  }
+  if (tone === 'rose') {
+    return 'border-rose-500/25 bg-rose-500/12 text-rose-700 backdrop-blur-sm';
+  }
+  if (tone === 'amber') {
+    return 'border-amber-500/25 bg-amber-500/12 text-amber-800 backdrop-blur-sm';
+  }
+  return 'border-stone-200/70 bg-stone-900/[0.04] text-stone-600 backdrop-blur-sm';
 }
 
 function TopupCard({ item, busy, onReview }) {
@@ -58,7 +64,7 @@ function TopupCard({ item, busy, onReview }) {
           </p>
         </div>
 
-        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-sm font-bold tabular-nums text-emerald-700">
+        <span className="rounded-full border border-emerald-500/25 bg-emerald-500/15 px-3 py-1 text-sm font-bold tabular-nums text-emerald-800 backdrop-blur-sm">
           +{formatRupeesFromPaise(item.amount_paise)}
         </span>
       </div>
@@ -89,7 +95,7 @@ function TopupCard({ item, busy, onReview }) {
               type="button"
               disabled={busy}
               onClick={handleReject}
-              className="min-h-[44px] rounded-xl border border-rose-200 bg-rose-50 px-4 text-sm font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
+              className="min-h-[40px] rounded-full border border-rose-500/25 bg-rose-500/12 px-4 text-xs font-semibold text-rose-700 backdrop-blur-sm transition hover:bg-rose-500/20 disabled:opacity-50"
             >
               Decline
             </button>
@@ -97,7 +103,7 @@ function TopupCard({ item, busy, onReview }) {
               type="button"
               disabled={busy}
               onClick={() => onReview(item.id, { decision: 'approve' })}
-              className="min-h-[44px] rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+              className="min-h-[40px] rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-800 backdrop-blur-sm transition hover:bg-emerald-500/25 disabled:opacity-50"
             >
               Verify &amp; Credit {formatRupeesFromPaise(item.amount_paise)}
             </button>

@@ -124,10 +124,10 @@ export function AddBalanceModal({
                     setAmountInput(String(amt));
                     setError('');
                   }}
-                  className={`min-h-[38px] rounded-full border px-3 text-xs font-semibold tabular-nums transition-colors ${
+                  className={`min-h-[38px] rounded-full border px-3 text-xs font-semibold tabular-nums backdrop-blur-sm transition ${
                     Number(amountInput) === amt
-                      ? 'border-emerald-600 bg-emerald-600 text-white'
-                      : 'border-stone-200 bg-stone-50 text-stone-700 hover:border-stone-300'
+                      ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
+                      : 'border-stone-200/70 bg-stone-900/[0.04] text-stone-600 hover:bg-white/70'
                   }`}
                 >
                   +₹{amt}
@@ -195,7 +195,7 @@ export function AddBalanceModal({
           <button
             type="submit"
             disabled={busy !== ''}
-            className="min-h-[44px] w-full rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+            className="min-h-[44px] w-full rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
           >
             {busy === 'request'
               ? 'Submitting...'
@@ -203,8 +203,8 @@ export function AddBalanceModal({
           </button>
 
           {isDemo && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3">
-              <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-900">
+            <div className="rounded-2xl border border-amber-500/25 bg-amber-500/12 p-3 backdrop-blur-sm">
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-800">
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                 Demo Sandbox Mode (No Real Money)
               </p>
@@ -212,7 +212,7 @@ export function AddBalanceModal({
                 type="button"
                 disabled={busy !== ''}
                 onClick={handleDemoInstant}
-                className="mt-2 min-h-[42px] w-full rounded-xl bg-stone-900 px-4 text-xs font-semibold text-white hover:bg-stone-800 disabled:opacity-60"
+                className="mt-2 min-h-[42px] w-full rounded-full border border-amber-500/25 bg-amber-500/12 px-4 text-xs font-semibold text-amber-800 backdrop-blur-sm transition hover:bg-amber-500/20 disabled:opacity-60"
               >
                 {busy === 'demo' ? 'Crediting...' : `Instant Demo Top-Up (₹${amountInput || '0'})`}
               </button>
