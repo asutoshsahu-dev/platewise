@@ -1,5 +1,8 @@
-import { Clock, Lock, QrCode } from 'lucide-react';
+import { useState } from 'react';
+import { Clock, HeartPulse, Lock, QrCode } from 'lucide-react';
 import {
+  SKIP_REASON_LABELS,
+  SKIP_REASON_OPTIONS,
   formatCountdown,
   formatMealType,
   formatRupeesWhole,
@@ -12,6 +15,15 @@ export function MealCard({ meal, nowMs, isUpdating, onToggle, onShowQr }) {
   const countdown = formatCountdown(meal.cutoff_at, nowMs);
   const locked = meal.is_locked || countdown.isLocked;
   const isEating = meal.status === 'eating';
+  const [showSkipForm, setShowSkipForm] = useState(false);
+  const [reason, setReason] = useState(meal.skip_reason || 'going_home');
+  const [note, setNote] = useState(meal.skip_note || '');
+
+  const handleConfirmSkip = (event) => {
+    event.preventDefault();
+    onToggle(meal.id, 'skipped', reason, note.trim() || null);
+    setShowSkipForm(false);
+  };
 
   return (
     <article
@@ -38,6 +50,92 @@ export function MealCard({ meal, nowMs, isUpdating, onToggle, onShowQr }) {
       </div>
 
       <p className="mt-3 text-sm leading-relaxed text-stone-600">{meal.menu_items}</p>
+
+      {!isEating && meal.skip_reason && !showSkipForm && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-rose-200/80 bg-rose-50/70 px-3 py-2 text-xs text-rose-800">
+          <span className="font-semibold">
+            Reason: {SKIP_REASON_LABELS[meal.skip_reason] || meal.skip_reason}
+          </span>
+          {meal.skip_note && <span>— {meal.skip_note}</span>}
+          {!locked && (
+            <button
+              type="button"
+              onClick={() => {
+                setReason(meal.skip_reason || 'going_home');
+                setNote(meal.skip_note || '');
+                setShowSkipForm(true);
+              }}
+              className="ml-auto font-semibold underline hover:text-rose-900"
+            >
+              Update reason
+            </button>
+          )}
+        </div>
+      )}
+
+      {showSkipForm && !locked && (
+        <form
+          onSubmit={handleConfirmSkip}
+          className="mt-3 rounded-xl border border-rose-200 bg-rose-50/40 p-3.5"
+        >
+          <p className="text-xs font-semibold text-stone-800">Why are you skipping this meal?</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {SKIP_REASON_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                aria-pressed={reason === opt.value}
+                onClick={() => setReason(opt.value)}
+                className={`min-h-[36px] rounded-full border px-3 text-xs font-medium transition-colors ${
+                  reason === opt.value
+                    ? 'border-rose-600 bg-rose-600 text-white'
+                    : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {reason === 'unwell_sick' && (
+            <p className="mt-2.5 flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs text-amber-900">
+              <HeartPulse className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+              <span>
+                The mess manager will be alerted for a wellbeing check. You can request light
+                sick-care food or an infirmary referral in{' '}
+                <strong>Complaints → Missed Meal &amp; Care</strong>.
+              </span>
+            </p>
+          )}
+
+          <input
+            aria-label="Optional skip note"
+            type="text"
+            maxLength={300}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Optional short note (e.g. fever since morning, train at 7 PM)"
+            className="mt-2.5 min-h-[40px] w-full rounded-xl border border-stone-200 bg-white px-3 text-xs text-stone-900"
+          />
+
+          <div className="mt-2.5 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setShowSkipForm(false)}
+              className="min-h-[40px] rounded-xl border border-stone-200 bg-white px-3 text-xs font-medium text-stone-700 hover:bg-stone-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isUpdating}
+              className="min-h-[40px] rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
+            >
+              {isUpdating ? 'Saving...' : 'Confirm Skip'}
+            </button>
+          </div>
+        </form>
+      )}
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-4">
         <div className="flex items-center gap-2">
@@ -79,7 +177,10 @@ export function MealCard({ meal, nowMs, isUpdating, onToggle, onShowQr }) {
               type="button"
               disabled={locked || isUpdating}
               aria-pressed={isEating}
-              onClick={() => !isEating && onToggle(meal.id, 'eating')}
+              onClick={() => {
+                setShowSkipForm(false);
+                if (!isEating) onToggle(meal.id, 'eating', null, null);
+              }}
               className={`min-h-[44px] rounded-lg px-4 text-sm font-semibold transition-colors ${
                 isEating
                   ? 'bg-emerald-600 text-white shadow-xs'
@@ -92,7 +193,13 @@ export function MealCard({ meal, nowMs, isUpdating, onToggle, onShowQr }) {
               type="button"
               disabled={locked || isUpdating}
               aria-pressed={!isEating}
-              onClick={() => isEating && onToggle(meal.id, 'skipped')}
+              onClick={() => {
+                if (isEating) {
+                  setReason(meal.skip_reason || 'going_home');
+                  setNote(meal.skip_note || '');
+                  setShowSkipForm(true);
+                }
+              }}
               className={`min-h-[44px] rounded-lg px-4 text-sm font-semibold transition-colors ${
                 !isEating
                   ? 'border border-rose-200 bg-rose-50 text-rose-700'

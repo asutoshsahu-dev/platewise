@@ -1,4 +1,4 @@
-"""SQLAlchemy ORM models matching PlateWise Blueprint Section 4."""
+"""SQLAlchemy ORM models matching PlateWise Blueprint Section 4 + polls/requests/notifications."""
 
 from __future__ import annotations
 
@@ -32,9 +32,61 @@ VALID_TX_TYPES = (
     "guest_pass_debit",
     "guest_pass_refund",
     "walkin_penalty",
+    "special_request_debit",
+    "special_request_refund",
+    "missed_meal_compensation",
+)
+VALID_SKIP_REASONS = (
+    "going_home",
+    "eating_out",
+    "fasting",
+    "unwell_sick",
+    "exam_study",
+    "late_class_lab",
+    "menu_preference",
+    "other",
+)
+VALID_CARE_REQUEST_KINDS = (
+    "food_shortage",
+    "late_arrival_valid",
+    "sick_care_meal",
+    "first_aid_referral",
+)
+VALID_CARE_REQUEST_STATUSES = (
+    "pending",
+    "approved_fulfilled",
+    "compensated",
+    "declined",
 )
 VALID_GUEST_PASS_STATUSES = ("active", "used", "cancelled")
 VALID_CHECKIN_TYPES = ("student", "guest", "emergency_walkin")
+VALID_POLL_STATUSES = ("open", "closed")
+VALID_SPECIAL_REQUEST_STATUSES = (
+    "pending_approval",
+    "awaiting_payment",
+    "paid",
+    "preparing",
+    "prepared",
+    "rejected",
+    "refunded",
+    "cancelled",
+)
+VALID_COMPLAINT_CATEGORIES = (
+    "hygiene",
+    "food_quality",
+    "quantity",
+    "billing_refund",
+    "staff_behavior",
+    "other",
+)
+VALID_COMPLAINT_SEVERITIES = ("normal", "high", "urgent")
+VALID_COMPLAINT_STATUSES = (
+    "open",
+    "in_review",
+    "resolved",
+    "escalated_warden",
+    "escalated_fscw",
+)
 
 
 class ImmutableLedgerError(RuntimeError):
@@ -98,6 +150,12 @@ class MealPreference(Base):
     __table_args__ = (
         UniqueConstraint("user_id", "meal_id", name="uq_meal_preferences_user_meal"),
         CheckConstraint("status IN ('eating', 'skipped')", name="ck_meal_preferences_status"),
+        CheckConstraint(
+            "skip_reason IS NULL OR skip_reason IN ("
+            "'going_home', 'eating_out', 'fasting', 'unwell_sick', "
+            "'exam_study', 'late_class_lab', 'menu_preference', 'other')",
+            name="ck_meal_preferences_skip_reason",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -108,6 +166,8 @@ class MealPreference(Base):
         Integer, ForeignKey("meals.id", ondelete="CASCADE"), nullable=False, index=True
     )
     status: Mapped[str] = mapped_column(String(20), nullable=False)
+    skip_reason: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    skip_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
 
     user: Mapped[User] = relationship(back_populates="preferences")
@@ -121,7 +181,8 @@ class CreditLedger(Base):
         CheckConstraint("delta_paise != 0", name="ck_credit_ledger_nonzero_delta"),
         CheckConstraint(
             "tx_type IN ('opt_out_credit', 'opt_in_reversal', 'guest_pass_debit', "
-            "'guest_pass_refund', 'walkin_penalty')",
+            "'guest_pass_refund', 'walkin_penalty', 'special_request_debit', "
+            "'special_request_refund', 'missed_meal_compensation')",
             name="ck_credit_ledger_tx_type",
         ),
     )
@@ -223,3 +284,239 @@ class WasteLog(Base):
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+
+
+class MealPoll(Base):
+    """Daily multiple-choice menu poll created by managers for student voting."""
+
+    __tablename__ = "meal_polls"
+    __table_args__ = (
+        UniqueConstraint("meal_date", "meal_type", name="uq_meal_polls_date_type"),
+        CheckConstraint(
+            "meal_type IN ('breakfast', 'lunch', 'snacks', 'dinner')",
+            name="ck_meal_polls_type",
+        ),
+        CheckConstraint("status IN ('open', 'closed')", name="ck_meal_polls_status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    meal_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    meal_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    created_by: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    closes_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="open")
+    winning_option_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+    options: Mapped[list[MealPollOption]] = relationship(
+        back_populates="poll",
+        cascade="all, delete-orphan",
+        order_by="MealPollOption.id",
+    )
+
+
+class MealPollOption(Base):
+    __tablename__ = "meal_poll_options"
+    __table_args__ = (
+        UniqueConstraint("poll_id", "label", name="uq_meal_poll_options_poll_label"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    poll_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("meal_polls.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    label: Mapped[str] = mapped_column(String(150), nullable=False)
+
+    poll: Mapped[MealPoll] = relationship(back_populates="options")
+
+
+class MealPollVote(Base):
+    __tablename__ = "meal_poll_votes"
+    __table_args__ = (
+        UniqueConstraint("poll_id", "user_id", name="uq_meal_poll_votes_poll_user"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    poll_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("meal_polls.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    option_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("meal_poll_options.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+
+
+class SpecialMealRequest(Base):
+    """Student custom dish request: approval -> wallet payment -> prepare or refund with reason."""
+
+    __tablename__ = "special_requests"
+    __table_args__ = (
+        CheckConstraint(
+            "meal_type IN ('breakfast', 'lunch', 'snacks', 'dinner')",
+            name="ck_special_requests_meal_type",
+        ),
+        CheckConstraint(
+            "status IN ('pending_approval', 'awaiting_payment', 'paid', 'preparing', "
+            "'prepared', 'rejected', 'refunded', 'cancelled')",
+            name="ck_special_requests_status",
+        ),
+        CheckConstraint(
+            "price_paise IS NULL OR price_paise > 0",
+            name="ck_special_requests_price_positive",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    student_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    dish_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    meal_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    meal_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(30), nullable=False, default="pending_approval"
+    )
+    price_paise: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    manager_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    not_prepared_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    paid_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    prepared_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    refunded_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+
+
+class Notification(Base):
+    """In-app notifications for polls, approvals, payments, preparation, and refunds."""
+
+    __tablename__ = "notifications"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    notif_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    is_read: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
+    related_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+
+
+class EscalationSettings(Base):
+    """Singleton row storing Chief Warden contact details and FS&CW Odisha escalation portal."""
+
+    __tablename__ = "escalation_settings"
+    __table_args__ = (
+        CheckConstraint("escalation_hours >= 1", name="ck_escalation_hours_positive"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    chief_warden_name: Mapped[str] = mapped_column(
+        String(120), nullable=False, default="College Chief Warden"
+    )
+    chief_warden_phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    chief_warden_email: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    portal_name: Mapped[str] = mapped_column(
+        String(200),
+        nullable=False,
+        default="Food Supplies & Consumer Welfare Department (FS&CW), Government of Odisha",
+    )
+    portal_url: Mapped[str] = mapped_column(
+        String(300),
+        nullable=False,
+        default="https://food.odisha.gov.in",
+    )
+    escalation_hours: Mapped[int] = mapped_column(Integer, nullable=False, default=24)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+
+
+class Complaint(Base):
+    """Student mess complaint with Chief Warden & FS&CW Odisha escalation tracking."""
+
+    __tablename__ = "complaints"
+    __table_args__ = (
+        CheckConstraint(
+            "category IN ('hygiene', 'food_quality', 'quantity', "
+            "'billing_refund', 'staff_behavior', 'other')",
+            name="ck_complaints_category",
+        ),
+        CheckConstraint(
+            "severity IN ('normal', 'high', 'urgent')",
+            name="ck_complaints_severity",
+        ),
+        CheckConstraint(
+            "status IN ('open', 'in_review', 'resolved', "
+            "'escalated_warden', 'escalated_fscw')",
+            name="ck_complaints_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    student_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    meal_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("meals.id", ondelete="SET NULL"), nullable=True
+    )
+    category: Mapped[str] = mapped_column(String(30), nullable=False)
+    severity: Mapped[str] = mapped_column(String(20), nullable=False, default="normal")
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="open")
+    manager_response: Mapped[str | None] = mapped_column(Text, nullable=True)
+    escalation_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    escalated_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class MissedMealCareRequest(Base):
+    """Support request for compliant students who missed food or need sick-care/first-aid referral."""
+
+    __tablename__ = "missed_meal_care_requests"
+    __table_args__ = (
+        CheckConstraint(
+            "request_kind IN ('food_shortage', 'late_arrival_valid', "
+            "'sick_care_meal', 'first_aid_referral')",
+            name="ck_care_requests_kind",
+        ),
+        CheckConstraint(
+            "status IN ('pending', 'approved_fulfilled', 'compensated', 'declined')",
+            name="ck_care_requests_status",
+        ),
+        CheckConstraint(
+            "compensation_paise IS NULL OR compensation_paise >= 0",
+            name="ck_care_requests_comp_nonneg",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    student_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    meal_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("meals.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    request_kind: Mapped[str] = mapped_column(String(30), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    needs_backup_food: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    needs_medical_assistance: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="pending")
+    manager_response: Mapped[str | None] = mapped_column(Text, nullable=True)
+    compensation_paise: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=get_utc_now)
+    resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)

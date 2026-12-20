@@ -35,10 +35,11 @@ export async function apiRequest(path, { method = 'GET', token, body } = {}) {
   }
 
   if (!response.ok) {
-    const message =
+    const rawDetail =
       (data && typeof data.detail === 'string' && data.detail) ||
       (data && Array.isArray(data.detail) && data.detail[0]?.msg) ||
       `Request failed (${response.status})`;
+    const message = rawDetail.replace(/^Value error,\s*/i, '');
     throw new ApiError(message, response.status, data);
   }
 
@@ -53,11 +54,15 @@ export const api = {
 
   // Student
   getUpcomingMeals: (token) => apiRequest('/api/meals/upcoming', { token }),
-  setPreference: (token, mealId, status) =>
+  setPreference: (token, mealId, status, skipReason = null, skipNote = null) =>
     apiRequest(`/api/meals/${mealId}/preference`, {
       method: 'POST',
       token,
-      body: { status },
+      body: {
+        status,
+        ...(skipReason ? { skip_reason: skipReason } : {}),
+        ...(skipNote ? { skip_note: skipNote } : {}),
+      },
     }),
   getWallet: (token) => apiRequest('/api/wallet', { token }),
   getGuestPasses: (token) => apiRequest('/api/guest-passes', { token }),
@@ -95,4 +100,86 @@ export const api = {
   logWaste: (token, payload) =>
     apiRequest('/api/manager/waste', { method: 'POST', token, body: payload }),
   getAnalytics: (token) => apiRequest('/api/manager/analytics', { token }),
+
+  // Notifications
+  getNotifications: (token) => apiRequest('/api/notifications', { token }),
+  markNotificationRead: (token, notifId) =>
+    apiRequest(`/api/notifications/${notifId}/read`, { method: 'POST', token }),
+  markAllNotificationsRead: (token) =>
+    apiRequest('/api/notifications/read-all', { method: 'POST', token }),
+
+  // Daily Meal Polls
+  getPolls: (token) => apiRequest('/api/polls', { token }),
+  createPoll: (token, payload) =>
+    apiRequest('/api/manager/polls', { method: 'POST', token, body: payload }),
+  votePoll: (token, pollId, optionId) =>
+    apiRequest(`/api/polls/${pollId}/vote`, {
+      method: 'POST',
+      token,
+      body: { option_id: optionId },
+    }),
+  closePoll: (token, pollId, winningOptionId = null) =>
+    apiRequest(`/api/manager/polls/${pollId}/close`, {
+      method: 'POST',
+      token,
+      body: { winning_option_id: winningOptionId },
+    }),
+
+  // Special Meal Requests
+  getSpecialRequests: (token) => apiRequest('/api/special-requests', { token }),
+  createSpecialRequest: (token, payload) =>
+    apiRequest('/api/special-requests', { method: 'POST', token, body: payload }),
+  cancelSpecialRequest: (token, requestId) =>
+    apiRequest(`/api/special-requests/${requestId}/cancel`, { method: 'POST', token }),
+  decideSpecialRequest: (token, requestId, payload) =>
+    apiRequest(`/api/manager/special-requests/${requestId}/decision`, {
+      method: 'POST',
+      token,
+      body: payload,
+    }),
+  paySpecialRequest: (token, requestId) =>
+    apiRequest(`/api/special-requests/${requestId}/pay`, { method: 'POST', token }),
+  fulfillSpecialRequest: (token, requestId, payload) =>
+    apiRequest(`/api/manager/special-requests/${requestId}/fulfill`, {
+      method: 'POST',
+      token,
+      body: payload,
+    }),
+
+  // Complaints & Escalation
+  getComplaintContacts: (token) => apiRequest('/api/complaints/contacts', { token }),
+  updateComplaintContacts: (token, payload) =>
+    apiRequest('/api/manager/complaints/contacts', {
+      method: 'PATCH',
+      token,
+      body: payload,
+    }),
+  getComplaints: (token) => apiRequest('/api/complaints', { token }),
+  createComplaint: (token, payload) =>
+    apiRequest('/api/complaints', { method: 'POST', token, body: payload }),
+  respondComplaint: (token, complaintId, payload) =>
+    apiRequest(`/api/manager/complaints/${complaintId}/respond`, {
+      method: 'POST',
+      token,
+      body: payload,
+    }),
+  escalateComplaint: (token, complaintId, payload) =>
+    apiRequest(`/api/complaints/${complaintId}/escalate`, {
+      method: 'POST',
+      token,
+      body: payload,
+    }),
+
+  // Strict Charter, Missed-Meal Care & Welfare Summary
+  getCharter: () => apiRequest('/api/welfare/charter'),
+  getCareRequests: (token) => apiRequest('/api/care-requests', { token }),
+  createCareRequest: (token, payload) =>
+    apiRequest('/api/care-requests', { method: 'POST', token, body: payload }),
+  resolveCareRequest: (token, requestId, payload) =>
+    apiRequest(`/api/manager/care-requests/${requestId}/resolve`, {
+      method: 'POST',
+      token,
+      body: payload,
+    }),
+  getWelfareSummary: (token) => apiRequest('/api/manager/welfare/summary', { token }),
 };

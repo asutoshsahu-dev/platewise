@@ -9,11 +9,19 @@ from decimal import Decimal
 from app.auth import get_or_create_demo_user, hash_password
 from app.database import SessionLocal, init_db
 from app.models import (
+    Complaint,
     CreditLedger,
+    EscalationSettings,
     GuestPass,
     Meal,
     MealCheckin,
+    MealPoll,
+    MealPollOption,
+    MealPollVote,
     MealPreference,
+    MissedMealCareRequest,
+    Notification,
+    SpecialMealRequest,
     User,
     WasteLog,
 )
@@ -186,6 +194,16 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                                     user_id=stu.id,
                                     meal_id=meal.id,
                                     status="skipped",
+                                    skip_reason=rng.choice(
+                                        [
+                                            "going_home",
+                                            "eating_out",
+                                            "exam_study",
+                                            "late_class_lab",
+                                            "unwell_sick",
+                                            "menu_preference",
+                                        ]
+                                    ),
                                     updated_at=meal.cutoff_at - timedelta(minutes=rng.randint(15, 180)),
                                 )
                             )
@@ -252,6 +270,206 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                         created_at=now - timedelta(hours=1),
                     )
                 )
+
+        # Seed 1 open daily poll (tomorrow lunch) with realistic votes + notifications.
+        tomorrow = today + timedelta(days=1)
+        existing_poll = db.execute(
+            select(MealPoll).where(MealPoll.meal_date == tomorrow, MealPoll.meal_type == "lunch")
+        ).scalar_one_or_none()
+        if existing_poll is None:
+            poll = MealPoll(
+                meal_date=tomorrow,
+                meal_type="lunch",
+                title="Choose tomorrow's special lunch menu",
+                created_by=demo_manager.id,
+                closes_at=now + timedelta(hours=18),
+                status="open",
+                created_at=now - timedelta(hours=2),
+            )
+            db.add(poll)
+            db.flush()
+            opt_labels = [
+                "Hyderabadi Veg Biryani, Raita & Gulab Jamun",
+                "Chole Bhature, Green Salad & Lassi",
+                "Paneer Butter Masala, Butter Naan & Dal Fry",
+            ]
+            opts = [MealPollOption(poll_id=poll.id, label=lbl) for lbl in opt_labels]
+            db.add_all(opts)
+            db.flush()
+            # Give 12 sample student votes across the 3 options (skip demo_student so they can vote).
+            for idx, voter in enumerate(students[1:13]):
+                choice = opts[0] if idx < 6 else (opts[2] if idx < 10 else opts[1])
+                db.add(
+                    MealPollVote(
+                        poll_id=poll.id,
+                        option_id=choice.id,
+                        user_id=voter.id,
+                        created_at=now - timedelta(minutes=90 - idx * 4),
+                        updated_at=now - timedelta(minutes=90 - idx * 4),
+                    )
+                )
+            db.add(
+                Notification(
+                    user_id=demo_student.id,
+                    notif_type="poll_opened",
+                    title=f"Vote for Lunch ({tomorrow.isoformat()})",
+                    message="Choose tomorrow's special lunch menu before voting closes.",
+                    is_read=False,
+                    related_id=poll.id,
+                    created_at=now - timedelta(hours=2),
+                )
+            )
+
+        # Seed 2 sample special meal requests:
+        # 1) awaiting_payment for demo_student (₹80.00, covered by demo ₹120.00 balance)
+        # 2) paid for student01 (₹75.00) so manager can test Prepare or Not Prepared + Refund
+        existing_req = db.execute(select(SpecialMealRequest.id).limit(1)).scalar_one_or_none()
+        if existing_req is None:
+            sr_demo = SpecialMealRequest(
+                student_id=demo_student.id,
+                dish_name="Masala Cheese Maggi",
+                meal_date=tomorrow,
+                meal_type="snacks",
+                notes="Extra spicy with corn if possible.",
+                status="awaiting_payment",
+                price_paise=8000,
+                manager_note="Available for evening snacks! Pay to confirm.",
+                created_at=now - timedelta(hours=3),
+                decided_at=now - timedelta(hours=1),
+                updated_at=now - timedelta(hours=1),
+            )
+            db.add(sr_demo)
+            db.flush()
+            db.add(
+                Notification(
+                    user_id=demo_student.id,
+                    notif_type="special_request_accepted",
+                    title="Approved: Masala Cheese Maggi",
+                    message="Manager accepted your request! Please pay ₹80.00 from your wallet so the kitchen starts preparation.",
+                    is_read=False,
+                    related_id=sr_demo.id,
+                    created_at=now - timedelta(hours=1),
+                )
+            )
+
+            other_student = students[1]
+            # Ensure other_student has credit to back the paid request (ledger invariant >= 0).
+            db.add(
+                CreditLedger(
+                    user_id=other_student.id,
+                    meal_id=None,
+                    delta_paise=9000,
+                    tx_type="opt_out_credit",
+                    note="Seeded meal rebate credits",
+                    created_at=now - timedelta(days=2),
+                )
+            )
+            sr_paid = SpecialMealRequest(
+                student_id=other_student.id,
+                dish_name="Paneer Tikka Roll",
+                meal_date=tomorrow,
+                meal_type="dinner",
+                notes="Less oil, extra mint chutney.",
+                status="paid",
+                price_paise=7500,
+                manager_note="Confirmed after payment.",
+                created_at=now - timedelta(hours=4),
+                decided_at=now - timedelta(hours=2),
+                paid_at=now - timedelta(minutes=45),
+                updated_at=now - timedelta(minutes=45),
+            )
+            db.add(sr_paid)
+            db.flush()
+            db.add(
+                CreditLedger(
+                    user_id=other_student.id,
+                    meal_id=None,
+                    delta_paise=-7500,
+                    tx_type="special_request_debit",
+                    note=f"Special request #{sr_paid.id} for Paneer Tikka Roll",
+                    created_at=now - timedelta(minutes=45),
+                )
+            )
+            db.add(
+                Notification(
+                    user_id=demo_manager.id,
+                    notif_type="special_request_paid",
+                    title="Paid: Paneer Tikka Roll",
+                    message=f"{other_student.name} paid ₹75.00 for Paneer Tikka Roll. Ready to prepare.",
+                    is_read=False,
+                    related_id=sr_paid.id,
+                    created_at=now - timedelta(minutes=45),
+                )
+            )
+
+        # Ensure default Chief Warden / FS&CW Odisha escalation settings row exists.
+        if db.get(EscalationSettings, 1) is None:
+            db.add(
+                EscalationSettings(
+                    id=1,
+                    chief_warden_name="College Chief Warden",
+                    chief_warden_phone=None,
+                    chief_warden_email=None,
+                    portal_name="Food Supplies & Consumer Welfare Department (FS&CW), Government of Odisha",
+                    portal_url="https://food.odisha.gov.in",
+                    escalation_hours=24,
+                    updated_at=now,
+                )
+            )
+
+        # Seed 1 unresolved sample complaint (26 hours old) to showcase escalation path.
+        if db.execute(select(Complaint.id).limit(1)).scalar_one_or_none() is None:
+            sample_complaint = Complaint(
+                student_id=demo_student.id,
+                meal_id=None,
+                category="hygiene",
+                severity="high",
+                title="Drinking water cooler near dining hall needs cleaning",
+                description="The stainless steel water cooler next to counter 2 has not been cleaned since yesterday morning and tastes stale.",
+                status="open",
+                created_at=now - timedelta(hours=26),
+                updated_at=now - timedelta(hours=26),
+            )
+            db.add(sample_complaint)
+            db.flush()
+            db.add(
+                Notification(
+                    user_id=demo_manager.id,
+                    notif_type="complaint_created",
+                    title="New High Complaint: Drinking water cooler near dining hall needs cleaning",
+                    message="Demo Student reported a hygiene issue.",
+                    is_read=False,
+                    related_id=sample_complaint.id,
+                    created_at=now - timedelta(hours=26),
+                )
+            )
+
+        # Seed 1 sample missed-meal care request for demo student.
+        if db.execute(select(MissedMealCareRequest.id).limit(1)).scalar_one_or_none() is None:
+            care = MissedMealCareRequest(
+                student_id=demo_student.id,
+                meal_id=None,
+                request_kind="sick_care_meal",
+                reason="Mild fever after evening lab; stayed opted-in and missed counter hours. Requesting plain khichdi and ORS/infirmary check.",
+                needs_backup_food=True,
+                needs_medical_assistance=True,
+                status="pending",
+                created_at=now - timedelta(minutes=30),
+                updated_at=now - timedelta(minutes=30),
+            )
+            db.add(care)
+            db.flush()
+            db.add(
+                Notification(
+                    user_id=demo_manager.id,
+                    notif_type="care_request_created",
+                    title="URGENT Medical/Care: Demo Student",
+                    message="Demo Student submitted a sick care meal request with infirmary referral requested.",
+                    is_read=False,
+                    related_id=care.id,
+                    created_at=now - timedelta(minutes=30),
+                )
+            )
 
         db.commit()
     except Exception:

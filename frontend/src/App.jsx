@@ -1,38 +1,32 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   BarChart3,
   CalendarDays,
+  ChefHat,
   LayoutDashboard,
   QrCode,
   ScanLine,
+  ShieldAlert,
   UtensilsCrossed,
+  Vote,
   Wallet,
 } from 'lucide-react';
+import { api } from './api';
 import { MealQrModal } from './components/MealQrModal';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { Navbar } from './components/Navbar';
 import { useAuth } from './context/AuthContext';
 import { AnalyticsPage } from './pages/AnalyticsPage';
+import { ComplaintsPage } from './pages/ComplaintsPage';
 import { CounterScanner } from './pages/CounterScanner';
 import { LoginPage } from './pages/LoginPage';
 import { ManagerPrepBoard } from './pages/ManagerPrepBoard';
 import { MenuManagerPage } from './pages/MenuManagerPage';
+import { PollsPage } from './pages/PollsPage';
+import { SpecialRequestsPage } from './pages/SpecialRequestsPage';
 import { StudentDashboard } from './pages/StudentDashboard';
 import { StudentMyQrView } from './pages/StudentMyQrView';
 import { WalletPage } from './pages/WalletPage';
-
-const STUDENT_TABS = [
-  { id: 'meals', label: 'My Meals', icon: CalendarDays },
-  { id: 'qr', label: 'My QR', icon: QrCode },
-  { id: 'wallet', label: 'Wallet', icon: Wallet },
-];
-
-const MANAGER_TABS = [
-  { id: 'prep', label: 'Prep Board', icon: LayoutDashboard },
-  { id: 'scanner', label: 'QR Scanner', icon: ScanLine },
-  { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-  { id: 'menu', label: 'Menu', icon: UtensilsCrossed },
-];
 
 export default function App() {
   const { user, token, isAuthenticated, logout } = useAuth();
@@ -40,6 +34,47 @@ export default function App() {
   const [managerTab, setManagerTab] = useState('prep');
   const [scannerMealId, setScannerMealId] = useState(null);
   const [qrModalMeal, setQrModalMeal] = useState(null);
+  const [notifications, setNotifications] = useState({ unread_count: 0, items: [] });
+
+  const loadNotifications = useCallback(async () => {
+    if (!token) return;
+    try {
+      setNotifications(await api.getNotifications(token));
+    } catch {
+      // Keep UI functional even if notification polling momentarily fails.
+    }
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) {
+      setNotifications({ unread_count: 0, items: [] });
+      return undefined;
+    }
+    loadNotifications();
+    const timer = setInterval(loadNotifications, 30000);
+    return () => clearInterval(timer);
+  }, [token, loadNotifications]);
+
+  const handleMarkNotifRead = useCallback(
+    async (notifId) => {
+      try {
+        await api.markNotificationRead(token, notifId);
+        await loadNotifications();
+      } catch {
+        // Ignore transient failure.
+      }
+    },
+    [token, loadNotifications],
+  );
+
+  const handleMarkAllNotifRead = useCallback(async () => {
+    try {
+      await api.markAllNotificationsRead(token);
+      await loadNotifications();
+    } catch {
+      // Ignore transient failure.
+    }
+  }, [token, loadNotifications]);
 
   const handleOpenScanner = useCallback((mealId) => {
     setScannerMealId(mealId ?? null);
@@ -50,8 +85,40 @@ export default function App() {
     return <LoginPage />;
   }
 
+  const unreadPollCount = notifications.items.filter(
+    (n) => !n.is_read && n.notif_type.startsWith('poll_'),
+  ).length;
+  const unreadRequestCount = notifications.items.filter(
+    (n) => !n.is_read && n.notif_type.startsWith('special_request_'),
+  ).length;
+  const unreadComplaintCount = notifications.items.filter(
+    (n) =>
+      !n.is_read &&
+      (n.notif_type.startsWith('complaint_') ||
+        n.notif_type.startsWith('care_request_') ||
+        n.notif_type === 'student_unwell_skip'),
+  ).length;
+
   const isManager = user.role === 'manager';
-  const tabs = isManager ? MANAGER_TABS : STUDENT_TABS;
+  const tabs = isManager
+    ? [
+        { id: 'prep', label: 'Prep', icon: LayoutDashboard },
+        { id: 'scanner', label: 'Scanner', icon: ScanLine },
+        { id: 'polls', label: 'Polls', icon: Vote, badge: unreadPollCount },
+        { id: 'requests', label: 'Requests', icon: ChefHat, badge: unreadRequestCount },
+        { id: 'complaints', label: 'Complaints', icon: ShieldAlert, badge: unreadComplaintCount },
+        { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+        { id: 'menu', label: 'Menu', icon: UtensilsCrossed },
+      ]
+    : [
+        { id: 'meals', label: 'Meals', icon: CalendarDays },
+        { id: 'polls', label: 'Polls', icon: Vote, badge: unreadPollCount },
+        { id: 'requests', label: 'Requests', icon: ChefHat, badge: unreadRequestCount },
+        { id: 'complaints', label: 'Complaints', icon: ShieldAlert, badge: unreadComplaintCount },
+        { id: 'qr', label: 'My QR', icon: QrCode },
+        { id: 'wallet', label: 'Wallet', icon: Wallet },
+      ];
+
   const activeTab = isManager ? managerTab : studentTab;
   const onSelectTab = isManager ? setManagerTab : setStudentTab;
 
@@ -63,13 +130,37 @@ export default function App() {
         activeTab={activeTab}
         onSelectTab={onSelectTab}
         onLogout={logout}
+        notifications={notifications}
+        onMarkNotifRead={handleMarkNotifRead}
+        onMarkAllNotifRead={handleMarkAllNotifRead}
       />
 
-      <main className="pb-16 md:pb-0">
+      <main className="pb-20 xl:pb-0">
         {!isManager ? (
           <>
             {studentTab === 'meals' && (
               <StudentDashboard token={token} onShowQr={setQrModalMeal} />
+            )}
+            {studentTab === 'polls' && (
+              <PollsPage
+                token={token}
+                user={user}
+                onNotificationsChange={loadNotifications}
+              />
+            )}
+            {studentTab === 'requests' && (
+              <SpecialRequestsPage
+                token={token}
+                user={user}
+                onNotificationsChange={loadNotifications}
+              />
+            )}
+            {studentTab === 'complaints' && (
+              <ComplaintsPage
+                token={token}
+                user={user}
+                onNotificationsChange={loadNotifications}
+              />
             )}
             {studentTab === 'qr' && <StudentMyQrView token={token} />}
             {studentTab === 'wallet' && <WalletPage token={token} />}
@@ -81,6 +172,27 @@ export default function App() {
             )}
             {managerTab === 'scanner' && (
               <CounterScanner token={token} initialMealId={scannerMealId} />
+            )}
+            {managerTab === 'polls' && (
+              <PollsPage
+                token={token}
+                user={user}
+                onNotificationsChange={loadNotifications}
+              />
+            )}
+            {managerTab === 'requests' && (
+              <SpecialRequestsPage
+                token={token}
+                user={user}
+                onNotificationsChange={loadNotifications}
+              />
+            )}
+            {managerTab === 'complaints' && (
+              <ComplaintsPage
+                token={token}
+                user={user}
+                onNotificationsChange={loadNotifications}
+              />
             )}
             {managerTab === 'analytics' && <AnalyticsPage token={token} />}
             {managerTab === 'menu' && <MenuManagerPage token={token} />}

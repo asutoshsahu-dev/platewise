@@ -66,7 +66,86 @@ export const TX_LABELS = {
   guest_pass_debit: { label: 'Guest Pass', tone: 'rose' },
   guest_pass_refund: { label: 'Refund', tone: 'emerald' },
   walkin_penalty: { label: 'Walk-In Penalty', tone: 'rose' },
+  special_request_debit: { label: 'Special Meal', tone: 'rose' },
+  special_request_refund: { label: 'Meal Refund', tone: 'emerald' },
+  missed_meal_compensation: { label: 'Shortage Compensation', tone: 'emerald' },
 };
+
+export const SKIP_REASON_OPTIONS = [
+  { value: 'going_home', label: 'Going home' },
+  { value: 'eating_out', label: 'Eating out' },
+  { value: 'unwell_sick', label: 'Unwell / Sick' },
+  { value: 'fasting', label: 'Fasting' },
+  { value: 'exam_study', label: 'Exam / Study' },
+  { value: 'late_class_lab', label: 'Late class / Lab' },
+  { value: 'menu_preference', label: 'Menu preference' },
+  { value: 'other', label: 'Other' },
+];
+
+export const SKIP_REASON_LABELS = Object.fromEntries(
+  SKIP_REASON_OPTIONS.map((item) => [item.value, item.label]),
+);
+
+export const CARE_REQUEST_KIND_LABELS = {
+  food_shortage: 'Food Shortage (Compliant Student)',
+  late_arrival_valid: 'Late Return (Valid Reason)',
+  sick_care_meal: 'Sick-Care Light Meal / ORS',
+  first_aid_referral: 'First-Aid / Infirmary Referral',
+};
+
+export const CARE_REQUEST_STATUS_META = {
+  pending: { label: 'Pending Review', tone: 'amber' },
+  approved_fulfilled: { label: 'Support Arranged', tone: 'emerald' },
+  compensated: { label: 'Compensated', tone: 'emerald' },
+  declined: { label: 'Declined', tone: 'rose' },
+};
+
+export const REQUEST_STATUS_META = {
+  pending_approval: { label: 'Pending Approval', tone: 'amber' },
+  awaiting_payment: { label: 'Accepted · Pay Now', tone: 'emerald' },
+  paid: { label: 'Paid · Queued', tone: 'emerald' },
+  preparing: { label: 'Preparing', tone: 'amber' },
+  prepared: { label: 'Prepared', tone: 'emerald' },
+  rejected: { label: 'Declined', tone: 'rose' },
+  refunded: { label: 'Not Prepared · Refunded', tone: 'rose' },
+  cancelled: { label: 'Cancelled', tone: 'stone' },
+};
+
+export const COMPLAINT_CATEGORY_LABELS = {
+  hygiene: 'Hygiene',
+  food_quality: 'Food Quality',
+  quantity: 'Quantity',
+  billing_refund: 'Billing / Refund',
+  staff_behavior: 'Staff Behavior',
+  other: 'Other',
+};
+
+export const COMPLAINT_STATUS_META = {
+  open: { label: 'Open', tone: 'amber' },
+  in_review: { label: 'In Review', tone: 'amber' },
+  resolved: { label: 'Resolved', tone: 'emerald' },
+  escalated_warden: { label: 'Escalated · Chief Warden', tone: 'rose' },
+  escalated_fscw: { label: 'Escalated · FS&CW Odisha', tone: 'rose' },
+};
+
+export function buildComplaintMailto(contacts, complaint) {
+  if (!contacts?.chief_warden_email) return null;
+  const subject = `[PlateWise Complaint #${complaint.id}] ${complaint.title}`;
+  const body = [
+    `Respected ${contacts.chief_warden_name},`,
+    '',
+    `I would like to escalate an unresolved hostel mess complaint:`,
+    `Complaint ID: #${complaint.id}`,
+    `Category: ${COMPLAINT_CATEGORY_LABELS[complaint.category] || complaint.category}`,
+    `Severity: ${complaint.severity}`,
+    `Title: ${complaint.title}`,
+    `Details: ${complaint.description}`,
+    '',
+    `Please look into this issue at the earliest.`,
+    `Submitted by: ${complaint.student_name}`,
+  ].join('\n');
+  return `mailto:${encodeURIComponent(contacts.chief_warden_email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
 
 export function rupeesStringToPaise(input) {
   const cleaned = String(input ?? '').trim();

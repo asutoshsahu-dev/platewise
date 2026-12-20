@@ -31,9 +31,16 @@ class RegisterRequest(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     email: str = Field(min_length=3, max_length=150)
     password: str = Field(min_length=6, max_length=72)
+    confirm_password: str | None = Field(default=None, min_length=1, max_length=72)
     role: Role = "student"
     hostel_block: str | None = Field(default=None, max_length=30)
     room_no: str | None = Field(default=None, max_length=20)
+
+    @model_validator(mode="after")
+    def validate_password_confirmation(self) -> RegisterRequest:
+        if self.confirm_password is not None and self.password != self.confirm_password:
+            raise ValueError("Passwords do not match.")
+        return self
 
     @field_validator("email")
     @classmethod
@@ -154,8 +161,29 @@ class MealUpdateRequest(BaseModel):
         return cleaned
 
 
+SkipReason = Literal[
+    "going_home",
+    "eating_out",
+    "fasting",
+    "unwell_sick",
+    "exam_study",
+    "late_class_lab",
+    "menu_preference",
+    "other",
+]
+CareRequestKind = Literal[
+    "food_shortage",
+    "late_arrival_valid",
+    "sick_care_meal",
+    "first_aid_referral",
+]
+CareRequestStatus = Literal["pending", "approved_fulfilled", "compensated", "declined"]
+
+
 class UpcomingMealOut(MealOut):
     status: PreferenceStatus
+    skip_reason: SkipReason | None = None
+    skip_note: str | None = None
     seconds_until_cutoff: int
     is_locked: bool
     qr_token: str
@@ -163,12 +191,24 @@ class UpcomingMealOut(MealOut):
 
 class PreferenceRequest(BaseModel):
     status: PreferenceStatus
+    skip_reason: SkipReason | None = None
+    skip_note: str | None = Field(default=None, max_length=300)
+
+    @field_validator("skip_note")
+    @classmethod
+    def clean_skip_note(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
 
 
 class PreferenceResponse(BaseModel):
     meal_id: int
     status: PreferenceStatus
     previous_status: PreferenceStatus
+    skip_reason: SkipReason | None = None
+    skip_note: str | None = None
     changed: bool
     delta_paise: int
     balance_paise: int
@@ -346,3 +386,383 @@ class AnalyticsResponse(BaseModel):
     total_skipped_meals: int
     estimated_food_saved_kg: float
     top_skipped_meals: list[TopSkippedMealItem]
+
+
+# --- Daily Meal Polls ---
+
+
+class PollCreateRequest(BaseModel):
+    meal_date: date
+    meal_type: MealType
+    title: str = Field(min_length=3, max_length=160)
+    closes_at: datetime
+    options: list[str] = Field(min_length=2, max_length=6)
+
+    @field_validator("closes_at")
+    @classmethod
+    def require_tz_aware_close(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("closes_at must include timezone offset (e.g. 'Z' or '+05:30').")
+        return value.astimezone(timezone.utc)
+
+    @field_validator("title")
+    @classmethod
+    def clean_title(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 3:
+            raise ValueError("Poll title must be at least 3 characters.")
+        return cleaned
+
+    @field_validator("options")
+    @classmethod
+    def clean_unique_options(cls, values: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for raw in values:
+            item = raw.strip()
+            if not item:
+                raise ValueError("Poll options cannot be blank.")
+            key = item.lower()
+            if key in seen:
+                raise ValueError(f"Duplicate poll option: '{item}'.")
+            seen.add(key)
+            cleaned.append(item)
+        if len(cleaned) < 2:
+            raise ValueError("Provide at least 2 distinct poll options.")
+        return cleaned
+
+
+class PollVoteRequest(BaseModel):
+    option_id: int = Field(gt=0)
+
+
+class PollCloseRequest(BaseModel):
+    winning_option_id: int | None = Field(default=None, gt=0)
+
+
+class PollOptionOut(BaseModel):
+    id: int
+    label: str
+    votes: int
+    percentage: float
+    is_winner: bool
+
+
+class PollOut(BaseModel):
+    id: int
+    meal_date: date
+    meal_type: MealType
+    title: str
+    closes_at: datetime
+    status: Literal["open", "closed"]
+    is_locked: bool
+    winning_option_id: int | None
+    winning_label: str | None
+    total_votes: int
+    my_option_id: int | None
+    has_tie: bool
+    options: list[PollOptionOut]
+    created_at: datetime
+    closed_at: datetime | None
+
+
+# --- Special Meal Requests ---
+
+
+class SpecialRequestCreate(BaseModel):
+    dish_name: str = Field(min_length=2, max_length=150)
+    meal_date: date
+    meal_type: MealType
+    notes: str | None = Field(default=None, max_length=600)
+
+    @field_validator("dish_name")
+    @classmethod
+    def strip_dish_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 2:
+            raise ValueError("Dish name must be at least 2 characters.")
+        return cleaned
+
+
+class SpecialRequestDecisionRequest(BaseModel):
+    decision: Literal["accept", "reject"]
+    price_paise: int | None = Field(default=None, gt=0)
+    manager_note: str | None = Field(default=None, max_length=500)
+    reason: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def validate_decision(self) -> SpecialRequestDecisionRequest:
+        if self.decision == "accept" and self.price_paise is None:
+            raise ValueError("price_paise is required when accepting a special request.")
+        if self.decision == "reject" and (not self.reason or not self.reason.strip()):
+            raise ValueError("A rejection reason is required when rejecting a request.")
+        return self
+
+
+class SpecialRequestFulfillRequest(BaseModel):
+    action: Literal["preparing", "prepared", "not_prepared"]
+    reason: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def validate_reason(self) -> SpecialRequestFulfillRequest:
+        if self.action == "not_prepared" and (not self.reason or not self.reason.strip()):
+            raise ValueError("Please explain why the meal was not prepared before refunding.")
+        return self
+
+
+class SpecialRequestOut(BaseModel):
+    id: int
+    student_id: int
+    student_name: str
+    dish_name: str
+    meal_date: date
+    meal_type: MealType
+    notes: str | None
+    status: Literal[
+        "pending_approval",
+        "awaiting_payment",
+        "paid",
+        "preparing",
+        "prepared",
+        "rejected",
+        "refunded",
+        "cancelled",
+    ]
+    price_paise: int | None
+    price_rupees: str | None
+    manager_note: str | None
+    rejection_reason: str | None
+    not_prepared_reason: str | None
+    created_at: datetime
+    decided_at: datetime | None
+    paid_at: datetime | None
+    prepared_at: datetime | None
+    refunded_at: datetime | None
+    updated_at: datetime
+
+
+# --- In-App Notifications ---
+
+
+class NotificationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    notif_type: str
+    title: str
+    message: str
+    is_read: bool
+    related_id: int | None
+    created_at: datetime
+
+
+class NotificationListResponse(BaseModel):
+    unread_count: int
+    items: list[NotificationOut]
+
+
+# --- Complaints & Escalation Contacts ---
+
+ComplaintCategory = Literal[
+    "hygiene",
+    "food_quality",
+    "quantity",
+    "billing_refund",
+    "staff_behavior",
+    "other",
+]
+ComplaintSeverity = Literal["normal", "high", "urgent"]
+ComplaintStatus = Literal[
+    "open",
+    "in_review",
+    "resolved",
+    "escalated_warden",
+    "escalated_fscw",
+]
+PHONE_RE = re.compile(r"^[+\d\s\-()]{7,25}$")
+
+
+class EscalationContactsOut(BaseModel):
+    chief_warden_name: str
+    chief_warden_phone: str | None
+    chief_warden_email: str | None
+    portal_name: str
+    portal_url: str
+    escalation_hours: int
+    updated_at: datetime
+
+
+class EscalationContactsUpdateRequest(BaseModel):
+    chief_warden_name: str | None = Field(default=None, min_length=2, max_length=120)
+    chief_warden_phone: str | None = Field(default=None, max_length=40)
+    chief_warden_email: str | None = Field(default=None, max_length=150)
+    portal_name: str | None = Field(default=None, min_length=3, max_length=200)
+    portal_url: str | None = Field(default=None, max_length=300)
+    escalation_hours: int | None = Field(default=None, ge=1, le=720)
+
+    @field_validator("chief_warden_phone")
+    @classmethod
+    def validate_phone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        if not PHONE_RE.match(cleaned):
+            raise ValueError("Enter a valid phone number (7-25 digits/symbols).")
+        return cleaned
+
+    @field_validator("chief_warden_email")
+    @classmethod
+    def validate_warden_email(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip().lower()
+        if not cleaned:
+            return None
+        if not EMAIL_RE.match(cleaned):
+            raise ValueError("Enter a valid Chief Warden email address.")
+        return cleaned
+
+    @field_validator("portal_url")
+    @classmethod
+    def validate_portal_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned.startswith("https://"):
+            raise ValueError("Escalation portal URL must start with https://.")
+        return cleaned
+
+
+class ComplaintCreateRequest(BaseModel):
+    category: ComplaintCategory
+    severity: ComplaintSeverity = "normal"
+    title: str = Field(min_length=3, max_length=160)
+    description: str = Field(min_length=10, max_length=2000)
+    meal_id: int | None = Field(default=None, gt=0)
+
+    @field_validator("title", "description")
+    @classmethod
+    def strip_text(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Field cannot be blank.")
+        return cleaned
+
+
+class ComplaintRespondRequest(BaseModel):
+    status: Literal["in_review", "resolved"]
+    manager_response: str = Field(min_length=3, max_length=2000)
+
+    @field_validator("manager_response")
+    @classmethod
+    def strip_response(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 3:
+            raise ValueError("Response must be at least 3 characters.")
+        return cleaned
+
+
+class ComplaintEscalateRequest(BaseModel):
+    target: Literal["warden", "fscw"]
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class ComplaintOut(BaseModel):
+    id: int
+    student_id: int
+    student_name: str
+    meal_id: int | None
+    category: ComplaintCategory
+    severity: ComplaintSeverity
+    title: str
+    description: str
+    status: ComplaintStatus
+    manager_response: str | None
+    escalation_note: str | None
+    hours_open: int
+    escalation_recommended: bool
+    created_at: datetime
+    updated_at: datetime
+    resolved_at: datetime | None
+    escalated_at: datetime | None
+
+
+# --- Missed-Meal Care, Medical Referral & Strict Mess Charter ---
+
+
+class CareRequestCreate(BaseModel):
+    meal_id: int | None = Field(default=None, gt=0)
+    request_kind: CareRequestKind
+    reason: str = Field(min_length=10, max_length=1500)
+    needs_backup_food: bool = True
+    needs_medical_assistance: bool = False
+
+    @field_validator("reason")
+    @classmethod
+    def strip_reason(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 10:
+            raise ValueError("Please explain your situation in at least 10 characters.")
+        return cleaned
+
+
+class CareRequestResolveRequest(BaseModel):
+    action: Literal["fulfill", "compensate", "decline"]
+    manager_response: str = Field(min_length=3, max_length=1500)
+    compensation_paise: int | None = Field(default=None, gt=0)
+
+    @field_validator("manager_response")
+    @classmethod
+    def strip_mgr_resp(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 3:
+            raise ValueError("Please include a brief response for the student.")
+        return cleaned
+
+
+class CareRequestOut(BaseModel):
+    id: int
+    student_id: int
+    student_name: str
+    meal_id: int | None
+    request_kind: CareRequestKind
+    reason: str
+    needs_backup_food: bool
+    needs_medical_assistance: bool
+    status: CareRequestStatus
+    manager_response: str | None
+    compensation_paise: int | None
+    compensation_rupees: str | None
+    created_at: datetime
+    updated_at: datetime
+    resolved_at: datetime | None
+
+
+class CharterRuleOut(BaseModel):
+    code: str
+    title: str
+    requirement: str
+    accountability: str
+
+
+class WelfareCharterOut(BaseModel):
+    title: str
+    medical_disclaimer: str
+    emergency_ambulance_note: str
+    sick_care_provisions: list[str]
+    rules: list[CharterRuleOut]
+
+
+class SkipReasonSummaryItem(BaseModel):
+    reason: str
+    count: int
+
+
+class WelfareSummaryOut(BaseModel):
+    skip_reasons: list[SkipReasonSummaryItem]
+    pending_care_requests: int
+    urgent_medical_requests: int
+    total_compensated_paise: int
+    total_compensated_rupees: str

@@ -68,13 +68,14 @@ def list_upcoming_meals(
         .scalars()
         .all()
     )
-    pref_by_meal = {pref.meal_id: pref.status for pref in pref_rows}
+    pref_by_meal = {pref.meal_id: pref for pref in pref_rows}
 
     result: list[UpcomingMealOut] = []
     for meal in meals:
         cutoff = ensure_utc(meal.cutoff_at)
         seconds_left = max(0, int((cutoff - effective_now).total_seconds()))
         is_locked = not (effective_now < cutoff)
+        pref = pref_by_meal.get(meal.id)
         result.append(
             UpcomingMealOut(
                 id=meal.id,
@@ -87,7 +88,9 @@ def list_upcoming_meals(
                 credit_value_paise=meal.credit_value_paise,
                 guest_price_paise=meal.guest_price_paise,
                 day_tag=meal.day_tag,
-                status=pref_by_meal.get(meal.id, "eating"),
+                status=pref.status if pref is not None else "eating",
+                skip_reason=pref.skip_reason if pref is not None else None,
+                skip_note=pref.skip_note if pref is not None else None,
                 seconds_until_cutoff=seconds_left,
                 is_locked=is_locked,
                 qr_token=create_meal_qr_token(current_user.id, meal.id),
@@ -111,6 +114,8 @@ def update_meal_preference(
             meal_id=meal_id,
             new_status=payload.status,
             now_utc=ensure_utc(now_utc),
+            skip_reason=payload.skip_reason,
+            skip_note=payload.skip_note,
         )
     except NotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from None
@@ -125,6 +130,8 @@ def update_meal_preference(
         meal_id=res.meal_id,
         status=res.status,
         previous_status=res.previous_status,
+        skip_reason=res.skip_reason,
+        skip_note=res.skip_note,
         changed=res.changed,
         delta_paise=res.delta_paise,
         balance_paise=res.balance_paise,

@@ -1,6 +1,13 @@
 import { useState } from 'react';
 import { ShieldCheck, Sparkles, UtensilsCrossed } from 'lucide-react';
+import { PasswordInput } from '../components/PasswordInput';
 import { useAuth } from '../context/AuthContext';
+
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+function getUtf8ByteLength(value) {
+  return new TextEncoder().encode(value).length;
+}
 
 export function LoginPage() {
   const { login, register, demoLogin } = useAuth();
@@ -8,27 +15,80 @@ export function LoginPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [role, setRole] = useState('student');
   const [hostelBlock, setHostelBlock] = useState('');
   const [roomNo, setRoomNo] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState('');
   const [loading, setLoading] = useState('');
+
+  const switchMode = (nextMode) => {
+    setMode(nextMode);
+    setConfirmPassword('');
+    setFieldErrors({});
+    setError('');
+  };
+
+  const liveConfirmError =
+    mode === 'register' && confirmPassword.length > 0 && confirmPassword !== password
+      ? 'Passwords do not match.'
+      : '';
+  const confirmError = fieldErrors.confirmPassword || liveConfirmError;
+  const confirmSuccess =
+    mode === 'register' &&
+    !confirmError &&
+    confirmPassword.length > 0 &&
+    password.length >= 6 &&
+    confirmPassword === password
+      ? 'Passwords match.'
+      : '';
+
+  const validateForm = () => {
+    const nextErrors = {};
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !EMAIL_RE.test(trimmedEmail)) {
+      nextErrors.email = 'Please enter a valid email address.';
+    }
+    if (mode === 'register') {
+      if (!name.trim()) {
+        nextErrors.name = 'Please enter your full name.';
+      }
+      if (password.length < 6) {
+        nextErrors.password = 'Password must be at least 6 characters.';
+      } else if (getUtf8ByteLength(password) > 72) {
+        nextErrors.password = 'Password must be at most 72 bytes.';
+      }
+      if (!confirmPassword) {
+        nextErrors.confirmPassword = 'Please confirm your password.';
+      } else if (confirmPassword !== password) {
+        nextErrors.confirmPassword = 'Passwords do not match.';
+      }
+    } else if (!password) {
+      nextErrors.password = 'Please enter your password.';
+    }
+    setFieldErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError('');
+    if (!validateForm()) return;
+
     setLoading('form');
     try {
       if (mode === 'login') {
-        await login(email, password);
+        await login(email.trim(), password);
       } else {
         await register({
-          name,
-          email,
+          name: name.trim(),
+          email: email.trim(),
           password,
+          confirm_password: confirmPassword,
           role,
-          hostel_block: hostelBlock || null,
-          room_no: roomNo || null,
+          hostel_block: hostelBlock.trim() || null,
+          room_no: roomNo.trim() || null,
         });
       }
     } catch (err) {
@@ -40,6 +100,7 @@ export function LoginPage() {
 
   const handleDemo = async (demoRole) => {
     setError('');
+    setFieldErrors({});
     setLoading(demoRole);
     try {
       await demoLogin(demoRole);
@@ -69,10 +130,7 @@ export function LoginPage() {
           <div className="mb-5 grid grid-cols-2 rounded-xl border border-stone-200 bg-stone-50 p-1">
             <button
               type="button"
-              onClick={() => {
-                setMode('login');
-                setError('');
-              }}
+              onClick={() => switchMode('login')}
               className={`min-h-[40px] rounded-lg text-sm font-medium transition-colors ${
                 mode === 'login' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600'
               }`}
@@ -81,10 +139,7 @@ export function LoginPage() {
             </button>
             <button
               type="button"
-              onClick={() => {
-                setMode('register');
-                setError('');
-              }}
+              onClick={() => switchMode('register')}
               className={`min-h-[40px] rounded-lg text-sm font-medium transition-colors ${
                 mode === 'register' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600'
               }`}
@@ -93,7 +148,7 @@ export function LoginPage() {
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-3.5">
+          <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
             {mode === 'register' && (
               <>
                 <div>
@@ -105,10 +160,21 @@ export function LoginPage() {
                     type="text"
                     required
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      setFieldErrors((p) => ({ ...p, name: '' }));
+                    }}
                     placeholder="Aarav Sharma"
-                    className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900"
+                    aria-invalid={Boolean(fieldErrors.name)}
+                    className={`mt-1 min-h-[44px] w-full rounded-xl border bg-white px-3 text-sm text-stone-900 ${
+                      fieldErrors.name ? 'border-rose-300 bg-rose-50/30' : 'border-stone-200'
+                    }`}
                   />
+                  {fieldErrors.name && (
+                    <p role="alert" className="mt-1 text-xs font-medium text-rose-700">
+                      {fieldErrors.name}
+                    </p>
+                  )}
                 </div>
                 <div className="grid grid-cols-3 gap-2">
                   <div>
@@ -165,28 +231,51 @@ export function LoginPage() {
                 required
                 autoComplete="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setFieldErrors((p) => ({ ...p, email: '' }));
+                }}
                 placeholder="you@hostel.edu"
-                className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900"
+                aria-invalid={Boolean(fieldErrors.email)}
+                className={`mt-1 min-h-[44px] w-full rounded-xl border bg-white px-3 text-sm text-stone-900 ${
+                  fieldErrors.email ? 'border-rose-300 bg-rose-50/30' : 'border-stone-200'
+                }`}
               />
+              {fieldErrors.email && (
+                <p role="alert" className="mt-1 text-xs font-medium text-rose-700">
+                  {fieldErrors.email}
+                </p>
+              )}
             </div>
 
-            <div>
-              <label htmlFor="auth-password" className="block text-sm font-medium text-stone-700">
-                Password
-              </label>
-              <input
-                id="auth-password"
-                type="password"
-                required
-                minLength={mode === 'register' ? 6 : 1}
-                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900"
+            <PasswordInput
+              id="auth-password"
+              label="Password"
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setFieldErrors((p) => ({ ...p, password: '', confirmPassword: '' }));
+              }}
+              minLength={mode === 'register' ? 6 : 1}
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              error={fieldErrors.password}
+            />
+
+            {mode === 'register' && (
+              <PasswordInput
+                id="auth-confirm-password"
+                label="Confirm Password"
+                value={confirmPassword}
+                onChange={(e) => {
+                  setConfirmPassword(e.target.value);
+                  setFieldErrors((p) => ({ ...p, confirmPassword: '' }));
+                }}
+                minLength={6}
+                autoComplete="new-password"
+                error={confirmError}
+                success={confirmSuccess}
               />
-            </div>
+            )}
 
             {error && (
               <p

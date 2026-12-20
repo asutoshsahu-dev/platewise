@@ -172,7 +172,10 @@ export function AnalyticsPage({ token }) {
                     <BarChart data={forecastData} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#e7e5e4" />
                       <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#57534e' }} />
-                      <YAxis tick={{ fontSize: 11, fill: '#57534e' }} />
+                      <YAxis
+                        domain={[0, maxCapacity > 0 ? Math.ceil(maxCapacity * 1.18) : 'auto']}
+                        tick={{ fontSize: 11, fill: '#57534e' }}
+                      />
                       <Tooltip />
                       {maxCapacity > 0 && (
                         <ReferenceLine

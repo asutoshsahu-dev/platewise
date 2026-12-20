@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from ..database import ensure_utc
 from ..models import CreditLedger, GuestPass, Meal, MealCheckin, MealPreference, User
+from .notifications import notify_role
 
 
 class LedgerServiceError(Exception):
@@ -42,6 +43,8 @@ class PreferenceUpdateResult:
     meal_id: int
     status: str
     previous_status: str
+    skip_reason: str | None
+    skip_note: str | None
     changed: bool
     delta_paise: int
     balance_paise: int
@@ -141,6 +144,8 @@ def set_meal_preference(
     meal_id: int,
     new_status: str,
     now_utc: datetime | None = None,
+    skip_reason: str | None = None,
+    skip_note: str | None = None,
 ) -> PreferenceUpdateResult:
     """Atomically toggle `eating` <-> `skipped` before cutoff and update credit_ledger.
 
@@ -174,14 +179,28 @@ def set_meal_preference(
         previous_status = pref.status if pref is not None else "eating"
 
         # Idempotent no-op: do not double-credit or write redundant ledger entries.
+        # Allow updating skip_reason/skip_note without writing any ledger row.
         if previous_status == new_status:
+            if new_status == "skipped" and pref is not None and (
+                skip_reason is not None or skip_note is not None
+            ):
+                if skip_reason is not None:
+                    pref.skip_reason = skip_reason
+                if skip_note is not None:
+                    pref.skip_note = skip_note.strip() or None
+                pref.updated_at = effective_now
+                db.flush()
             balance = get_user_balance_paise(db, user_id)
             updated_at = ensure_utc(pref.updated_at) if pref is not None else effective_now
+            current_reason = pref.skip_reason if pref is not None else None
+            current_note = pref.skip_note if pref is not None else None
             db.commit()
             return PreferenceUpdateResult(
                 meal_id=meal_id,
                 status=new_status,
                 previous_status=previous_status,
+                skip_reason=current_reason,
+                skip_note=current_note,
                 changed=False,
                 delta_paise=0,
                 balance_paise=balance,
@@ -215,16 +234,26 @@ def set_meal_preference(
             tx_type = "opt_in_reversal"
             note = f"Opt-in reversal for {meal.meal_date} {meal.meal_type}"
 
+        applied_reason = skip_reason if new_status == "skipped" else None
+        applied_note = (
+            skip_note.strip() or None
+            if new_status == "skipped" and skip_note is not None
+            else None
+        )
         if pref is None:
             pref = MealPreference(
                 user_id=user_id,
                 meal_id=meal_id,
                 status=new_status,
+                skip_reason=applied_reason,
+                skip_note=applied_note,
                 updated_at=effective_now,
             )
             db.add(pref)
         else:
             pref.status = new_status
+            pref.skip_reason = applied_reason
+            pref.skip_note = applied_note
             pref.updated_at = effective_now
 
         db.add(
@@ -237,6 +266,22 @@ def set_meal_preference(
                 created_at=effective_now,
             )
         )
+        if new_status == "skipped" and applied_reason == "unwell_sick":
+            student = db.get(User, user_id)
+            student_name = student.name if student else "A student"
+            notify_role(
+                db,
+                role="manager",
+                notif_type="student_unwell_skip",
+                title=f"Wellbeing Check: {student_name} skipped {meal.meal_type.title()}",
+                message=(
+                    f"Reported feeling unwell for {meal.meal_date} {meal.meal_type}."
+                    f"{f' Note: {applied_note}' if applied_note else ''} "
+                    "Consider offering light sick-care food or infirmary referral."
+                ),
+                related_id=meal_id,
+                now_utc=effective_now,
+            )
         db.flush()
         new_balance = get_user_balance_paise(db, user_id)
         db.commit()
@@ -244,6 +289,8 @@ def set_meal_preference(
             meal_id=meal_id,
             status=new_status,
             previous_status=previous_status,
+            skip_reason=applied_reason,
+            skip_note=applied_note,
             changed=True,
             delta_paise=delta_paise,
             balance_paise=new_balance,

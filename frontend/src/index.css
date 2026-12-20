@@ -44,3 +44,9 @@
 .pw-heading {
   font-family: var(--font-display);
 }
+
+/* Hide browser-native password reveal button so only our accessible toggle renders. */
+input[type='password']::-ms-reveal,
+input[type='password']::-ms-clear {
+  display: none;
+}

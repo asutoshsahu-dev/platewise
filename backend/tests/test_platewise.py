@@ -1170,3 +1170,548 @@ def test_ui_support_endpoints_and_seed_idempotency(env: dict[str, object]) -> No
     assert verify.status_code == 200
     assert verify.json()["outcome"] == "VERIFIED"
     assert verify.json()["subject_name"] == "Rohan Verma"
+
+
+def test_register_confirm_password_validation(env: dict[str, object]) -> None:
+    """Reject mismatched confirm_password with 422 and allow matching or omitted confirmation."""
+    client: TestClient = env["client"]  # type: ignore[assignment]
+
+    mismatch = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Mismatch User",
+            "email": "mismatch@platewise.test",
+            "password": "Password123",
+            "confirm_password": "Password124",
+            "role": "student",
+        },
+    )
+    assert mismatch.status_code == 422
+    assert "Passwords do not match" in mismatch.text
+
+    matched = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Matched User",
+            "email": "matched@platewise.test",
+            "password": "Password123",
+            "confirm_password": "Password123",
+            "role": "student",
+        },
+    )
+    assert matched.status_code == 201
+
+
+def test_daily_meal_polls_notifications_and_tie_handling(env: dict[str, object]) -> None:
+    """Verify poll creation notifications, single-vote updates, cutoff, tie-break, and winner sync."""
+    client: TestClient = env["client"]  # type: ignore[assignment]
+    clock: MutableClock = env["clock"]  # type: ignore[assignment]
+    mgr_token, _ = _register(client, "mgr@platewise.test", role="manager", name="Manager")
+    s1_token, _ = _register(client, "s1@platewise.test", role="student", name="Student 1")
+    s2_token, _ = _register(client, "s2@platewise.test", role="student", name="Student 2")
+
+    meal = _create_meal(
+        client,
+        mgr_token,
+        meal_date="2026-12-21",
+        meal_type="lunch",
+        menu_items="Old Default Menu",
+        starts_at="2026-12-21T07:00:00Z",
+        ends_at="2026-12-21T09:00:00Z",
+        cutoff_at="2026-12-21T05:00:00Z",
+    )
+    closes_at = datetime(2026, 12, 20, 15, 0, 0, tzinfo=timezone.utc)
+
+    created = client.post(
+        "/api/manager/polls",
+        headers=_auth_header(mgr_token),
+        json={
+            "meal_date": "2026-12-21",
+            "meal_type": "lunch",
+            "title": "Pick tomorrow's lunch",
+            "closes_at": closes_at.isoformat(),
+            "options": ["Rajma Chawal", "Chole Bhature", "Paneer Pulao"],
+        },
+    )
+    assert created.status_code == 201, created.text
+    poll = created.json()
+    opts = poll["options"]
+    assert len(opts) == 3
+
+    # Duplicate poll for same date/meal_type rejected.
+    dup = client.post(
+        "/api/manager/polls",
+        headers=_auth_header(mgr_token),
+        json={
+            "meal_date": "2026-12-21",
+            "meal_type": "lunch",
+            "title": "Duplicate lunch poll",
+            "closes_at": closes_at.isoformat(),
+            "options": ["A", "B"],
+        },
+    )
+    assert dup.status_code == 409
+
+    # Both students receive poll_opened notification.
+    n1 = client.get("/api/notifications", headers=_auth_header(s1_token)).json()
+    n2 = client.get("/api/notifications", headers=_auth_header(s2_token)).json()
+    assert n1["unread_count"] == 1 and n1["items"][0]["notif_type"] == "poll_opened"
+    assert n2["unread_count"] == 1 and n2["items"][0]["notif_type"] == "poll_opened"
+
+    # Cross-user notification mark-read blocked.
+    assert (
+        client.post(
+            f"/api/notifications/{n1['items'][0]['id']}/read",
+            headers=_auth_header(s2_token),
+        ).status_code
+        == 403
+    )
+
+    # Student 1 votes option 0, then changes to option 1 -> total stays 1 (no double vote).
+    v1 = client.post(
+        f"/api/polls/{poll['id']}/vote",
+        headers=_auth_header(s1_token),
+        json={"option_id": opts[0]["id"]},
+    )
+    assert v1.status_code == 200 and v1.json()["total_votes"] == 1
+    v1_change = client.post(
+        f"/api/polls/{poll['id']}/vote",
+        headers=_auth_header(s1_token),
+        json={"option_id": opts[1]["id"]},
+    )
+    assert v1_change.status_code == 200
+    assert v1_change.json()["total_votes"] == 1
+    assert v1_change.json()["my_option_id"] == opts[1]["id"]
+
+    # Student 2 votes option 2 -> 1-1 tie.
+    client.post(
+        f"/api/polls/{poll['id']}/vote",
+        headers=_auth_header(s2_token),
+        json={"option_id": opts[2]["id"]},
+    )
+
+    # Closing a tie without explicit winner returns 409.
+    assert (
+        client.post(
+            f"/api/manager/polls/{poll['id']}/close",
+            headers=_auth_header(mgr_token),
+            json={},
+        ).status_code
+        == 409
+    )
+
+    # Voting after closes_at returns 403.
+    clock.set(closes_at)
+    assert (
+        client.post(
+            f"/api/polls/{poll['id']}/vote",
+            headers=_auth_header(s1_token),
+            json={"option_id": opts[0]["id"]},
+        ).status_code
+        == 403
+    )
+
+    # Close with explicit tie-breaker (option 2: Paneer Pulao) -> updates meal menu + notifies students.
+    closed = client.post(
+        f"/api/manager/polls/{poll['id']}/close",
+        headers=_auth_header(mgr_token),
+        json={"winning_option_id": opts[2]["id"]},
+    )
+    assert closed.status_code == 200
+    assert closed.json()["status"] == "closed"
+    assert closed.json()["winning_label"] == "Paneer Pulao"
+
+    meals = client.get("/api/manager/meals", headers=_auth_header(mgr_token)).json()
+    updated_meal = next(m for m in meals if m["id"] == meal["id"])
+    assert updated_meal["menu_items"] == "Paneer Pulao"
+
+    n1_after = client.get("/api/notifications", headers=_auth_header(s1_token)).json()
+    assert n1_after["items"][0]["notif_type"] == "poll_closed"
+    assert "Paneer Pulao" in n1_after["items"][0]["message"]
+
+
+def test_special_requests_accept_pay_prepare_and_refund_with_reason(
+    env: dict[str, object],
+) -> None:
+    """Verify approval-before-payment, ledger guard, prepare path, and not-prepared refund reason."""
+    client: TestClient = env["client"]  # type: ignore[assignment]
+    mgr_token, _ = _register(client, "mgr@platewise.test", role="manager", name="Manager")
+    stu_token, _ = _register(client, "stu@platewise.test", role="student", name="Student")
+    other_token, _ = _register(client, "other@platewise.test", role="student", name="Other")
+
+    # Give student 9000 paise by skipping two future meals.
+    m1 = _create_meal(client, mgr_token, meal_date="2026-12-21", meal_type="lunch", starts_at="2026-12-21T07:00:00Z", ends_at="2026-12-21T09:00:00Z", cutoff_at="2026-12-21T05:00:00Z", credit_value_paise=4500)
+    m2 = _create_meal(client, mgr_token, meal_date="2026-12-21", meal_type="dinner", starts_at="2026-12-21T14:00:00Z", ends_at="2026-12-21T16:00:00Z", cutoff_at="2026-12-21T12:00:00Z", credit_value_paise=4500)
+    client.post(f"/api/meals/{m1['id']}/preference", headers=_auth_header(stu_token), json={"status": "skipped"})
+    client.post(f"/api/meals/{m2['id']}/preference", headers=_auth_header(stu_token), json={"status": "skipped"})
+
+    # 1. Submit special request -> pending_approval, manager notified.
+    req_resp = client.post(
+        "/api/special-requests",
+        headers=_auth_header(stu_token),
+        json={"dish_name": "Paneer Roll", "meal_date": "2026-12-21", "meal_type": "snacks", "notes": "Less oil"},
+    )
+    assert req_resp.status_code == 201
+    req_id = req_resp.json()["id"]
+    assert req_resp.json()["status"] == "pending_approval"
+    assert client.get("/api/notifications", headers=_auth_header(mgr_token)).json()["unread_count"] == 1
+
+    # Cannot pay before manager accepts.
+    assert client.post(f"/api/special-requests/{req_id}/pay", headers=_auth_header(stu_token)).status_code == 400
+
+    # Reject requires reason (422).
+    assert (
+        client.post(
+            f"/api/manager/special-requests/{req_id}/decision",
+            headers=_auth_header(mgr_token),
+            json={"decision": "reject", "reason": "  "},
+        ).status_code
+        == 422
+    )
+
+    # Manager accepts with price 8000 paise (₹80.00).
+    accepted = client.post(
+        f"/api/manager/special-requests/{req_id}/decision",
+        headers=_auth_header(mgr_token),
+        json={"decision": "accept", "price_paise": 8000, "manager_note": "Confirmed!"},
+    )
+    assert accepted.status_code == 200
+    assert accepted.json()["status"] == "awaiting_payment"
+    assert accepted.json()["price_rupees"] == "80.00"
+
+    # Other student cannot pay or cancel.
+    assert client.post(f"/api/special-requests/{req_id}/pay", headers=_auth_header(other_token)).status_code == 403
+    assert client.post(f"/api/special-requests/{req_id}/cancel", headers=_auth_header(other_token)).status_code == 403
+
+    # Insufficient credits guard (other_token can't even pay; create second request priced above balance).
+    expensive = client.post(
+        "/api/special-requests",
+        headers=_auth_header(stu_token),
+        json={"dish_name": "Royal Thali", "meal_date": "2026-12-22", "meal_type": "dinner"},
+    ).json()
+    client.post(
+        f"/api/manager/special-requests/{expensive['id']}/decision",
+        headers=_auth_header(mgr_token),
+        json={"decision": "accept", "price_paise": 15000},
+    )
+    too_exp = client.post(f"/api/special-requests/{expensive['id']}/pay", headers=_auth_header(stu_token))
+    assert too_exp.status_code == 400 and "Insufficient Credits" in too_exp.json()["detail"]
+
+    # Student pays ₹80.00 for Paneer Roll -> balance drops 9000 -> 1000.
+    paid = client.post(f"/api/special-requests/{req_id}/pay", headers=_auth_header(stu_token))
+    assert paid.status_code == 200 and paid.json()["status"] == "paid"
+    assert client.get("/api/wallet", headers=_auth_header(stu_token)).json()["balance_paise"] == 1000
+
+    # Double-pay rejected.
+    assert client.post(f"/api/special-requests/{req_id}/pay", headers=_auth_header(stu_token)).status_code == 400
+
+    # Not prepared WITHOUT reason fails (422).
+    assert (
+        client.post(
+            f"/api/manager/special-requests/{req_id}/fulfill",
+            headers=_auth_header(mgr_token),
+            json={"action": "not_prepared", "reason": ""},
+        ).status_code
+        == 422
+    )
+
+    # Mark not prepared WITH reason -> full refund (+8000 -> balance back to 9000) + student notified!
+    refunded = client.post(
+        f"/api/manager/special-requests/{req_id}/fulfill",
+        headers=_auth_header(mgr_token),
+        json={"action": "not_prepared", "reason": "Fresh paneer ran out before cooking"},
+    )
+    assert refunded.status_code == 200
+    assert refunded.json()["status"] == "refunded"
+    assert refunded.json()["not_prepared_reason"] == "Fresh paneer ran out before cooking"
+
+    wallet = client.get("/api/wallet", headers=_auth_header(stu_token)).json()
+    assert wallet["balance_paise"] == 9000
+    assert wallet["transactions"][0]["tx_type"] == "special_request_refund"
+    assert wallet["transactions"][0]["delta_paise"] == 8000
+
+    # Double refund rejected.
+    assert (
+        client.post(
+            f"/api/manager/special-requests/{req_id}/fulfill",
+            headers=_auth_header(mgr_token),
+            json={"action": "not_prepared", "reason": "Retry"},
+        ).status_code
+        == 400
+    )
+
+    stu_notifs = client.get("/api/notifications", headers=_auth_header(stu_token)).json()
+    assert stu_notifs["items"][0]["notif_type"] == "special_request_refunded"
+    assert "Fresh paneer ran out before cooking" in stu_notifs["items"][0]["message"]
+    assert "₹80.00" in stu_notifs["items"][0]["message"]
+
+    # Reject path works cleanly with reason.
+    declined_req = client.post(
+        "/api/special-requests",
+        headers=_auth_header(stu_token),
+        json={"dish_name": "Sushi Platter", "meal_date": "2026-12-23", "meal_type": "dinner"},
+    ).json()
+    rejected = client.post(
+        f"/api/manager/special-requests/{declined_req['id']}/decision",
+        headers=_auth_header(mgr_token),
+        json={"decision": "reject", "reason": "Raw fish unavailable in hostel mess"},
+    )
+    assert rejected.status_code == 200
+    assert rejected.json()["status"] == "rejected"
+    assert rejected.json()["rejection_reason"] == "Raw fish unavailable in hostel mess"
+
+
+def test_complaints_chief_warden_and_odisha_fscw_escalation(env: dict[str, object]) -> None:
+    """Verify Warden contact config, FS&CW Odisha portal link, SLA flag, and escalation guards."""
+    client: TestClient = env["client"]  # type: ignore[assignment]
+    clock: MutableClock = env["clock"]  # type: ignore[assignment]
+    mgr_token, _ = _register(client, "mgr@platewise.test", role="manager", name="Manager")
+    stu_token, _ = _register(client, "stu@platewise.test", role="student", name="Student")
+    other_token, _ = _register(client, "other@platewise.test", role="student", name="Other")
+
+    # Default contacts point to FS&CW Odisha portal.
+    defaults = client.get("/api/complaints/contacts", headers=_auth_header(stu_token)).json()
+    assert defaults["portal_url"] == "https://food.odisha.gov.in"
+    assert "Odisha" in defaults["portal_name"]
+
+    # Student cannot modify Chief Warden contacts.
+    assert (
+        client.patch(
+            "/api/manager/complaints/contacts",
+            headers=_auth_header(stu_token),
+            json={"chief_warden_phone": "+91 90000 00000"},
+        ).status_code
+        == 403
+    )
+
+    # Validation rejects insecure http:// portal URL and invalid email/phone.
+    assert (
+        client.patch(
+            "/api/manager/complaints/contacts",
+            headers=_auth_header(mgr_token),
+            json={"portal_url": "http://food.odisha.gov.in"},
+        ).status_code
+        == 422
+    )
+    assert (
+        client.patch(
+            "/api/manager/complaints/contacts",
+            headers=_auth_header(mgr_token),
+            json={"chief_warden_email": "not-an-email"},
+        ).status_code
+        == 422
+    )
+
+    # Manager saves Chief Warden contact details.
+    updated_contacts = client.patch(
+        "/api/manager/complaints/contacts",
+        headers=_auth_header(mgr_token),
+        json={
+            "chief_warden_name": "Dr. Chief Warden",
+            "chief_warden_phone": "+91 98765 00000",
+            "chief_warden_email": "warden@example.edu",
+            "escalation_hours": 24,
+        },
+    )
+    assert updated_contacts.status_code == 200
+    assert updated_contacts.json()["chief_warden_email"] == "warden@example.edu"
+
+    # Student files complaint.
+    created = client.post(
+        "/api/complaints",
+        headers=_auth_header(stu_token),
+        json={
+            "category": "hygiene",
+            "severity": "high",
+            "title": "Water cooler unclean",
+            "description": "Dining hall cooler has not been cleaned since yesterday morning.",
+        },
+    )
+    assert created.status_code == 201
+    cid = created.json()["id"]
+    assert created.json()["escalation_recommended"] is False
+    assert client.get("/api/notifications", headers=_auth_header(mgr_token)).json()["unread_count"] == 1
+
+    # Advance clock 25 hours -> escalation_recommended becomes True.
+    clock.set(clock.now() + timedelta(hours=25))
+    listed = client.get("/api/complaints", headers=_auth_header(stu_token)).json()
+    assert listed[0]["hours_open"] == 25
+    assert listed[0]["escalation_recommended"] is True
+
+    # Other student cannot escalate or see this complaint.
+    assert client.get("/api/complaints", headers=_auth_header(other_token)).json() == []
+    assert (
+        client.post(
+            f"/api/complaints/{cid}/escalate",
+            headers=_auth_header(other_token),
+            json={"target": "warden"},
+        ).status_code
+        == 403
+    )
+
+    # Escalate to Chief Warden, then FS&CW Odisha; cannot downgrade back to Warden.
+    esc_w = client.post(
+        f"/api/complaints/{cid}/escalate",
+        headers=_auth_header(stu_token),
+        json={"target": "warden", "note": "Called office, still pending"},
+    )
+    assert esc_w.status_code == 200 and esc_w.json()["status"] == "escalated_warden"
+
+    esc_f = client.post(
+        f"/api/complaints/{cid}/escalate",
+        headers=_auth_header(stu_token),
+        json={"target": "fscw", "note": "Filing on Odisha FS&CW portal"},
+    )
+    assert esc_f.status_code == 200 and esc_f.json()["status"] == "escalated_fscw"
+
+    assert (
+        client.post(
+            f"/api/complaints/{cid}/escalate",
+            headers=_auth_header(stu_token),
+            json={"target": "warden"},
+        ).status_code
+        == 400
+    )
+
+    # Manager resolves -> notifies student; cannot escalate resolved complaint.
+    resolved = client.post(
+        f"/api/manager/complaints/{cid}/respond",
+        headers=_auth_header(mgr_token),
+        json={"status": "resolved", "manager_response": "Cooler sanitized and filter replaced."},
+    )
+    assert resolved.status_code == 200 and resolved.json()["status"] == "resolved"
+    assert (
+        client.post(
+            f"/api/complaints/{cid}/escalate",
+            headers=_auth_header(stu_token),
+            json={"target": "fscw"},
+        ).status_code
+        == 400
+    )
+    stu_notifs = client.get("/api/notifications", headers=_auth_header(stu_token)).json()
+    assert stu_notifs["items"][0]["notif_type"] == "complaint_resolved"
+
+
+def test_skip_reason_missed_meal_care_and_strict_charter(env: dict[str, object]) -> None:
+    """Verify skip reasons, unwell alerts, shortage anti-abuse, compensation, and charter."""
+    client: TestClient = env["client"]  # type: ignore[assignment]
+    mgr_token, _ = _register(client, "mgr@platewise.test", role="manager", name="Manager")
+    sick_token, _ = _register(client, "sick@platewise.test", role="student", name="Sick Stu")
+    eat_token, _ = _register(client, "eat@platewise.test", role="student", name="Eat Stu")
+
+    charter = client.get("/api/welfare/charter")
+    assert charter.status_code == 200
+    assert len(charter.json()["rules"]) == 4
+    assert "108" in charter.json()["emergency_ambulance_note"]
+    assert "qualified doctor" in charter.json()["medical_disclaimer"].lower()
+
+    m1 = _create_meal(client, mgr_token, meal_date="2026-12-21", meal_type="lunch", starts_at="2026-12-21T07:00:00Z", ends_at="2026-12-21T09:00:00Z", cutoff_at="2026-12-21T05:00:00Z", credit_value_paise=4500)
+    m2 = _create_meal(client, mgr_token, meal_date="2026-12-21", meal_type="dinner", starts_at="2026-12-21T14:00:00Z", ends_at="2026-12-21T16:00:00Z", cutoff_at="2026-12-21T12:00:00Z", credit_value_paise=5000)
+
+    # Skip with unwell_sick triggers manager wellbeing alert + persists reason.
+    skip = client.post(
+        f"/api/meals/{m1['id']}/preference",
+        headers=_auth_header(sick_token),
+        json={"status": "skipped", "skip_reason": "unwell_sick", "skip_note": "Mild fever"},
+    )
+    assert skip.status_code == 200
+    assert skip.json()["skip_reason"] == "unwell_sick"
+    assert skip.json()["skip_note"] == "Mild fever"
+    assert skip.json()["balance_paise"] == 4500
+
+    # Updating skip_reason idempotently does NOT double-credit.
+    upd = client.post(
+        f"/api/meals/{m1['id']}/preference",
+        headers=_auth_header(sick_token),
+        json={"status": "skipped", "skip_reason": "unwell_sick", "skip_note": "High fever now"},
+    )
+    assert upd.status_code == 200 and upd.json()["changed"] is False
+    assert upd.json()["balance_paise"] == 4500
+    assert upd.json()["skip_note"] == "High fever now"
+
+    mgr_notifs = client.get("/api/notifications", headers=_auth_header(mgr_token)).json()
+    assert mgr_notifs["items"][0]["notif_type"] == "student_unwell_skip"
+
+    # Skipped student CANNOT claim food_shortage compensation for the meal they skipped.
+    assert (
+        client.post(
+            "/api/care-requests",
+            headers=_auth_header(sick_token),
+            json={
+                "meal_id": m1["id"],
+                "request_kind": "food_shortage",
+                "reason": "Trying to claim shortage on skipped meal.",
+            },
+        ).status_code
+        == 400
+    )
+
+    # Sick student CAN still request sick_care_meal + infirmary referral.
+    sick_req = client.post(
+        "/api/care-requests",
+        headers=_auth_header(sick_token),
+        json={
+            "meal_id": m1["id"],
+            "request_kind": "sick_care_meal",
+            "reason": "Down with fever; requesting plain khichdi and infirmary referral.",
+            "needs_backup_food": True,
+            "needs_medical_assistance": True,
+        },
+    )
+    assert sick_req.status_code == 201 and sick_req.json()["needs_medical_assistance"] is True
+
+    # Compliant 'eating' student who arrived and found food finished CAN claim food_shortage.
+    shortage = client.post(
+        "/api/care-requests",
+        headers=_auth_header(eat_token),
+        json={
+            "meal_id": m2["id"],
+            "request_kind": "food_shortage",
+            "reason": "Stayed marked eating and arrived at 7:45 PM, but rice and dal ran out.",
+        },
+    )
+    assert shortage.status_code == 201
+    comp = client.post(
+        f"/api/manager/care-requests/{shortage.json()['id']}/resolve",
+        headers=_auth_header(mgr_token),
+        json={"action": "compensate", "manager_response": "Confirmed shortage, credit issued."},
+    )
+    assert comp.status_code == 200
+    assert comp.json()["status"] == "compensated"
+    assert comp.json()["compensation_paise"] == 5000
+
+    wallet = client.get("/api/wallet", headers=_auth_header(eat_token)).json()
+    assert wallet["balance_paise"] == 5000
+    assert wallet["transactions"][0]["tx_type"] == "missed_meal_compensation"
+
+    # Second shortage compensation for same (student, meal) is blocked.
+    dup_req = client.post(
+        "/api/care-requests",
+        headers=_auth_header(eat_token),
+        json={
+            "meal_id": m2["id"],
+            "request_kind": "food_shortage",
+            "reason": "Attempting duplicate compensation for the same dinner.",
+        },
+    ).json()
+    assert (
+        client.post(
+            f"/api/manager/care-requests/{dup_req['id']}/resolve",
+            headers=_auth_header(mgr_token),
+            json={"action": "compensate", "manager_response": "Duplicate check"},
+        ).status_code
+        == 400
+    )
+
+    # Switching skipped -> eating clears skip_reason/skip_note.
+    back = client.post(
+        f"/api/meals/{m1['id']}/preference",
+        headers=_auth_header(sick_token),
+        json={"status": "eating"},
+    )
+    assert back.status_code == 200 and back.json()["skip_reason"] is None
+
+    # Welfare summary aggregates correctly.
+    summary = client.get("/api/manager/welfare/summary", headers=_auth_header(mgr_token)).json()
+    assert summary["urgent_medical_requests"] == 1
+    assert summary["total_compensated_paise"] == 5000

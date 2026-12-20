@@ -1,0 +1,392 @@
+"""API routes for daily meal polls, paid special requests, and in-app notifications."""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session
+
+from ..auth import get_current_user, require_manager, require_student
+from ..database import ensure_utc, get_db, get_utc_now
+from ..models import Notification, User
+from ..schemas import (
+    NotificationListResponse,
+    NotificationOut,
+    PollCloseRequest,
+    PollCreateRequest,
+    PollOptionOut,
+    PollOut,
+    PollVoteRequest,
+    SpecialRequestCreate,
+    SpecialRequestDecisionRequest,
+    SpecialRequestFulfillRequest,
+    SpecialRequestOut,
+    format_paise_rupees,
+)
+from ..services.ledger import (
+    CutoffExpiredError,
+    ForbiddenError,
+    InsufficientCreditsError,
+    InvalidStateError,
+    NotFoundError,
+)
+from ..services.polls import (
+    PollConflictError,
+    PollView,
+    cast_vote,
+    close_poll_and_apply_winner,
+    create_poll,
+    list_polls,
+)
+from ..services.special_requests import (
+    SpecialRequestView,
+    cancel_special_request,
+    create_special_request,
+    decide_special_request,
+    fulfill_special_request,
+    list_special_requests,
+    pay_special_request,
+)
+
+router = APIRouter(prefix="/api", tags=["polls-requests-notifications"])
+
+
+def _to_poll_out(view: PollView) -> PollOut:
+    return PollOut(
+        id=view.id,
+        meal_date=view.meal_date,
+        meal_type=view.meal_type,
+        title=view.title,
+        closes_at=view.closes_at,
+        status=view.status,
+        is_locked=view.is_locked,
+        winning_option_id=view.winning_option_id,
+        winning_label=view.winning_label,
+        total_votes=view.total_votes,
+        my_option_id=view.my_option_id,
+        has_tie=view.has_tie,
+        options=[
+            PollOptionOut(
+                id=opt.id,
+                label=opt.label,
+                votes=opt.votes,
+                percentage=opt.percentage,
+                is_winner=opt.is_winner,
+            )
+            for opt in view.options
+        ],
+        created_at=view.created_at,
+        closed_at=view.closed_at,
+    )
+
+
+def _to_request_out(view: SpecialRequestView) -> SpecialRequestOut:
+    req = view.request
+    return SpecialRequestOut(
+        id=req.id,
+        student_id=req.student_id,
+        student_name=view.student_name,
+        dish_name=req.dish_name,
+        meal_date=req.meal_date,
+        meal_type=req.meal_type,
+        notes=req.notes,
+        status=req.status,
+        price_paise=req.price_paise,
+        price_rupees=format_paise_rupees(req.price_paise) if req.price_paise is not None else None,
+        manager_note=req.manager_note,
+        rejection_reason=req.rejection_reason,
+        not_prepared_reason=req.not_prepared_reason,
+        created_at=ensure_utc(req.created_at),
+        decided_at=ensure_utc(req.decided_at) if req.decided_at else None,
+        paid_at=ensure_utc(req.paid_at) if req.paid_at else None,
+        prepared_at=ensure_utc(req.prepared_at) if req.prepared_at else None,
+        refunded_at=ensure_utc(req.refunded_at) if req.refunded_at else None,
+        updated_at=ensure_utc(req.updated_at),
+    )
+
+
+# --- Notifications ---
+
+
+@router.get("/notifications", response_model=NotificationListResponse)
+def get_notifications(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> NotificationListResponse:
+    unread_count = int(
+        db.execute(
+            select(func.count(Notification.id)).where(
+                Notification.user_id == current_user.id,
+                Notification.is_read.is_(False),
+            )
+        ).scalar_one()
+    )
+    items = (
+        db.execute(
+            select(Notification)
+            .where(Notification.user_id == current_user.id)
+            .order_by(Notification.created_at.desc(), Notification.id.desc())
+            .limit(30)
+        )
+        .scalars()
+        .all()
+    )
+    return NotificationListResponse(
+        unread_count=unread_count,
+        items=[NotificationOut.model_validate(item) for item in items],
+    )
+
+
+@router.post("/notifications/{notif_id}/read", response_model=NotificationOut)
+def mark_notification_read(
+    notif_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> NotificationOut:
+    notif = db.get(Notification, notif_id)
+    if notif is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Notification not found.")
+    if notif.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
+    notif.is_read = True
+    db.commit()
+    db.refresh(notif)
+    return NotificationOut.model_validate(notif)
+
+
+@router.post("/notifications/read-all")
+def mark_all_notifications_read(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, int]:
+    result = db.execute(
+        update(Notification)
+        .where(Notification.user_id == current_user.id, Notification.is_read.is_(False))
+        .values(is_read=True)
+    )
+    db.commit()
+    return {"updated": int(result.rowcount or 0)}
+
+
+# --- Daily Meal Polls ---
+
+
+@router.get("/polls", response_model=list[PollOut])
+def get_polls(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> list[PollOut]:
+    views = list_polls(db, current_user.id, now_utc=ensure_utc(now_utc))
+    return [_to_poll_out(v) for v in views]
+
+
+@router.post("/manager/polls", response_model=PollOut, status_code=status.HTTP_201_CREATED)
+def create_meal_poll(
+    payload: PollCreateRequest,
+    manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> PollOut:
+    try:
+        view = create_poll(
+            db=db,
+            manager_id=manager.id,
+            meal_date=payload.meal_date,
+            meal_type=payload.meal_type,
+            title=payload.title,
+            closes_at=payload.closes_at,
+            option_labels=payload.options,
+            now_utc=ensure_utc(now_utc),
+        )
+    except PollConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from None
+    except InvalidStateError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+    return _to_poll_out(view)
+
+
+@router.post("/polls/{poll_id}/vote", response_model=PollOut)
+def vote_in_poll(
+    poll_id: int,
+    payload: PollVoteRequest,
+    current_user: User = Depends(require_student),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> PollOut:
+    try:
+        view = cast_vote(
+            db=db,
+            user_id=current_user.id,
+            poll_id=poll_id,
+            option_id=payload.option_id,
+            now_utc=ensure_utc(now_utc),
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from None
+    except CutoffExpiredError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from None
+    except InvalidStateError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+    return _to_poll_out(view)
+
+
+@router.post("/manager/polls/{poll_id}/close", response_model=PollOut)
+def close_meal_poll(
+    poll_id: int,
+    payload: PollCloseRequest,
+    manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> PollOut:
+    try:
+        view = close_poll_and_apply_winner(
+            db=db,
+            manager_id=manager.id,
+            poll_id=poll_id,
+            winning_option_id=payload.winning_option_id,
+            now_utc=ensure_utc(now_utc),
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from None
+    except PollConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from None
+    except InvalidStateError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+    return _to_poll_out(view)
+
+
+# --- Special Meal Requests ---
+
+
+@router.get("/special-requests", response_model=list[SpecialRequestOut])
+def get_special_requests(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[SpecialRequestOut]:
+    views = list_special_requests(db, current_user)
+    return [_to_request_out(v) for v in views]
+
+
+@router.post(
+    "/special-requests",
+    response_model=SpecialRequestOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def submit_special_request(
+    payload: SpecialRequestCreate,
+    current_user: User = Depends(require_student),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> SpecialRequestOut:
+    try:
+        view = create_special_request(
+            db=db,
+            student_id=current_user.id,
+            dish_name=payload.dish_name,
+            meal_date=payload.meal_date,
+            meal_type=payload.meal_type,
+            notes=payload.notes,
+            now_utc=ensure_utc(now_utc),
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from None
+    return _to_request_out(view)
+
+
+@router.post("/special-requests/{request_id}/cancel", response_model=SpecialRequestOut)
+def cancel_special_request_route(
+    request_id: int,
+    current_user: User = Depends(require_student),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> SpecialRequestOut:
+    try:
+        view = cancel_special_request(
+            db=db,
+            student_id=current_user.id,
+            request_id=request_id,
+            now_utc=ensure_utc(now_utc),
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from None
+    except ForbiddenError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from None
+    except InvalidStateError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+    return _to_request_out(view)
+
+
+@router.post("/manager/special-requests/{request_id}/decision", response_model=SpecialRequestOut)
+def decide_special_request_route(
+    request_id: int,
+    payload: SpecialRequestDecisionRequest,
+    _manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> SpecialRequestOut:
+    try:
+        view = decide_special_request(
+            db=db,
+            request_id=request_id,
+            decision=payload.decision,
+            price_paise=payload.price_paise,
+            manager_note=payload.manager_note,
+            reason=payload.reason,
+            now_utc=ensure_utc(now_utc),
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from None
+    except InvalidStateError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+    return _to_request_out(view)
+
+
+@router.post("/special-requests/{request_id}/pay", response_model=SpecialRequestOut)
+def pay_special_request_route(
+    request_id: int,
+    current_user: User = Depends(require_student),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> SpecialRequestOut:
+    try:
+        view = pay_special_request(
+            db=db,
+            student_id=current_user.id,
+            request_id=request_id,
+            now_utc=ensure_utc(now_utc),
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from None
+    except ForbiddenError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from None
+    except InsufficientCreditsError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+    except InvalidStateError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+    return _to_request_out(view)
+
+
+@router.post("/manager/special-requests/{request_id}/fulfill", response_model=SpecialRequestOut)
+def fulfill_special_request_route(
+    request_id: int,
+    payload: SpecialRequestFulfillRequest,
+    _manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> SpecialRequestOut:
+    try:
+        view = fulfill_special_request(
+            db=db,
+            request_id=request_id,
+            action=payload.action,
+            reason=payload.reason,
+            now_utc=ensure_utc(now_utc),
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from None
+    except InvalidStateError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+    return _to_request_out(view)

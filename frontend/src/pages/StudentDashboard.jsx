@@ -37,13 +37,22 @@ export function StudentDashboard({ token, onShowQr, onBalanceChange }) {
     return () => clearInterval(timer);
   }, []);
 
-  const handleToggle = async (mealId, nextStatus) => {
+  const handleToggle = async (mealId, nextStatus, skipReason = null, skipNote = null) => {
     setNotice(null);
     setUpdatingId(mealId);
     try {
-      const res = await api.setPreference(token, mealId, nextStatus);
+      const res = await api.setPreference(token, mealId, nextStatus, skipReason, skipNote);
       setMeals((prev) =>
-        prev.map((m) => (m.id === mealId ? { ...m, status: res.status } : m)),
+        prev.map((m) =>
+          m.id === mealId
+            ? {
+                ...m,
+                status: res.status,
+                skip_reason: res.skip_reason,
+                skip_note: res.skip_note,
+              }
+            : m,
+        ),
       );
       onBalanceChange?.(res.balance_paise);
       if (res.changed) {
@@ -54,6 +63,8 @@ export function StudentDashboard({ token, onShowQr, onBalanceChange }) {
               ? `Meal skipped. ${formatRupeesFromPaise(res.delta_paise, { showSign: true })} credited to your wallet.`
               : `Back to eating. ${formatRupeesFromPaise(res.delta_paise, { showSign: true })} reversed from your wallet.`,
         });
+      } else if (nextStatus === 'skipped') {
+        setNotice({ tone: 'emerald', text: 'Skip reason updated.' });
       }
     } catch (err) {
       setNotice({ tone: 'rose', text: err.message || 'Could not update meal status.' });
