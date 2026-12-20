@@ -1,43 +1,91 @@
 # PlateWise
 
-Hostel/PG Meal Opt-Out Ledger, Cutoff Enforcement, Counter QR Verification & Kitchen Demand Forecaster.
+> Production-style Hostel/PG Meal Opt-Out Ledger, Counter QR Anti-Ghosting Scanner, Kitchen Demand Forecaster, Daily Menu Polls, Paid Special Requests, Grievance Escalation & Student Care System.
 
-Built with **FastAPI + SQLAlchemy + PostgreSQL/SQLite** on the backend and **React (Vite) + Tailwind CSS** following the *Fresh Emerald & Warm Stone* design system in [`platewise_design_system.md`](./platewise_design_system.md).
+Built with **FastAPI + SQLAlchemy + PostgreSQL/SQLite** on the backend and **React (Vite) + Tailwind CSS v4** on the frontend following the *Fresh Emerald & Warm Stone* design system in [`platewise_design_system.md`](./platewise_design_system.md).
+
+---
 
 ## Key Features
 
-- **Strict UTC Cutoff Enforcement:** Students toggle `Eating` ↔ `Skipping` before `cutoff_at`. The backend strictly enforces `UTC_NOW < meal.cutoff_at` (`403 Forbidden` at or after cutoff, including exact equality) and blocks preference changes after check-in.
-- **Immutable Integer-Paise Credit Ledger:** Append-only `credit_ledger` table (`+4500`, `-4500`, `-6000`, etc.) with balance computed as `SUM(delta_paise)`. Enforces idempotency (no double-credits), exact net-credit reversals, non-negative wallet balance guard, and ORM update/delete protection.
-- **Concurrency Safety:** Uses `SELECT ... FOR UPDATE` on PostgreSQL and `BEGIN IMMEDIATE` + WAL mode on SQLite to serialize read-modify-write wallet and check-in operations.
-- **Guest Meal Passes:** Issue single-use guest passes with scannable QR codes and cancel/refund before cutoff.
-- **Counter QR Scanner (Anti-Ghosting):** Browser webcam scanner (`html5-qrcode`) plus manual fallback with three icon-paired high-contrast banners: `VERIFIED` (green), `OPTED_OUT_BLOCK` (red + emergency walk-in debit option), and `DUPLICATE_SCAN` (amber).
-- **Kitchen Prep Board & WMA Forecaster:** Live locked headcounts (`Plates to Cook = Eating + Active Guest Passes`), 4-week Weighted Moving Average demand forecast (`0.40, 0.30, 0.20, 0.10`) with `exam_week`/`holiday` factors and `85%` cold-start fallback, plus post-meal waste tracking.
-- **1-Click Recruiter Demo Mode:** Instant `Try Demo Student` and `Try Demo Manager` buttons right on the sign-in screen.
+### Core Meal & Wallet Engine
+- **Auth & 1-Click Recruiter Demo:** Email/password registration and login (`bcrypt` + typed `PyJWT`), password visibility toggles (`Eye` / `EyeOff`, independent on Password & Confirm Password), client + server `confirm_password` validation (`422` on mismatch), and instant **`Try Demo Student`** / **`Try Demo Manager`** buttons.
+- **Strict UTC Cutoff Enforcement:** Students toggle `Eating` ↔ `Skipping` before `cutoff_at`. The backend strictly enforces `UTC_NOW < meal.cutoff_at` (`403 Forbidden` at or after cutoff, including exact equality) with timezone-aware UTC storage on both PostgreSQL and SQLite (`UTCDateTime`).
+- **Structured Skip Reasons & Wellbeing Alerts:** Skipping lets students pick a reason (`going_home`, `eating_out`, `unwell_sick`, `fasting`, `exam_study`, `late_class_lab`, `menu_preference`, `other`) plus an optional note. Picking `unwell_sick` triggers a manager wellbeing notification and points the student to sick-care/infirmary support.
+- **Immutable Integer-Paise Credit Ledger:** Append-only `credit_ledger` table storing all money in integer paise (`4500` = `₹45.00`). Balance is always `SUM(delta_paise)` with ORM `before_update`/`before_delete` guards, idempotent no-op repeat toggles, exact net-credit reversals (safe even if `credit_value_paise` changes), post-check-in preference locks, and a non-negative wallet invariant.
+- **Transaction Types:** `opt_out_credit`, `opt_in_reversal`, `guest_pass_debit`, `guest_pass_refund`, `walkin_penalty`, `special_request_debit`, `special_request_refund`, `missed_meal_compensation`.
+- **Concurrency Safety:** Uses `SELECT ... FOR UPDATE` on PostgreSQL and `BEGIN IMMEDIATE` + WAL mode + `PRAGMA foreign_keys=ON` on SQLite so concurrent double-skip, double-spend, and double-scan races are serialized.
+
+### Kitchen, Guests & Analytics
+- **Guest Meal Passes:** Students spend earned credits to issue single-use guest passes with scannable QR codes (`GP-...`) and can cancel/refund before cutoff.
+- **Counter QR Scanner (Anti-Ghosting):** Webcam scanner (`html5-qrcode`) plus manual fallback returning icon-paired high-contrast banners: `VERIFIED` (green), `OPTED_OUT_BLOCK` (red, with optional emergency walk-in penalty debit), and `DUPLICATE_SCAN` (amber).
+- **Live Kitchen Prep Board:** Displays `Total Students`, `Confirmed Eating`, `Confirmed Skipped`, `Active Guest Passes`, `Plates to Cook`, and live check-in progress (`served / plates_to_cook`).
+- **WMA Demand Forecaster & Waste Analytics:** 4-week Weighted Moving Average (`0.40, 0.30, 0.20, 0.10`) over matching `(weekday, meal_type)` sessions with `exam_week` (`0.95`) / `holiday` (`0.60`) factors and `85%` cold-start baseline fallback, plus post-meal `cooked_kg`/`leftover_kg` logging and Recharts visualizations.
+
+### Student Voice, Special Meals & Accountability
+- **Daily Multiple-Choice Meal Polls (`Polls` tab):** Managers publish daily polls for `breakfast`, `lunch`, `snacks`, or `dinner` with 2–6 unique options and a UTC closing time. Every student receives a notification, gets one changeable vote before close, and sees live vote bars with a `Most Votes` badge. Closing a poll applies the winning dish straight onto the matching `Meal` menu (with `409` tie-breaker selection when tied).
+- **Paid Special Meal Requests (`Requests` tab):**
+  1. Student submits a custom dish request (`pending_approval` → notifies managers).
+  2. Manager accepts with a rupee price (`awaiting_payment` → notifies student) or declines with a required reason (`rejected`).
+  3. Student pays atomically from their wallet (`paid` → `special_request_debit`, non-negative balance guard).
+  4. Manager prepares (`preparing` → `prepared`) **or** marks **`not_prepared` with a required reason**, automatically refunding the exact debit (`special_request_refund`) and notifying the student with why the meal wasn't made and the refunded amount.
+- **In-App Notifications:** Bell dropdown with unread count badge, click-to-navigate (`Polls`, `Requests`, `Complaints`), mark read / mark all read, and per-tab unread badges.
+- **Complaints & Two-Level Escalation (`Complaints` tab):**
+  - **Level 1 — College Chief Warden:** Editable phone, email, and SLA window (`24h` default) stored in `escalation_settings` (never ships fake placeholder numbers/emails). Once configured, students get direct one-tap `tel:` and pre-filled `mailto:` links.
+  - **Level 2 — Government Portal:** Direct escalation card and one-click **Copy Summary** button for the **Food Supplies & Consumer Welfare Department (FS&CW), Government of Odisha** portal (`https://food.odisha.gov.in`).
+- **Missed-Meal Care, Sick-Care Referral & Strict Charter:**
+  - Compliant students who stayed `Eating` and still missed food (`food_shortage` / `late_arrival_valid`) can request backup food or verified `missed_meal_compensation` credit (blocked for opted-out or already-checked-in meals, max one compensation per `(student, meal)`).
+  - Unwell students can request light sick-care diet (khichdi, dal soup, toast, fruit, ORS, warm milk) and **infirmary / first-aid referral** (triggers an urgent manager alert; includes explicit medical disclaimer that medication must be dispensed only by qualified medical staff, plus the `108` emergency ambulance notice).
+  - Displays Charter rules `PW-01`–`PW-04` and manager **Skip-Reason Insights**.
+
+---
+
+## Architecture Overview
+
+```mermaid
+flowchart LR
+    UI["React + Vite + Tailwind CSS v4 (frontend/)"] -->|/api proxy / JSON + Bearer JWT| API["FastAPI App (backend/app/)"]
+    API --> SVC["Services: ledger · checkin · forecast · polls · special_requests · complaints · welfare · notifications"]
+    SVC --> DB[("PostgreSQL (prod) / SQLite WAL (local & tests)")]
+    UI -.->|External Escalation| FSCW["FS&CW Odisha Portal (food.odisha.gov.in)"]
+```
+
+---
 
 ## Repo Structure
 
 ```text
 platewise/
-├── PLATEWISE.md                 # Product & API blueprint
-├── platewise_design_system.md   # UI/UX design system (Fresh Emerald & Warm Stone)
+├── README.md
+├── PLATEWISE.md                       # Initial product & schema blueprint
+├── platewise_design_system.md         # Fresh Emerald & Warm Stone design tokens
+├── .gitignore
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # FastAPI app, CORS, router mounts
-│   │   ├── database.py          # Engine/session factory & UTCDateTime decorator
-│   │   ├── models.py            # 7 SQLAlchemy ORM tables + immutability guards
-│   │   ├── schemas.py           # Pydantic v2 schemas & integer-paise formatting
-│   │   ├── auth.py              # bcrypt hashing, typed JWTs, demo provisioning
+│   │   ├── main.py                    # FastAPI app, CORS, router mounts
+│   │   ├── database.py                # Engine/session factory, UTCDateTime, SQLite WAL
+│   │   ├── models.py                  # 13 SQLAlchemy ORM tables + immutability guards
+│   │   ├── schemas.py                 # Pydantic v2 schemas & paise formatting helpers
+│   │   ├── auth.py                    # bcrypt hashing, typed JWTs, demo provisioning
 │   │   ├── services/
-│   │   │   ├── ledger.py        # ACID opt-out, reversal, guest pass transactions
-│   │   │   ├── checkin.py       # QR verification, duplicate guard, emergency walk-in
-│   │   │   └── forecast.py      # WMA demand predictor with cold-start safety
+│   │   │   ├── ledger.py              # ACID opt-out, skip reasons, guest passes
+│   │   │   ├── checkin.py             # QR verification, duplicate guard, walk-in penalty
+│   │   │   ├── forecast.py            # WMA demand predictor with cold-start safety
+│   │   │   ├── notifications.py       # Atomic single-user & role broadcast helpers
+│   │   │   ├── polls.py               # Daily polls, voting, tie-break & winner sync
+│   │   │   ├── special_requests.py    # Approval, wallet payment, prepare/refund flow
+│   │   │   ├── complaints.py          # Chief Warden contacts & FS&CW escalation
+│   │   │   └── welfare.py             # Strict charter, care requests & compensation
 │   │   └── routers/
 │   │       ├── auth.py
 │   │       ├── student.py
-│   │       └── manager.py
-│   ├── seed.py                  # Seeds 2 demo users, 20 students, 14 days history
+│   │       ├── manager.py
+│   │       ├── community.py           # Notifications, polls, special requests
+│   │       ├── complaints.py          # Complaints & escalation contacts
+│   │       └── welfare.py             # Charter, care requests & welfare summary
+│   ├── seed.py                        # Idempotent realistic hostel seed data
 │   ├── tests/
-│   │   └── test_platewise.py    # Edge-case, boundary, and concurrency test suite
+│   │   └── test_platewise.py          # 24 pytest unit, API & concurrency tests
 │   ├── pytest.ini
 │   └── requirements.txt
 └── frontend/
@@ -45,17 +93,62 @@ platewise/
     │   ├── api.js
     │   ├── format.js
     │   ├── context/AuthContext.jsx
-    │   ├── components/          # Navbar, MobileBottomNav, MealCard, Modals, Pills
-    │   ├── pages/               # Login, StudentDashboard, Wallet, MyQR, Manager views
+    │   ├── components/
+    │   │   ├── Navbar.jsx
+    │   │   ├── MobileBottomNav.jsx
+    │   │   ├── NotificationBell.jsx
+    │   │   ├── PasswordInput.jsx
+    │   │   ├── MealCard.jsx
+    │   │   ├── MealQrModal.jsx
+    │   │   ├── GuestPassModal.jsx
+    │   │   ├── SpecialRequestCard.jsx
+    │   │   ├── EscalationContactsPanel.jsx
+    │   │   ├── ComplaintCard.jsx
+    │   │   ├── WelfareCareSection.jsx
+    │   │   ├── StrictCharterSection.jsx
+    │   │   └── StatusPill.jsx
+    │   ├── pages/
+    │   │   ├── LoginPage.jsx
+    │   │   ├── StudentDashboard.jsx
+    │   │   ├── StudentMyQrView.jsx
+    │   │   ├── WalletPage.jsx
+    │   │   ├── ManagerPrepBoard.jsx
+    │   │   ├── CounterScanner.jsx
+    │   │   ├── AnalyticsPage.jsx
+    │   │   ├── MenuManagerPage.jsx
+    │   │   ├── PollsPage.jsx
+    │   │   ├── SpecialRequestsPage.jsx
+    │   │   └── ComplaintsPage.jsx
     │   ├── App.jsx
     │   ├── main.jsx
     │   └── index.css
     ├── index.html
     ├── package.json
+    ├── package-lock.json
     └── vite.config.js
 ```
 
-## Quick Start (Local)
+---
+
+## REST API Summary
+
+| Group | Endpoints |
+| :--- | :--- |
+| **Auth** | `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/demo` |
+| **Meals & Wallet** | `GET /api/meals/upcoming`, `POST /api/meals/{id}/preference`, `GET /api/wallet`, `GET /api/guest-passes`, `POST /api/guest-passes`, `POST /api/guest-passes/{id}/cancel` |
+| **Manager Kitchen** | `GET/POST /api/manager/meals`, `PATCH /api/manager/meals/{id}`, `GET /api/manager/prep-summary`, `POST /api/manager/checkin/verify`, `POST /api/manager/checkin/emergency-walkin`, `GET /api/manager/forecast`, `POST /api/manager/waste`, `GET /api/manager/analytics` |
+| **Polls** | `GET /api/polls`, `POST /api/manager/polls`, `POST /api/polls/{id}/vote`, `POST /api/manager/polls/{id}/close` |
+| **Special Requests** | `GET/POST /api/special-requests`, `POST /api/special-requests/{id}/cancel`, `POST /api/special-requests/{id}/pay`, `POST /api/manager/special-requests/{id}/decision`, `POST /api/manager/special-requests/{id}/fulfill` |
+| **Notifications** | `GET /api/notifications`, `POST /api/notifications/{id}/read`, `POST /api/notifications/read-all` |
+| **Complaints & Escalation** | `GET /api/complaints/contacts`, `PATCH /api/manager/complaints/contacts`, `GET/POST /api/complaints`, `POST /api/manager/complaints/{id}/respond`, `POST /api/complaints/{id}/escalate` |
+| **Care & Charter** | `GET /api/welfare/charter`, `GET/POST /api/care-requests`, `POST /api/manager/care-requests/{id}/resolve`, `GET /api/manager/welfare/summary` |
+| **Health** | `GET /health` |
+
+Interactive Swagger UI is available at `http://127.0.0.1:8000/docs` when running the backend.
+
+---
+
+## Local Setup
 
 ### 1. Backend
 
@@ -68,12 +161,7 @@ python seed.py
 uvicorn app.main:app --reload --port 8000
 ```
 
-Interactive OpenAPI docs: `http://127.0.0.1:8000/docs`
-
-Environment variables (optional for local dev, recommended in production):
-- `DATABASE_URL` — PostgreSQL connection string (defaults to `sqlite:///./platewise.db`)
-- `PLATEWISE_SECRET_KEY` — signing secret for auth and meal QR JWTs
-- `CORS_ORIGINS` — comma-separated allowed origins (defaults to `http://localhost:5173,http://127.0.0.1:5173`)
+> **SQLite Schema Note:** If upgrading an older local `platewise.db`, delete `backend/platewise.db` (plus `-wal`/`-shm` sidecars) and re-run `python seed.py` so updated SQLite `CHECK` constraints (`credit_ledger.tx_type` and `meal_preferences.skip_reason`) and new tables are created cleanly.
 
 ### 2. Frontend
 
@@ -83,26 +171,45 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` (Vite proxies `/api` to `http://127.0.0.1:8000`).
+Open `http://127.0.0.1:5173/` (Vite proxies `/api` requests to `http://127.0.0.1:8000`).
 
-## Running Tests & Build
+### Environment Variables
+
+| Variable | Purpose | Default (Local Dev) |
+| :--- | :--- | :--- |
+| `DATABASE_URL` | PostgreSQL or SQLite URL | `sqlite:///./platewise.db` |
+| `PLATEWISE_SECRET_KEY` | JWT & meal QR signing secret (set in prod so sessions persist across restarts) | Random per-process key |
+| `CORS_ORIGINS` | Comma-separated allowed frontend origins | `http://localhost:5173,http://127.0.0.1:5173` |
+| `CHIEF_WARDEN_NAME` | Default Level 1 escalation contact name | `College Chief Warden` |
+| `CHIEF_WARDEN_PHONE` | Optional Chief Warden phone number | Unconfigured (`null`) |
+| `CHIEF_WARDEN_EMAIL` | Optional Chief Warden email address | Unconfigured (`null`) |
+
+---
+
+## Verification
 
 ```bash
-# Backend tests (from repo root)
+# Backend pytest suite (24 tests: cutoff, idempotency, reversal, concurrency,
+# guest passes, QR verification, WMA forecast, polls, special requests,
+# complaints escalation, care requests, skip reasons, confirm_password)
 pytest backend/tests/test_platewise.py
 
+# Backend lint check (ignoring FastAPI's standard B008 Depends() pattern)
+ruff check --ignore B008 backend/app backend/seed.py backend/tests
+
 # Frontend production build
-cd frontend
-npm run build
+npm run build --prefix frontend
 ```
 
-## Test Coverage Highlights
+Latest verified results:
+- `pytest`: **`24 passed, 1 warning`** (upstream Starlette `httpx`/`httpx2` deprecation warning in `TestClient`)
+- `ruff check --ignore B008`: **`All checks passed!`**
+- `vite build`: **`dist/` built cleanly**
 
-- Cutoff success (`-10 min`), cutoff rejection (`+1s`), exact boundary (`== cutoff_at` vs `-1µs`), and IST (`+05:30`) → UTC normalization
-- Idempotency (no double-credit on rapid/repeat skip requests)
-- Exact net-credit reversal (even after `meal.credit_value_paise` changes) and non-negative wallet guard
-- Immutable append-only `credit_ledger` enforcement and post-check-in preference guard
-- Multi-threaded race tests for concurrent double-skip, double-spend, and double-scan
-- Counter QR verification (`VERIFIED`, `OPTED_OUT_BLOCK`, `DUPLICATE_SCAN`), typed JWT rejection, guest pass lifecycle, emergency walk-in
-- WMA forecaster 4-week math, partial window renormalization, holiday/exam adjustments, and `85%` cold-start baseline
-- Idempotent seed script and manager menu listing/editing endpoints
+---
+
+## Free Deployment Setup
+
+- **Database:** Neon or Supabase (free PostgreSQL — avoid local SQLite on ephemeral hosts)
+- **Backend:** Render Web Service (`uvicorn app.main:app --host 0.0.0.0 --port $PORT`, set `DATABASE_URL`, `PLATEWISE_SECRET_KEY`, and `CORS_ORIGINS`)
+- **Frontend:** Vercel or Netlify (build `frontend/`, set `VITE_API_BASE_URL` to your Render API URL)
