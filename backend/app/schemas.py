@@ -293,6 +293,7 @@ class UpcomingMealOut(MealOut):
     active_transfer_to_name: str | None = None
     active_transfer_status: str | None = None
     qr_token: str
+    pass_code: str = ""
 
 
 class PreferenceRequest(BaseModel):
@@ -1391,6 +1392,7 @@ class CanteenPassOut(BaseModel):
     is_frozen: bool
     pass_status: CanteenPassStatus
     qr_token: str
+    pass_code: str = ""
     qr_version: int
     low_balance_threshold_paise: int
     shared_passes: list[CanteenSharedPassOut]

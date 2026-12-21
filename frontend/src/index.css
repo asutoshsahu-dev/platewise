@@ -466,6 +466,21 @@ input[type='password']::-ms-clear {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+@keyframes pw-scan-laser {
+  0%, 100% {
+    transform: translate3d(0, 6%, 0);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(0, 92%, 0);
+    opacity: 1;
+  }
+}
+
+.pw-scan-laser {
+  animation: pw-scan-laser 2.2s ease-in-out infinite;
+}
+
 /* === Accessibility: Respect Reduced Motion === */
 @media (prefers-reduced-motion: reduce) {
   html {

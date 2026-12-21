@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
 import jwt
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..auth import decode_typed_token
+from ..auth import decode_typed_token, verify_meal_pass_code
 from ..database import ensure_utc
 from ..models import (
     CreditLedger,
@@ -62,11 +63,20 @@ class EmergencyWalkinResult:
 def _verify_guest_pass_scan(
     db: Session, meal_id: int, pass_code: str, effective_now: datetime
 ) -> CheckinResult:
-    stmt = select(GuestPass).where(GuestPass.pass_code == pass_code)
+    cleaned = pass_code.strip()
+    stmt = select(GuestPass).where(GuestPass.pass_code == cleaned)
     bind = db.get_bind()
     if bind is not None and bind.dialect.name == "postgresql":
         stmt = stmt.with_for_update()
     guest_pass = db.execute(stmt).scalar_one_or_none()
+    if guest_pass is None:
+        # Case-insensitive fallback if a staff member typed the guest pass manually.
+        ci_stmt = select(GuestPass).where(func.upper(GuestPass.pass_code) == cleaned.upper())
+        if bind is not None and bind.dialect.name == "postgresql":
+            ci_stmt = ci_stmt.with_for_update()
+        ci_matches = db.execute(ci_stmt).scalars().all()
+        if len(ci_matches) == 1:
+            guest_pass = ci_matches[0]
     if guest_pass is None:
         raise InvalidQRError("INVALID_QR: Guest pass code not found.")
 
@@ -237,7 +247,7 @@ def verify_checkin_qr(
     qr_payload: str,
     now_utc: datetime | None = None,
 ) -> CheckinResult:
-    """Validate a student meal QR token, guest pass code, or MT- transfer pass."""
+    """Validate a student meal QR (JWT or compact PM- pass code), guest pass, MT- transfer, or Student ID."""
     payload_str = qr_payload.strip()
     if not payload_str:
         raise InvalidQRError("INVALID_QR: QR payload cannot be empty.")
@@ -248,20 +258,40 @@ def verify_checkin_qr(
     if meal is None:
         raise NotFoundError("Meal not found.")
 
-    if payload_str.startswith("GP-"):
-        return _verify_guest_pass_scan(db, meal_id, payload_str, effective_now)
-    if payload_str.startswith("MT-"):
-        return _verify_transfer_scan(db, meal_id, payload_str, effective_now)
+    normalized = re.sub(r"\s+", "", payload_str).upper()
 
-    try:
-        decoded = decode_typed_token(payload_str, "meal_qr", now_utc=effective_now)
-        token_user_id = int(decoded["sub"])
-        token_meal_id = int(decoded["meal_id"])
-    except (jwt.InvalidTokenError, KeyError, ValueError):
-        raise InvalidQRError("INVALID_QR: Invalid or forged meal QR token.") from None
+    if normalized.startswith("GP-"):
+        return _verify_guest_pass_scan(db, meal_id, payload_str.strip(), effective_now)
+    if normalized.startswith("MT-"):
+        return _verify_transfer_scan(db, meal_id, normalized, effective_now)
 
-    if token_meal_id != meal_id:
-        raise InvalidQRError("INVALID_QR: QR token does not match this meal.")
+    token_user_id: int | None = None
+    if normalized.startswith("PM"):
+        verified_uid = verify_meal_pass_code(normalized, meal_id)
+        if verified_uid is None:
+            raise InvalidQRError(
+                "INVALID_QR: Meal pass code is invalid or belongs to a different meal."
+            )
+        token_user_id = verified_uid
+    elif "." in payload_str:
+        try:
+            decoded = decode_typed_token(payload_str, "meal_qr", now_utc=effective_now)
+            token_user_id = int(decoded["sub"])
+            token_meal_id = int(decoded["meal_id"])
+        except (jwt.InvalidTokenError, KeyError, ValueError):
+            raise InvalidQRError("INVALID_QR: Invalid or forged meal QR token.") from None
+        if token_meal_id != meal_id:
+            raise InvalidQRError("INVALID_QR: QR token does not match this meal.")
+    else:
+        # Manual fallback when a student's QR/phone is unavailable: look up by Student ID.
+        matched_user = db.execute(
+            select(User).where(func.upper(User.student_id) == normalized)
+        ).scalar_one_or_none()
+        if matched_user is None:
+            raise InvalidQRError(
+                "INVALID_QR: Code not recognized. Scan the QR or enter PM- pass code, GP-, MT-, or Student ID."
+            )
+        token_user_id = matched_user.id
 
     try:
         user = acquire_user_write_lock(db, token_user_id)

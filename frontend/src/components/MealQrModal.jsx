@@ -1,24 +1,13 @@
-import { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Check, Copy, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { formatMealType, formatShortDate, formatTimeWindow } from '../format';
-import { SEMANTIC_GREEN_BTN_CLS, SEMANTIC_RED_BTN_CLS } from './GlassControls';
+import { SEMANTIC_RED_BTN_CLS } from './GlassControls';
 import { ModalShell } from './ModalShell';
+import { PassCodeBadge } from './PassCodeBadge';
 
 export function MealQrModal({ meal, onClose }) {
-  const [copied, setCopied] = useState(false);
-
   if (!meal) return null;
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(meal.qr_token);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    } catch {
-      setCopied(false);
-    }
-  };
+  const qrValue = meal.pass_code || meal.qr_token;
 
   return (
     <ModalShell
@@ -53,43 +42,36 @@ export function MealQrModal({ meal, onClose }) {
           </div>
 
           <div className="mt-5 flex flex-col items-center rounded-2xl border border-stone-200 bg-stone-50 p-5">
-            <div className="rounded-xl bg-white p-4 shadow-xs">
+            <div className="rounded-xl bg-white p-2 shadow-xs">
               <QRCodeSVG
-                value={meal.qr_token}
-                size={200}
+                value={qrValue}
+                size={212}
                 level="M"
+                includeMargin
                 bgColor="#ffffff"
                 fgColor="#1c1917"
               />
             </div>
-            <p className="mt-4 text-center text-sm font-medium text-stone-900">
+
+            {meal.pass_code && (
+              <PassCodeBadge
+                code={meal.pass_code}
+                label="Pass Number (if QR won't scan)"
+                hint="Read this code to the counter staff if your screen has glare."
+                className="mt-4"
+              />
+            )}
+
+            <p className="mt-3 text-center text-sm font-medium text-stone-900">
               Status:{' '}
               <span className={meal.status === 'skipped' ? 'text-rose-700' : 'text-emerald-700'}>
                 {meal.status === 'skipped' ? 'Opted Out (Blocked)' : 'Confirmed Eating'}
               </span>
             </p>
             <p className="mt-1 text-center text-xs text-stone-600">
-              Present this code at the mess counter scanner.
+              Show this QR or pass number at the mess counter.
             </p>
           </div>
-
-          <button
-            type="button"
-            onClick={handleCopy}
-            className={`mt-4 inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-4 text-sm font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
-          >
-            {copied ? (
-              <>
-                <Check className="pw-badge-pop h-4 w-4 text-emerald-600" aria-hidden="true" />
-                Token copied
-              </>
-            ) : (
-              <>
-                <Copy className="h-4 w-4" aria-hidden="true" />
-                Copy token for manual entry
-              </>
-            )}
-          </button>
         </>
       )}
     </ModalShell>

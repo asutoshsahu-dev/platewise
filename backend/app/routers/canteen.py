@@ -105,6 +105,7 @@ def _pass_out(view: CanteenPassView) -> CanteenPassOut:
         is_frozen=bool(u.canteen_frozen),
         pass_status=view.pass_status,
         qr_token=view.qr_token,
+        pass_code=view.pass_code,
         qr_version=int(u.canteen_qr_version or 1),
         low_balance_threshold_paise=LOW_BALANCE_THRESHOLD_PAISE,
         shared_passes=[_share_out(sp) for sp in view.shared_passes],

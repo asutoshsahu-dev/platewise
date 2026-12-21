@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -10,7 +11,13 @@ import jwt
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..auth import create_canteen_qr_token, decode_typed_token
+from ..auth import (
+    create_canteen_pass_code,
+    create_canteen_qr_token,
+    decode_typed_token,
+    parse_canteen_pass_code,
+    verify_canteen_pass_code_tag,
+)
 from ..database import ensure_utc
 from ..models import CanteenSharedPass, CanteenTransaction, User
 from .ledger import (
@@ -34,6 +41,7 @@ class CanteenPassView:
     user: User
     pass_status: str
     qr_token: str
+    pass_code: str
     shared_passes: list[CanteenSharedPass]
     transactions: list[tuple[CanteenTransaction, str | None]]
     effective_now: datetime
@@ -110,10 +118,12 @@ def get_canteen_pass_view(
     txs = _load_transactions_with_codes(db, user.id)
     pass_status = compute_pass_status(user.canteen_balance_paise, bool(user.canteen_frozen))
     qr_token = create_canteen_qr_token(user, now_utc=effective_now)
+    pass_code = create_canteen_pass_code(user)
     return CanteenPassView(
         user=user,
         pass_status=pass_status,
         qr_token=qr_token,
+        pass_code=pass_code,
         shared_passes=list(shares),
         transactions=txs,
         effective_now=effective_now,
@@ -297,8 +307,15 @@ def redeem_canteen_qr(
         raise InvalidStateError("Charge amount must be between ₹1 and ₹5,000.")
     effective_now = ensure_utc(now_utc or datetime.now(timezone.utc))
 
-    if cleaned.startswith("CS-"):
-        return _redeem_shared_pass(db, manager_id, cleaned, amount_paise, note, effective_now)
+    normalized = re.sub(r"\s+", "", cleaned).upper()
+    if normalized.startswith("CS-"):
+        return _redeem_shared_pass(db, manager_id, normalized, amount_paise, note, effective_now)
+    if normalized.startswith("CP"):
+        return _redeem_owner_pass_code(db, manager_id, normalized, amount_paise, note, effective_now)
+    if normalized.startswith("DS-") or normalized.startswith("HS-"):
+        raise InvalidCanteenQRError(
+            "For security, enter the student's rotating CP-... pass code shown below their QR (or a CS-... share code)."
+        )
     return _redeem_owner_jwt(db, manager_id, cleaned, amount_paise, note, effective_now)
 
 
@@ -388,6 +405,79 @@ def _redeem_shared_pass(
         raise
 
 
+def _charge_owner_canteen(
+    db: Session,
+    manager_id: int,
+    owner: User,
+    amount_paise: int,
+    note: str | None,
+    effective_now: datetime,
+) -> CanteenRedeemView:
+    if owner.role != "day_scholar":
+        raise InvalidCanteenQRError("INVALID_QR: Account is not a Day Scholar.")
+    if owner.canteen_frozen:
+        raise InvalidCanteenQRError("PASS_FROZEN: This Canteen Pass is currently frozen.")
+    if owner.canteen_balance_paise < amount_paise:
+        raise InsufficientCreditsError("Insufficient Canteen Pass balance.")
+
+    owner.canteen_balance_paise -= amount_paise
+    tx = CanteenTransaction(
+        user_id=owner.id,
+        delta_paise=-amount_paise,
+        balance_after_paise=owner.canteen_balance_paise,
+        tx_type="canteen_scan",
+        note=(note or "").strip() or "Canteen counter scan",
+        performed_by=manager_id,
+        created_at=effective_now,
+    )
+    db.add(tx)
+    db.flush()
+
+    notify_user(
+        db,
+        user_id=owner.id,
+        notif_type="canteen_scan",
+        title=f"Canteen Charge: ₹{amount_paise // 100}.{amount_paise % 100:02d}",
+        message=f"Remaining balance: ₹{owner.canteen_balance_paise // 100}.{owner.canteen_balance_paise % 100:02d}.",
+        related_id=tx.id,
+        now_utc=effective_now,
+    )
+    db.commit()
+    db.refresh(tx)
+    return CanteenRedeemView(
+        tx=tx,
+        owner=owner,
+        shared_pass=None,
+        message=f"Charged ₹{amount_paise // 100}.{amount_paise % 100:02d} to {owner.name}.",
+    )
+
+
+def _redeem_owner_pass_code(
+    db: Session,
+    manager_id: int,
+    pass_code: str,
+    amount_paise: int,
+    note: str | None,
+    effective_now: datetime,
+) -> CanteenRedeemView:
+    parsed = parse_canteen_pass_code(pass_code)
+    if parsed is None:
+        raise InvalidCanteenQRError("INVALID_QR: Invalid canteen pass code format (expected CP-...).")
+    owner_id, tag = parsed
+    try:
+        owner = acquire_user_write_lock(db, owner_id)
+        if owner.role != "day_scholar":
+            raise InvalidCanteenQRError("INVALID_QR: Account is not a Day Scholar.")
+        if not verify_canteen_pass_code_tag(owner, tag):
+            raise InvalidCanteenQRError(
+                "INVALID_QR: Pass code is invalid or was replaced by Rotate QR."
+            )
+        return _charge_owner_canteen(db, manager_id, owner, amount_paise, note, effective_now)
+    except Exception:
+        db.rollback()
+        raise
+
+
 def _redeem_owner_jwt(
     db: Session,
     manager_id: int,
@@ -409,41 +499,7 @@ def _redeem_owner_jwt(
             raise InvalidCanteenQRError("INVALID_QR: Account is not a Day Scholar.")
         if int(owner.canteen_qr_version or 1) != qr_version:
             raise InvalidCanteenQRError("INVALID_QR: This QR has been rotated and replaced.")
-        if owner.canteen_frozen:
-            raise InvalidCanteenQRError("PASS_FROZEN: This Canteen Pass is currently frozen.")
-        if owner.canteen_balance_paise < amount_paise:
-            raise InsufficientCreditsError("Insufficient Canteen Pass balance.")
-
-        owner.canteen_balance_paise -= amount_paise
-        tx = CanteenTransaction(
-            user_id=owner.id,
-            delta_paise=-amount_paise,
-            balance_after_paise=owner.canteen_balance_paise,
-            tx_type="canteen_scan",
-            note=(note or "").strip() or "Canteen counter scan",
-            performed_by=manager_id,
-            created_at=effective_now,
-        )
-        db.add(tx)
-        db.flush()
-
-        notify_user(
-            db,
-            user_id=owner.id,
-            notif_type="canteen_scan",
-            title=f"Canteen Charge: ₹{amount_paise // 100}.{amount_paise % 100:02d}",
-            message=f"Remaining balance: ₹{owner.canteen_balance_paise // 100}.{owner.canteen_balance_paise % 100:02d}.",
-            related_id=tx.id,
-            now_utc=effective_now,
-        )
-        db.commit()
-        db.refresh(tx)
-        return CanteenRedeemView(
-            tx=tx,
-            owner=owner,
-            shared_pass=None,
-            message=f"Charged ₹{amount_paise // 100}.{amount_paise % 100:02d} to {owner.name}.",
-        )
+        return _charge_owner_canteen(db, manager_id, owner, amount_paise, note, effective_now)
     except Exception:
         db.rollback()
         raise

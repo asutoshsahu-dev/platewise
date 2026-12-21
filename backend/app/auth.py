@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import logging
 import os
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -96,6 +99,71 @@ def create_canteen_qr_token(
         "exp": issued + timedelta(hours=24),
     }
     return jwt.encode(payload, SECRET_KEY, algorithm=JWT_ALGORITHM)
+
+
+_PASS_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+_MEAL_PASS_RE = re.compile(r"^PM-?(\d+?)-?([2-9A-HJ-NP-Z]{6})$")
+_CANTEEN_PASS_RE = re.compile(r"^CP-?(\d+?)-?([2-9A-HJ-NP-Z]{6})$")
+
+
+def _normalize_code_text(raw: str) -> str:
+    return re.sub(r"\s+", "", raw.strip()).upper()
+
+
+def _hmac_short_tag(message: str, length: int = 6) -> str:
+    digest = hmac.new(
+        SECRET_KEY.encode("utf-8"), message.encode("utf-8"), hashlib.sha256
+    ).digest()
+    val = int.from_bytes(digest[:8], "big")
+    chars: list[str] = []
+    for _ in range(length):
+        chars.append(_PASS_ALPHABET[val % len(_PASS_ALPHABET)])
+        val //= len(_PASS_ALPHABET)
+    return "".join(chars)
+
+
+def create_meal_pass_code(user_id: int, meal_id: int) -> str:
+    """Compact, unforgeable short code for a student's meal QR & manual fallback."""
+    uid = int(user_id)
+    mid = int(meal_id)
+    tag = _hmac_short_tag(f"platewise:meal_pass:{uid}:{mid}")
+    return f"PM-{uid}-{tag}"
+
+
+def verify_meal_pass_code(code: str, meal_id: int) -> int | None:
+    """Verify a PM-<uid>-<tag> pass code for a meal and return user_id if valid."""
+    normalized = _normalize_code_text(code)
+    match = _MEAL_PASS_RE.match(normalized)
+    if not match:
+        return None
+    uid = int(match.group(1))
+    tag = match.group(2)
+    expected = _hmac_short_tag(f"platewise:meal_pass:{uid}:{int(meal_id)}")
+    return uid if hmac.compare_digest(tag, expected) else None
+
+
+def create_canteen_pass_code(user: User) -> str:
+    """Compact rotating short code bound to the Day Scholar's current canteen_qr_version."""
+    uid = int(user.id)
+    qv = int(user.canteen_qr_version or 1)
+    tag = _hmac_short_tag(f"platewise:canteen_pass:{uid}:{qv}")
+    return f"CP-{uid}-{tag}"
+
+
+def parse_canteen_pass_code(code: str) -> tuple[int, str] | None:
+    """Parse a CP-<uid>-<tag> code into (user_id, tag) without trusting version yet."""
+    normalized = _normalize_code_text(code)
+    match = _CANTEEN_PASS_RE.match(normalized)
+    if not match:
+        return None
+    return int(match.group(1)), match.group(2)
+
+
+def verify_canteen_pass_code_tag(user: User, tag: str) -> bool:
+    """Verify a parsed CP- tag against the locked user's current canteen_qr_version."""
+    qv = int(user.canteen_qr_version or 1)
+    expected = _hmac_short_tag(f"platewise:canteen_pass:{int(user.id)}:{qv}")
+    return hmac.compare_digest(tag.upper(), expected)
 
 
 def decode_typed_token(

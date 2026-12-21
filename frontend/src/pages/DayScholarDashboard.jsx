@@ -21,6 +21,7 @@ import {
   SEMANTIC_GREEN_SUBMIT_CLS,
   SEMANTIC_RED_BTN_CLS,
 } from '../components/GlassControls';
+import { PassCodeBadge } from '../components/PassCodeBadge';
 import { ListCardsSkeleton } from '../components/Skeletons';
 import { useToast } from '../context/ToastContext';
 import { useValueChangeFlash } from '../hooks/useValueChangeFlash';
@@ -315,14 +316,30 @@ export function DayScholarDashboard({
 
             <div
               key={pass.qr_version}
-              className={`animate-fade-in-up mt-5 rounded-2xl border p-4 transition-opacity duration-200 ${
+              className={`animate-fade-in-up mt-5 rounded-2xl border p-2 transition-opacity duration-200 ${
                 pass.is_frozen || pass.balance_paise <= 0
                   ? 'border-stone-200 bg-stone-100 opacity-50 grayscale'
                   : 'border-emerald-500/20 bg-white shadow-xs'
               }`}
             >
-              <QRCodeSVG value={pass.qr_token} size={188} level="M" />
+              <QRCodeSVG
+                value={pass.pass_code || pass.qr_token}
+                size={208}
+                level="M"
+                includeMargin
+                fgColor="#1c1917"
+              />
             </div>
+
+            {pass.pass_code && (
+              <PassCodeBadge
+                code={pass.pass_code}
+                label="Pass Number (if QR won't scan)"
+                hint="Rotates immediately when you tap Rotate QR."
+                muted={pass.is_frozen || pass.balance_paise <= 0}
+                className="mt-4"
+              />
+            )}
 
             <p className="mt-4 text-2xl font-bold tabular-nums text-stone-900">
               {formatRupeesFromPaise(pass.balance_paise)}
@@ -360,18 +377,6 @@ export function DayScholarDashboard({
               >
                 <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
                 Rotate QR
-              </button>
-              <button
-                type="button"
-                onClick={() => copyText('owner-qr', pass.qr_token, 'QR token')}
-                className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 px-4 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
-              >
-                {copiedKey === 'owner-qr' ? (
-                  <Check className="pw-badge-pop h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
-                ) : (
-                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                Copy Code
               </button>
             </div>
           </section>
@@ -595,11 +600,11 @@ export function DayScholarDashboard({
 
                       <div className="mt-3 flex items-center gap-4">
                         <div
-                          className={`shrink-0 rounded-xl border p-2 ${
+                          className={`shrink-0 rounded-xl border p-1 ${
                             isActive ? 'border-emerald-200 bg-white' : 'border-stone-200 bg-stone-100 grayscale'
                           }`}
                         >
-                          <QRCodeSVG value={sp.share_code} size={86} level="M" />
+                          <QRCodeSVG value={sp.share_code} size={96} level="M" includeMargin />
                         </div>
                         <div className="min-w-0 flex-1 space-y-1 text-xs">
                           <p className="truncate font-mono font-semibold text-stone-800">

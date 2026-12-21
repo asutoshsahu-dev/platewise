@@ -10,6 +10,7 @@ import {
   SEMANTIC_RED_BTN_CLS,
 } from '../components/GlassControls';
 import { GuestPassModal } from '../components/GuestPassModal';
+import { PassCodeBadge } from '../components/PassCodeBadge';
 import { WalletSkeleton } from '../components/Skeletons';
 import { LedgerPill } from '../components/StatusPill';
 import { useToast } from '../context/ToastContext';
@@ -296,7 +297,9 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                               ? `${formatShortDate(meal.meal_date)} · ${formatMealType(meal.meal_type)}`
                               : `Meal #${gp.meal_id}`}
                           </p>
-                          <p className="mt-2 font-mono text-xs text-stone-600">{gp.pass_code}</p>
+                          {gp.status !== 'active' && (
+                            <p className="mt-2 font-mono text-xs text-stone-600">{gp.pass_code}</p>
+                          )}
                         </div>
                         <span
                           className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold capitalize backdrop-blur-sm ${
@@ -314,8 +317,21 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                       </div>
 
                       {gp.status === 'active' && (
-                        <div className="mt-4 flex justify-center rounded-xl border border-stone-100 bg-stone-50 p-3">
-                          <QRCodeSVG value={gp.pass_code} size={112} level="M" fgColor="#1c1917" />
+                        <div className="mt-4 flex flex-col items-center gap-3 rounded-xl border border-stone-100 bg-stone-50 p-3.5">
+                          <div className="rounded-lg bg-white p-1 shadow-xs">
+                            <QRCodeSVG
+                              value={gp.pass_code}
+                              size={132}
+                              level="M"
+                              includeMargin
+                              fgColor="#1c1917"
+                            />
+                          </div>
+                          <PassCodeBadge
+                            code={gp.pass_code}
+                            label="Guest Pass Code"
+                            compact
+                          />
                         </div>
                       )}
 

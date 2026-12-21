@@ -8,6 +8,7 @@ import {
   SEMANTIC_GREEN_BTN_CLS,
   SEMANTIC_RED_BTN_CLS,
 } from '../components/GlassControls';
+import { PassCodeBadge } from '../components/PassCodeBadge';
 import { QrCardSkeleton } from '../components/Skeletons';
 import { useToast } from '../context/ToastContext';
 import { formatMealType, formatShortDate, formatTimeWindow } from '../format';
@@ -145,19 +146,31 @@ export function StudentMyQrView({ token }) {
             className="animate-fade-in-up mt-6 flex flex-col items-center rounded-2xl border border-stone-200 bg-stone-50 p-6"
           >
             <div
-              className={`rounded-xl bg-white p-4 shadow-xs transition-opacity duration-200 ${
+              className={`rounded-xl bg-white p-2 shadow-xs transition-opacity duration-200 ${
                 selected.is_ended ? 'opacity-50 grayscale' : ''
               }`}
             >
               <QRCodeSVG
-                value={selected.qr_token}
+                value={selected.pass_code || selected.qr_token}
                 size={220}
                 level="M"
+                includeMargin
                 bgColor="#ffffff"
                 fgColor="#1c1917"
               />
             </div>
-            <p className="mt-4 text-base font-semibold text-stone-900">
+
+            {selected.pass_code && (
+              <PassCodeBadge
+                code={selected.pass_code}
+                label="Pass Number (if QR won't scan)"
+                hint="Share this code or your Student ID if the scanner can't read the QR."
+                muted={selected.is_ended}
+                className="mt-4"
+              />
+            )}
+
+            <p className="mt-3 text-base font-semibold text-stone-900">
               {formatMealType(selected.meal_type)} ·{' '}
               {formatTimeWindow(selected.starts_at, selected.ends_at)}
             </p>
@@ -179,24 +192,6 @@ export function StudentMyQrView({ token }) {
                     : 'Confirmed eating — ready to scan.'}
             </p>
           </div>
-
-          <button
-            type="button"
-            onClick={() => handleCopy(selected.qr_token, 'main')}
-            className={`mt-4 inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-4 text-sm font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
-          >
-            {copiedKey === 'main' ? (
-              <>
-                <Check className="pw-badge-pop h-4 w-4 text-emerald-600" aria-hidden="true" />
-                Copied token
-              </>
-            ) : (
-              <>
-                <Copy className="h-4 w-4" aria-hidden="true" />
-                Copy QR token
-              </>
-            )}
-          </button>
         </section>
 
       {hasTransfers && (
@@ -213,11 +208,12 @@ export function StudentMyQrView({ token }) {
                     key={tr.id}
                     className="flex flex-col items-center gap-4 rounded-xl border border-stone-200 bg-stone-50 p-4 sm:flex-row sm:items-start"
                   >
-                    <div className="rounded-lg bg-white p-2 shadow-xs">
+                    <div className="rounded-lg bg-white p-1.5 shadow-xs">
                       <QRCodeSVG
                         value={tr.transfer_code}
                         size={112}
                         level="M"
+                        includeMargin
                         bgColor="#ffffff"
                         fgColor="#1c1917"
                       />

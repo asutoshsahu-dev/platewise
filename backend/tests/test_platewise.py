@@ -3708,3 +3708,161 @@ def test_prep_summary_includes_confirmed_and_unconfirmed_counts(env: dict[str, o
     assert data["confirmed_plates_to_prepare"] == 1
     assert data["plates_to_cook"] == 2
     assert data["confirmed_plates_to_prepare"] + data["not_responded_count"] == data["plates_to_cook"]
+
+
+def test_short_pass_codes_and_manual_fallbacks(env: dict[str, object]) -> None:
+    """Compact HMAC pass codes work for hostel & canteen QR/manual entry, and Student ID works at hostel counter only."""
+    client: TestClient = env["client"]  # type: ignore[assignment]
+    mgr_tok, _ = _register(client, "mgr-pc@platewise.test", role="manager", name="Manager")
+    stu_tok, _ = _register(
+        client,
+        "stu-pc@platewise.test",
+        role="student",
+        name="Pass Student",
+        student_id="HS-2026-777",
+    )
+    skip_tok, _ = _register(
+        client,
+        "skip-pc@platewise.test",
+        role="student",
+        name="Skip Student",
+        student_id="HS-2026-778",
+    )
+    ds_tok, _ = _register(
+        client,
+        "ds-pc@platewise.test",
+        role="day_scholar",
+        name="Pass Scholar",
+        student_id="DS-2026-779",
+        canteen_balance_paise=20000,
+    )
+
+    m1 = _create_meal(client, mgr_tok, meal_date="2026-12-20", meal_type="lunch")
+    m2 = _create_meal(
+        client,
+        mgr_tok,
+        meal_date="2026-12-20",
+        meal_type="dinner",
+        starts_at="2026-12-20T14:30:00Z",
+        ends_at="2026-12-20T16:30:00Z",
+        cutoff_at="2026-12-20T11:30:00Z",
+    )
+    assert (
+        client.post(
+            f"/api/meals/{m1['id']}/preference",
+            headers=_auth_header(skip_tok),
+            json={"status": "skipped", "skip_reason": "fasting"},
+        ).status_code
+        == 200
+    )
+
+    # 1. Hostel Student receives short PM- pass_code (and retains JWT qr_token)
+    upcoming = client.get("/api/meals/upcoming", headers=_auth_header(stu_tok)).json()
+    m1_row = next(r for r in upcoming if r["id"] == m1["id"])
+    m2_row = next(r for r in upcoming if r["id"] == m2["id"])
+    assert m1_row["pass_code"].startswith("PM-")
+    assert len(m1_row["pass_code"]) <= 16
+    assert m1_row["qr_token"].count(".") == 2
+
+    # Wrong-meal PM- code is rejected; forged PM- code is rejected
+    assert (
+        client.post(
+            "/api/manager/checkin/verify",
+            headers=_auth_header(mgr_tok),
+            json={"meal_id": m1["id"], "qr_payload": m2_row["pass_code"]},
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/manager/checkin/verify",
+            headers=_auth_header(mgr_tok),
+            json={"meal_id": m1["id"], "qr_payload": "PM-999-AAAAAA"},
+        ).status_code
+        == 400
+    )
+
+    # Lowercase + space-separated PM- code verifies cleanly and duplicate-blocks on retry
+    messy_pm = m1_row["pass_code"].lower().replace("-", " ")
+    ok = client.post(
+        "/api/manager/checkin/verify",
+        headers=_auth_header(mgr_tok),
+        json={"meal_id": m1["id"], "qr_payload": messy_pm},
+    )
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["outcome"] == "VERIFIED" and ok.json()["allowed"] is True
+
+    dup = client.post(
+        "/api/manager/checkin/verify",
+        headers=_auth_header(mgr_tok),
+        json={"meal_id": m1["id"], "qr_payload": m1_row["pass_code"]},
+    )
+    assert dup.status_code == 200 and dup.json()["outcome"] == "DUPLICATE_SCAN"
+
+    # Student ID fallback works at Hostel counter (including opted-out block!)
+    ok_sid = client.post(
+        "/api/manager/checkin/verify",
+        headers=_auth_header(mgr_tok),
+        json={"meal_id": m2["id"], "qr_payload": "hs-2026-777"},
+    )
+    assert ok_sid.status_code == 200 and ok_sid.json()["outcome"] == "VERIFIED"
+
+    blocked_sid = client.post(
+        "/api/manager/checkin/verify",
+        headers=_auth_header(mgr_tok),
+        json={"meal_id": m1["id"], "qr_payload": "HS-2026-778"},
+    )
+    assert blocked_sid.status_code == 200 and blocked_sid.json()["outcome"] == "OPTED_OUT_BLOCK"
+
+    # Garbage code still rejected
+    assert (
+        client.post(
+            "/api/manager/checkin/verify",
+            headers=_auth_header(mgr_tok),
+            json={"meal_id": m1["id"], "qr_payload": "INVALID-999"},
+        ).status_code
+        == 400
+    )
+
+    # 2. Day Scholar Canteen short CP- code works, rotates on Rotate QR, and raw DS- ID is blocked
+    cp_view = client.get("/api/canteen/pass", headers=_auth_header(ds_tok)).json()
+    old_cp = cp_view["pass_code"]
+    assert old_cp.startswith("CP-") and len(old_cp) <= 16
+
+    # Raw Student ID MUST NOT allow debiting canteen wallet
+    assert (
+        client.post(
+            "/api/manager/canteen/redeem",
+            headers=_auth_header(mgr_tok),
+            json={"code": "DS-2026-779", "amount_paise": 5000},
+        ).status_code
+        == 400
+    )
+
+    # Messy lowercase CP- code charges cleanly
+    chg = client.post(
+        "/api/manager/canteen/redeem",
+        headers=_auth_header(mgr_tok),
+        json={"code": old_cp.lower().replace("-", " "), "amount_paise": 5000},
+    )
+    assert chg.status_code == 200, chg.text
+    assert chg.json()["balance_after_paise"] == 15000
+
+    # Rotating QR invalidates old CP- code immediately and issues a fresh working CP- code
+    rot = client.post("/api/canteen/rotate-qr", headers=_auth_header(ds_tok)).json()
+    new_cp = rot["pass_code"]
+    assert new_cp != old_cp
+    assert (
+        client.post(
+            "/api/manager/canteen/redeem",
+            headers=_auth_header(mgr_tok),
+            json={"code": old_cp, "amount_paise": 2000},
+        ).status_code
+        == 400
+    )
+    chg2 = client.post(
+        "/api/manager/canteen/redeem",
+        headers=_auth_header(mgr_tok),
+        json={"code": new_cp, "amount_paise": 2000},
+    )
+    assert chg2.status_code == 200 and chg2.json()["balance_after_paise"] == 13000
