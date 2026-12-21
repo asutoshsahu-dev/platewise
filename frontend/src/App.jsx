@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   CalendarDays,
@@ -24,21 +24,65 @@ import { Navbar } from './components/Navbar';
 import { useAuth } from './context/AuthContext';
 import { useToast } from './context/ToastContext';
 import { DEFAULT_TAB, useAppRoute } from './hooks/useAppRoute';
-import { AnalyticsPage } from './pages/AnalyticsPage';
-import { ComplaintsPage } from './pages/ComplaintsPage';
-import { CounterScanner } from './pages/CounterScanner';
-import { DayScholarDashboard } from './pages/DayScholarDashboard';
-import { LoginPage } from './pages/LoginPage';
-import { ManagerPrepBoard } from './pages/ManagerPrepBoard';
-import { ManagerUsersPage } from './pages/ManagerUsersPage';
-import { MenuManagerPage } from './pages/MenuManagerPage';
-import { NotFoundPage } from './pages/NotFoundPage';
-import { PollsPage } from './pages/PollsPage';
-import { SetNewPasswordPage } from './pages/SetNewPasswordPage';
-import { SpecialRequestsPage } from './pages/SpecialRequestsPage';
-import { StudentDashboard } from './pages/StudentDashboard';
-import { StudentMyQrView } from './pages/StudentMyQrView';
-import { WalletPage } from './pages/WalletPage';
+
+const AnalyticsPage = lazy(() =>
+  import('./pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })),
+);
+const ComplaintsPage = lazy(() =>
+  import('./pages/ComplaintsPage').then((m) => ({ default: m.ComplaintsPage })),
+);
+const CounterScanner = lazy(() =>
+  import('./pages/CounterScanner').then((m) => ({ default: m.CounterScanner })),
+);
+const DayScholarDashboard = lazy(() =>
+  import('./pages/DayScholarDashboard').then((m) => ({ default: m.DayScholarDashboard })),
+);
+const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+const ManagerPrepBoard = lazy(() =>
+  import('./pages/ManagerPrepBoard').then((m) => ({ default: m.ManagerPrepBoard })),
+);
+const ManagerUsersPage = lazy(() =>
+  import('./pages/ManagerUsersPage').then((m) => ({ default: m.ManagerUsersPage })),
+);
+const MenuManagerPage = lazy(() =>
+  import('./pages/MenuManagerPage').then((m) => ({ default: m.MenuManagerPage })),
+);
+const NotFoundPage = lazy(() =>
+  import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })),
+);
+const PollsPage = lazy(() => import('./pages/PollsPage').then((m) => ({ default: m.PollsPage })));
+const SetNewPasswordPage = lazy(() =>
+  import('./pages/SetNewPasswordPage').then((m) => ({ default: m.SetNewPasswordPage })),
+);
+const SpecialRequestsPage = lazy(() =>
+  import('./pages/SpecialRequestsPage').then((m) => ({ default: m.SpecialRequestsPage })),
+);
+const StudentDashboard = lazy(() =>
+  import('./pages/StudentDashboard').then((m) => ({ default: m.StudentDashboard })),
+);
+const StudentMyQrView = lazy(() =>
+  import('./pages/StudentMyQrView').then((m) => ({ default: m.StudentMyQrView })),
+);
+const WalletPage = lazy(() =>
+  import('./pages/WalletPage').then((m) => ({ default: m.WalletPage })),
+);
+
+function RouteLoadingFallback() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading page"
+      className="mx-auto max-w-5xl space-y-4 px-4 py-8 sm:px-6 lg:px-8"
+    >
+      <div className="h-8 w-44 animate-pulse rounded-xl bg-stone-200/80" />
+      <div className="h-4 w-72 max-w-full animate-pulse rounded-lg bg-stone-200/60" />
+      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="h-36 animate-pulse rounded-2xl border border-stone-200/70 bg-white" />
+        <div className="h-36 animate-pulse rounded-2xl border border-stone-200/70 bg-white" />
+      </div>
+    </div>
+  );
+}
 
 export default function App() {
   const { user, token, isAuthenticated, sessionReady, updateUser, logout } = useAuth();
@@ -68,21 +112,15 @@ export default function App() {
   }, [token]);
 
   const loadSidebarBalance = useCallback(async () => {
-    if (!token || !user || user.role === 'manager') {
-      setLiveBalancePaise(null);
+    if (!token || !user || user.role !== 'day_scholar') {
       setCanteenStatus(null);
+      if (user?.role === 'manager') setLiveBalancePaise(null);
       return;
     }
     try {
-      if (user.role === 'day_scholar') {
-        const pass = await api.getCanteenPass(token);
-        setLiveBalancePaise(pass.balance_paise);
-        setCanteenStatus(pass.pass_status);
-      } else {
-        const wallet = await api.getWallet(token);
-        setLiveBalancePaise(wallet.balance_paise);
-        setCanteenStatus(null);
-      }
+      const pass = await api.getCanteenPass(token);
+      setLiveBalancePaise(pass.balance_paise);
+      setCanteenStatus(pass.pass_status);
     } catch {
       // Non-critical sidebar balance prefetch.
     }
@@ -97,7 +135,11 @@ export default function App() {
     }
     loadNotifications();
     loadSidebarBalance();
-    const timer = setInterval(loadNotifications, 30000);
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadNotifications();
+      }
+    }, 30000);
     return () => clearInterval(timer);
   }, [token, loadNotifications, loadSidebarBalance]);
 
@@ -415,19 +457,23 @@ export default function App() {
   if (!isAuthenticated || !user) {
     return (
       <div key="auth-view" className="animate-fade-in-up">
-        <LoginPage />
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <LoginPage />
+        </Suspense>
       </div>
     );
   }
 
   if (user.must_change_password) {
     return (
-      <SetNewPasswordPage
-        token={token}
-        user={user}
-        onPasswordUpdated={(freshUser) => updateUser(freshUser)}
-        onLogout={handleLogout}
-      />
+      <Suspense fallback={<RouteLoadingFallback />}>
+        <SetNewPasswordPage
+          token={token}
+          user={user}
+          onPasswordUpdated={(freshUser) => updateUser(freshUser)}
+          onLogout={handleLogout}
+        />
+      </Suspense>
     );
   }
 
@@ -465,7 +511,8 @@ export default function App() {
 
         <main className="flex-1 pb-24 lg:pb-10">
           <ErrorBoundary key={`${user.role}-${isNotFound ? '404' : activeTab}`}>
-            <div key={`${user.role}-${isNotFound ? '404' : activeTab}`} className="animate-fade-in-up">
+            <Suspense fallback={<RouteLoadingFallback />}>
+              <div key={`${user.role}-${isNotFound ? '404' : activeTab}`} className="animate-fade-in-up">
               {isNotFound ? (
                 <NotFoundPage
                   dashboardLabel={
@@ -570,7 +617,8 @@ export default function App() {
                   {activeTab === 'users' && <ManagerUsersPage token={token} />}
                 </>
               )}
-            </div>
+              </div>
+            </Suspense>
           </ErrorBoundary>
         </main>
       </div>

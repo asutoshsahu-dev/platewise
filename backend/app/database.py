@@ -151,12 +151,33 @@ def _ensure_compat_columns(target_engine: Engine) -> None:
             conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"))
 
 
+def _schema_is_current(target_engine: Engine) -> bool:
+    """Fast single-check guard to avoid 15-20 metadata round-trips on warm serverless starts."""
+    try:
+        with target_engine.connect() as conn:
+            conn.execute(text("SELECT must_change_password FROM users LIMIT 0"))
+            conn.execute(
+                text(
+                    "SELECT actor_label, previous_balance_paise, new_balance_paise "
+                    "FROM credit_ledger LIMIT 0"
+                )
+            )
+            conn.execute(
+                text("SELECT previous_balance_paise, actor_label FROM canteen_transactions LIMIT 0")
+            )
+        return True
+    except Exception:
+        return False
+
+
 def init_db(target_engine: Engine | None = None) -> None:
     """Create all tables defined on Base metadata and add compatible new columns."""
     # Import models so metadata is populated before create_all.
     from . import models  # noqa: F401
 
     eng = target_engine or engine
+    if _schema_is_current(eng):
+        return
     Base.metadata.create_all(bind=eng)
     _ensure_compat_columns(eng)
 

@@ -365,6 +365,15 @@ def auto_finalize_expired_polls(
     dirty = False
 
     try:
+        # Fast non-locking probe so normal page loads skip SELECT ... FOR UPDATE & eager joins.
+        has_expired = db.execute(
+            select(MealPoll.id)
+            .where(MealPoll.status == "open", MealPoll.closes_at <= effective_now)
+            .limit(1)
+        ).scalar_one_or_none()
+        if has_expired is None:
+            return 0
+
         stmt = (
             select(MealPoll)
             .options(selectinload(MealPoll.options))
