@@ -156,7 +156,17 @@ export function MealCard({
   const countdown = formatCountdown(meal.cutoff_at, nowMs);
   const locked = meal.is_locked || countdown.isLocked;
   const expired = Boolean(meal.is_ended);
-  const lockedLabel = expired ? 'Expired' : 'Closed';
+  const startsMs = new Date(meal.starts_at).getTime();
+  const endsMs = new Date(meal.ends_at).getTime();
+  const servingNow = nowMs >= startsMs && nowMs < endsMs;
+  const msUntilStart = startsMs - nowMs;
+  const showStartingSoon = !expired && !servingNow && msUntilStart > 0 && msUntilStart <= 12 * 3600 * 1000;
+  const minsUntilStart = Math.max(1, Math.ceil(msUntilStart / 60000));
+  const startLabel =
+    minsUntilStart >= 60
+      ? `Starts in ${Math.floor(minsUntilStart / 60)}h ${minsUntilStart % 60}m`
+      : `Starts in ${minsUntilStart}m`;
+  const lockedLabel = expired ? 'Ended' : servingNow ? 'Serving Now' : 'Closed';
   const isEating = meal.status === 'eating';
   const [showSkipForm, setShowSkipForm] = useState(false);
   const [reason, setReason] = useState(meal.skip_reason || 'going_home');
@@ -185,9 +195,18 @@ export function MealCard({
           <DayTagBadge tag={meal.day_tag} muted={locked} />
         </div>
 
-        {locked ? (
+        {servingNow ? (
+          <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 backdrop-blur-sm">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden="true" />
+            Serving Now
+          </span>
+        ) : locked ? (
           <span
-            className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold ${SEMANTIC_EXPIRED_CLS}`}
+            className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
+              expired
+                ? 'border-rose-500/20 bg-rose-500/10 text-rose-700'
+                : SEMANTIC_EXPIRED_CLS
+            }`}
           >
             <Lock className="h-3 w-3" aria-hidden="true" />
             {lockedLabel}
@@ -199,12 +218,23 @@ export function MealCard({
         )}
       </div>
 
-      <h3 className={`mt-3 text-base font-bold ${locked ? 'text-stone-500' : 'text-stone-900'}`}>
-        {formatMealType(meal.meal_type)}{' '}
-        <span className={`text-sm font-medium tabular-nums ${locked ? 'text-stone-400' : 'text-stone-500'}`}>
-          · {formatTimeWindow(meal.starts_at, meal.ends_at)}
-        </span>
-      </h3>
+      <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+        <h3 className={`text-base font-bold ${locked && !servingNow ? 'text-stone-500' : 'text-stone-900'}`}>
+          {formatMealType(meal.meal_type)}{' '}
+          <span className={`text-sm font-medium tabular-nums ${locked && !servingNow ? 'text-stone-400' : 'text-stone-500'}`}>
+            · {formatTimeWindow(meal.starts_at, meal.ends_at)}
+          </span>
+        </h3>
+        {showStartingSoon && (
+          <span
+            className={`text-[11px] font-semibold tabular-nums ${
+              minsUntilStart <= 60 ? 'text-amber-700' : 'text-stone-500'
+            }`}
+          >
+            {startLabel}
+          </span>
+        )}
+      </div>
       {meal.dietary_options && (
         <p
           className={`mt-0.5 text-xs font-medium ${

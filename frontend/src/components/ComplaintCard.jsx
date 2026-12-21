@@ -29,17 +29,11 @@ function statusBadgeClasses(tone) {
   if (tone === 'emerald') {
     return 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800 backdrop-blur-sm';
   }
-  if (tone === 'blue') {
-    return 'border-blue-500/25 bg-blue-500/12 text-blue-800 backdrop-blur-sm';
-  }
   if (tone === 'rose') {
     return 'border-rose-500/25 bg-rose-500/12 text-rose-700 backdrop-blur-sm';
   }
   return 'border-amber-500/25 bg-amber-500/12 text-amber-800 backdrop-blur-sm';
 }
-
-const BLUE_ACTION_BTN_CLS =
-  'pw-press rounded-full border border-stone-200/80 bg-white/80 text-stone-700 backdrop-blur-md hover:border-blue-500/35 hover:bg-blue-500/12 hover:text-blue-800 focus-visible:border-blue-500/40 focus-visible:text-blue-800 disabled:cursor-not-allowed disabled:opacity-50';
 
 export function ComplaintCard({
   complaint,
@@ -170,7 +164,7 @@ export function ComplaintCard({
       <p className="mt-3 text-sm leading-relaxed text-stone-700">{complaint.description}</p>
 
       {complaint.manager_response && (
-        <div className="mt-3 rounded-xl border border-blue-200 bg-blue-50/60 px-3 py-2 text-xs text-blue-950">
+        <div className="mt-3 rounded-xl border border-amber-200/90 bg-amber-50/70 px-3 py-2 text-xs text-amber-950">
           <span className="font-semibold">Mess Manager Update:</span> {complaint.manager_response}
         </div>
       )}
@@ -365,9 +359,9 @@ export function ComplaintCard({
                 type="button"
                 disabled={busy}
                 onClick={() => handleManagerAction('action_taken')}
-                className={`min-h-[38px] px-4 text-xs font-semibold ${BLUE_ACTION_BTN_CLS}`}
+                className={`min-h-[38px] px-4 text-xs font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
               >
-                Mark Action Taken
+                Post Update
               </button>
             </div>
           </div>

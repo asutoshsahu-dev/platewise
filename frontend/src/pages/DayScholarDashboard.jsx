@@ -59,6 +59,7 @@ export function DayScholarDashboard({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
   const [customTopup, setCustomTopup] = useState('');
+  const [pendingTopupPaise, setPendingTopupPaise] = useState(null);
   const [topupError, setTopupError] = useState('');
   const [shareLabel, setShareLabel] = useState('');
   const [shareLimit, setShareLimit] = useState('100');
@@ -109,6 +110,15 @@ export function DayScholarDashboard({
     }
   };
 
+  const requestTopupConfirm = (amountPaise) => {
+    setTopupError('');
+    if (!amountPaise || amountPaise < 1000 || amountPaise > 500000) {
+      setTopupError('Enter an amount between ₹10 and ₹5,000.');
+      return;
+    }
+    setPendingTopupPaise(amountPaise);
+  };
+
   const handleTopup = async (amountPaise) => {
     setTopupError('');
     if (!amountPaise || amountPaise < 1000 || amountPaise > 500000) {
@@ -121,6 +131,7 @@ export function DayScholarDashboard({
       setPass(updated);
       onBalanceChange?.(updated.balance_paise, updated.pass_status);
       setCustomTopup('');
+      setPendingTopupPaise(null);
       showToast({
         tone: 'emerald',
         text: `Added ${formatRupeesFromPaise(amountPaise)} to your Canteen Pass.`,
@@ -397,8 +408,12 @@ export function DayScholarDashboard({
                   key={amt}
                   type="button"
                   disabled={busy !== ''}
-                  onClick={() => handleTopup(amt)}
-                  className={`min-h-[44px] text-sm font-semibold tabular-nums ${SEMANTIC_GREEN_BTN_CLS}`}
+                  onClick={() => requestTopupConfirm(amt)}
+                  className={`min-h-[44px] text-sm font-semibold tabular-nums ${
+                    pendingTopupPaise === amt
+                      ? 'pw-press rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-800'
+                      : SEMANTIC_GREEN_BTN_CLS
+                  }`}
                 >
                   {busy === `topup-${amt}` ? 'Adding...' : `+ ${formatRupeesFromPaise(amt)}`}
                 </button>
@@ -408,7 +423,7 @@ export function DayScholarDashboard({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                handleTopup(rupeesStringToPaise(customTopup));
+                requestTopupConfirm(rupeesStringToPaise(customTopup));
               }}
               className="mt-4 space-y-2.5 border-t border-stone-100 pt-4"
             >
@@ -426,6 +441,7 @@ export function DayScholarDashboard({
                   onChange={(e) => {
                     setCustomTopup(e.target.value);
                     setTopupError('');
+                    setPendingTopupPaise(null);
                   }}
                   placeholder="e.g. 250"
                   className="min-h-[42px] flex-1 rounded-xl border border-stone-200 bg-white px-3 text-sm tabular-nums text-stone-900"
@@ -435,9 +451,37 @@ export function DayScholarDashboard({
                   disabled={busy !== '' || !customTopup}
                   className={`min-h-[42px] px-5 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
                 >
-                  Top Up
+                  Continue
                 </button>
               </div>
+              {pendingTopupPaise != null && (
+                <div
+                  role="status"
+                  className="animate-fade-in-up flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/12 px-3.5 py-2.5 text-xs text-emerald-950"
+                >
+                  <span>
+                    Add <strong className="tabular-nums">{formatRupeesFromPaise(pendingTopupPaise)}</strong> to your Canteen Pass?
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={busy !== ''}
+                      onClick={() => setPendingTopupPaise(null)}
+                      className={`min-h-[32px] px-3 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy !== ''}
+                      onClick={() => void handleTopup(pendingTopupPaise)}
+                      className={`min-h-[32px] px-3.5 text-xs font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
+                    >
+                      {busy.startsWith('topup-') ? 'Adding...' : 'Confirm'}
+                    </button>
+                  </div>
+                </div>
+              )}
               {topupError && (
                 <p role="alert" className="animate-fade-in-up text-xs font-medium text-rose-700">
                   {topupError}

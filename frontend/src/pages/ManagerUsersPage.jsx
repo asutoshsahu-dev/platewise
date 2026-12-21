@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Check,
+  Copy,
   KeyRound,
   Lock,
   Pencil,
@@ -8,6 +10,7 @@ import {
   Trash2,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import { api } from '../api';
 import { Collapsible } from '../components/Collapsible';
@@ -87,6 +90,8 @@ export function ManagerUsersPage({ token }) {
   const [editingUser, setEditingUser] = useState(null);
   const [resettingUser, setResettingUser] = useState(null);
   const [deletingUser, setDeletingUser] = useState(null);
+  const [createdCredentials, setCreatedCredentials] = useState(null);
+  const [copiedCreds, setCopiedCreds] = useState(false);
 
   const loadUsers = useCallback(async () => {
     try {
@@ -149,6 +154,15 @@ export function ManagerUsersPage({ token }) {
         diet_preference: form.dietPreference || null,
         initial_canteen_balance_paise: openingPaise,
       });
+      const plainPassword = form.password;
+      setCreatedCredentials({
+        name: created.name,
+        student_id: created.student_id,
+        email: created.email,
+        role: created.role,
+        password: plainPassword,
+      });
+      setCopiedCreds(false);
       showToast({
         tone: 'emerald',
         text: `Created ${ROLE_LABELS[created.role] || created.role} account for ${created.name} (${created.student_id}).`,
@@ -224,6 +238,61 @@ export function ManagerUsersPage({ token }) {
       </div>
 
       {/* Provisioning Form */}
+      {createdCredentials && (
+        <div
+          role="status"
+          className="animate-fade-in-up mt-4 flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-50/90 p-4 text-sm text-emerald-950"
+        >
+          <div className="min-w-0 space-y-1">
+            <p className="font-bold">
+              Account ready — share these login details with {createdCredentials.name}
+            </p>
+            <p className="font-mono text-xs text-emerald-900">
+              {ROLE_LABELS[createdCredentials.role] || createdCredentials.role} · ID:{' '}
+              {createdCredentials.student_id} · Email: {createdCredentials.email} · Password:{' '}
+              {createdCredentials.password}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                const text = `PlateWise Login (${ROLE_LABELS[createdCredentials.role] || createdCredentials.role})\nID: ${createdCredentials.student_id}\nEmail: ${createdCredentials.email}\nPassword: ${createdCredentials.password}\nURL: ${window.location.origin}/login`;
+                try {
+                  await navigator.clipboard.writeText(text);
+                  setCopiedCreds(true);
+                  showToast({ tone: 'emerald', text: 'Login credentials copied.' });
+                  setTimeout(() => setCopiedCreds(false), 1800);
+                } catch {
+                  showToast({ tone: 'amber', text: 'Copy manually from the banner.' });
+                }
+              }}
+              className={`inline-flex min-h-[36px] items-center gap-1.5 px-3.5 text-xs font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
+            >
+              {copiedCreds ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                  Copied
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  Copy Details
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreatedCredentials(null)}
+              aria-label="Dismiss credentials banner"
+              className="pw-press inline-flex h-8 w-8 items-center justify-center rounded-full border border-emerald-300/70 bg-white/80 text-emerald-800 hover:bg-white"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
+
       <Collapsible open={showCreateForm}>
       <form
         onSubmit={handleSubmit}

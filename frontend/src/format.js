@@ -419,9 +419,9 @@ export const COMPLAINT_CATEGORY_LABELS = {
 export const COMPLAINT_STATUS_META = {
   open: { label: 'Open', tone: 'amber' },
   in_review: { label: 'In Progress', tone: 'amber' },
-  action_taken: { label: 'Action Taken', tone: 'blue' },
+  action_taken: { label: 'Waiting for Student to Resolve', tone: 'amber' },
   resolved: { label: 'Resolved', tone: 'emerald' },
-  escalated_overdue: { label: 'Escalated (Overdue)', tone: 'rose' },
+  escalated_overdue: { label: 'Escalated – 7+ Days Overdue', tone: 'rose' },
   escalated_warden: { label: 'Escalated · Chief Warden', tone: 'rose' },
   escalated_fscw: { label: 'Escalated · FS&CW Odisha', tone: 'rose' },
 };

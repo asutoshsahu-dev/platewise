@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-const DEFAULT_TAB = {
+export const DEFAULT_TAB = {
   student: 'meals',
   day_scholar: 'pass',
   manager: 'prep',
@@ -12,36 +12,92 @@ const VALID_TABS = {
   manager: ['prep', 'scanner', 'polls', 'requests', 'complaints', 'analytics', 'menu', 'users'],
 };
 
+const ROLE_ALIASES = {
+  student: { hostel: 'meals', 'hostel-student': 'meals', student: 'meals', home: 'meals' },
+  day_scholar: { 'day-scholar': 'pass', dayscholar: 'pass', canteen: 'pass', home: 'pass' },
+  manager: { admin: 'prep', manager: 'prep', dashboard: 'prep', home: 'prep' },
+};
+
+const CROSS_ROLE_PREFIXES = {
+  student: ['admin', 'manager', 'day-scholar', 'dayscholar', 'canteen', 'prep', 'scanner', 'analytics', 'menu', 'users', 'pass', 'share', 'transactions'],
+  day_scholar: ['admin', 'manager', 'hostel', 'hostel-student', 'student', 'prep', 'scanner', 'analytics', 'menu', 'users', 'meals', 'polls', 'requests', 'complaints', 'qr', 'wallet'],
+  manager: ['hostel', 'hostel-student', 'student', 'day-scholar', 'dayscholar', 'canteen', 'meals', 'qr', 'wallet', 'pass', 'share', 'transactions'],
+};
+
 function parseRoute(role) {
   const defaultTab = DEFAULT_TAB[role] || 'meals';
   const valid = VALID_TABS[role] || VALID_TABS.student;
-  const rawPath = (window.location.pathname || '/').replace(/^\/+|\/+$/g, '').toLowerCase();
-  const tab = valid.includes(rawPath) ? rawPath : defaultTab;
+  const aliases = ROLE_ALIASES[role] || {};
+  const forbidden = CROSS_ROLE_PREFIXES[role] || [];
+
+  const fullPath = (window.location.pathname || '/').replace(/^\/+|\/+$/g, '').toLowerCase();
+  const segments = fullPath ? fullPath.split('/') : [];
   const params = new URLSearchParams(window.location.search || '');
   const section = params.get('section') || '';
-  return { tab, section };
+
+  // Root or /login while already authenticated -> redirect straight to own dashboard
+  if (segments.length === 0 || (segments.length === 1 && segments[0] === 'login')) {
+    return { tab: defaultTab, section: '', isNotFound: false, canonicalUrl: `/${defaultTab}`, blocked: false };
+  }
+
+  const head = segments[0];
+
+  // Friendly own-role aliases (e.g. manager going to /admin -> /prep)
+  if (segments.length === 1 && aliases[head]) {
+    const mapped = aliases[head];
+    return { tab: mapped, section: '', isNotFound: false, canonicalUrl: `/${mapped}`, blocked: false };
+  }
+
+  // Known authorized tab for this role
+  if (segments.length === 1 && valid.includes(head)) {
+    const qs = section ? `?section=${encodeURIComponent(section)}` : '';
+    return { tab: head, section, isNotFound: false, canonicalUrl: `/${head}${qs}`, blocked: false };
+  }
+
+  // Cross-role or protected prefix (e.g. student typing /admin, /manager, /users, /day-scholar)
+  if (forbidden.includes(head)) {
+    return { tab: defaultTab, section: '', isNotFound: false, canonicalUrl: `/${defaultTab}`, blocked: true };
+  }
+
+  // Unknown / invalid path -> safe 404 page
+  return { tab: null, section: '', isNotFound: true, canonicalUrl: null, blocked: false };
 }
 
-export function useAppRoute(role) {
-  const [route, setRoute] = useState(() => (role ? parseRoute(role) : { tab: 'meals', section: '' }));
+export function useAppRoute(role, { sessionReady = true, onBlockedRedirect } = {}) {
+  const [route, setRoute] = useState(() =>
+    role
+      ? parseRoute(role)
+      : { tab: 'meals', section: '', isNotFound: false, canonicalUrl: '/login', blocked: false },
+  );
 
   useEffect(() => {
-    if (!role) return undefined;
-    const synced = parseRoute(role);
-    setRoute(synced);
+    if (!sessionReady) return undefined;
 
-    const expectedPath = `/${synced.tab}`;
-    if (window.location.pathname !== expectedPath) {
-      const qs = synced.section ? `?section=${encodeURIComponent(synced.section)}` : '';
-      window.history.replaceState({ tab: synced.tab, section: synced.section }, '', `${expectedPath}${qs}`);
+    if (!role) {
+      if (window.location.pathname !== '/login') {
+        window.history.replaceState(null, '', '/login');
+      }
+      return undefined;
     }
 
-    const onPopState = () => {
-      setRoute(parseRoute(role));
+    const sync = () => {
+      const next = parseRoute(role);
+      setRoute(next);
+      if (next.canonicalUrl) {
+        const current = `${window.location.pathname}${window.location.search}`;
+        if (current !== next.canonicalUrl) {
+          window.history.replaceState({ tab: next.tab, section: next.section }, '', next.canonicalUrl);
+        }
+      }
+      if (next.blocked) {
+        onBlockedRedirect?.();
+      }
     };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, [role]);
+
+    sync();
+    window.addEventListener('popstate', sync);
+    return () => window.removeEventListener('popstate', sync);
+  }, [role, sessionReady, onBlockedRedirect]);
 
   const navigate = useCallback(
     (tab, options = {}) => {
@@ -56,7 +112,7 @@ export function useAppRoute(role) {
       } else if (`${window.location.pathname}${window.location.search}` !== url) {
         window.history.pushState({ tab: nextTab, section: nextSection }, '', url);
       }
-      setRoute({ tab: nextTab, section: nextSection });
+      setRoute({ tab: nextTab, section: nextSection, isNotFound: false, canonicalUrl: url, blocked: false });
       window.scrollTo({ top: 0, behavior: 'auto' });
     },
     [role],
@@ -64,14 +120,21 @@ export function useAppRoute(role) {
 
   const setSectionParam = useCallback(
     (section) => {
+      if (!route.tab) return;
       const nextSection = section || '';
       const qs = nextSection ? `?section=${encodeURIComponent(nextSection)}` : '';
-      const url = `${window.location.pathname}${qs}`;
+      const url = `/${route.tab}${qs}`;
       window.history.replaceState({ tab: route.tab, section: nextSection }, '', url);
-      setRoute((prev) => ({ ...prev, section: nextSection }));
+      setRoute((prev) => ({ ...prev, section: nextSection, canonicalUrl: url }));
     },
     [route.tab],
   );
 
-  return { tab: route.tab, section: route.section, navigate, setSectionParam };
+  return {
+    tab: route.tab,
+    section: route.section,
+    isNotFound: route.isNotFound,
+    navigate,
+    setSectionParam,
+  };
 }

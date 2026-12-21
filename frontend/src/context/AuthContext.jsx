@@ -18,11 +18,13 @@ function loadStoredSession() {
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(loadStoredSession);
+  const [sessionReady, setSessionReady] = useState(() => !loadStoredSession()?.token);
   const [authNotice, setAuthNotice] = useState('');
 
   const persist = useCallback((authResp) => {
     const next = { token: authResp.access_token, user: authResp.user };
     setSession(next);
+    setSessionReady(true);
     setAuthNotice('');
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
@@ -59,6 +61,7 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback((noticeMessage = '') => {
     setSession(null);
+    setSessionReady(true);
     setAuthNotice(typeof noticeMessage === 'string' ? noticeMessage : '');
     try {
       localStorage.removeItem(STORAGE_KEY);
@@ -74,18 +77,58 @@ export function AuthProvider({ children }) {
     return () => setUnauthorizedHandler(null);
   }, [logout]);
 
+  // Verify stored token against the server on startup so tampered localStorage roles
+  // or expired tokens never expose the wrong role's dashboard.
+  useEffect(() => {
+    const initial = loadStoredSession();
+    if (!initial?.token) {
+      setSessionReady(true);
+      return undefined;
+    }
+    let cancelled = false;
+    api
+      .getMe(initial.token)
+      .then((verifiedUser) => {
+        if (cancelled) return;
+        setSession((prev) => {
+          if (!prev?.token) return prev;
+          const next = { ...prev, user: verifiedUser };
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+          } catch {
+            // Ignore storage errors.
+          }
+          return next;
+        });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (err?.status === 401) {
+          logout('Your session expired — please sign in again.');
+        }
+        // On transient network failure keep session ready instead of force-logging out.
+      })
+      .finally(() => {
+        if (!cancelled) setSessionReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [logout]);
+
   const value = useMemo(
     () => ({
       token: session?.token ?? null,
       user: session?.user ?? null,
-      isAuthenticated: Boolean(session?.token),
+      isAuthenticated: Boolean(session?.token && session?.user),
+      sessionReady,
       authNotice,
       clearAuthNotice: () => setAuthNotice(''),
       login,
       updateUser,
       logout: () => logout(''),
     }),
-    [session, authNotice, login, updateUser, logout],
+    [session, sessionReady, authNotice, login, updateUser, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

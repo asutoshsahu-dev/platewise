@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BellRing, CalendarDays, QrCode, RefreshCw } from 'lucide-react';
+import { BellRing, CalendarDays, ChevronDown, Info, QrCode, RefreshCw } from 'lucide-react';
 import { api } from '../api';
+import { Collapsible } from '../components/Collapsible';
 import {
   GLASS_NEUTRAL_BTN_CLS,
   GlassSegmented,
@@ -45,6 +46,7 @@ export function StudentDashboard({
   const [monthlySavedPaise, setMonthlySavedPaise] = useState(0);
   const [monthlySkippedCount, setMonthlySkippedCount] = useState(0);
   const [selectedDate, setSelectedDate] = useState('all');
+  const [guideOpen, setGuideOpen] = useState(false);
   const [transferMeal, setTransferMeal] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -299,6 +301,40 @@ export function StudentDashboard({
           </div>
         </section>
       )}
+
+      <div className="mt-4 overflow-hidden rounded-2xl border border-stone-200/80 bg-white">
+        <button
+          type="button"
+          aria-expanded={guideOpen}
+          onClick={() => setGuideOpen((v) => !v)}
+          className="pw-press flex min-h-[42px] w-full items-center justify-between gap-2 px-4 py-2 text-left text-xs font-semibold text-stone-700 hover:bg-stone-50"
+        >
+          <span className="flex items-center gap-2">
+            <Info className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+            How it works — booking, transfers, voting &amp; complaints
+          </span>
+          <ChevronDown
+            className={`h-4 w-4 text-stone-400 transition-transform duration-200 ${guideOpen ? 'rotate-180' : ''}`}
+            aria-hidden="true"
+          />
+        </button>
+        <Collapsible open={guideOpen}>
+          <div className="grid grid-cols-1 gap-2 border-t border-stone-100 px-4 py-3 text-xs text-stone-600 sm:grid-cols-2 lg:grid-cols-4">
+            <p>
+              <strong className="text-stone-800">Skip &amp; Earn:</strong> Opt out before cutoff to get instant wallet credit.
+            </p>
+            <p>
+              <strong className="text-stone-800">Transfer Pass:</strong> Missed cutoff? Tap Transfer on closed Eating cards to pass your plate.
+            </p>
+            <p>
+              <strong className="text-stone-800">Dish Polls:</strong> Vote nightly 6–10 PM IST (only Eating students count).
+            </p>
+            <p>
+              <strong className="text-stone-800">Issues:</strong> Only you can mark a complaint Resolved once fixed.
+            </p>
+          </div>
+        </Collapsible>
+      </div>
 
       {pendingNudgeMeals.length > 0 && (
         <div className="mt-6 space-y-3">

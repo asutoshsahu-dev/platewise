@@ -23,7 +23,7 @@ import { MobileBottomNav } from './components/MobileBottomNav';
 import { Navbar } from './components/Navbar';
 import { useAuth } from './context/AuthContext';
 import { useToast } from './context/ToastContext';
-import { useAppRoute } from './hooks/useAppRoute';
+import { DEFAULT_TAB, useAppRoute } from './hooks/useAppRoute';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { ComplaintsPage } from './pages/ComplaintsPage';
 import { CounterScanner } from './pages/CounterScanner';
@@ -32,6 +32,7 @@ import { LoginPage } from './pages/LoginPage';
 import { ManagerPrepBoard } from './pages/ManagerPrepBoard';
 import { ManagerUsersPage } from './pages/ManagerUsersPage';
 import { MenuManagerPage } from './pages/MenuManagerPage';
+import { NotFoundPage } from './pages/NotFoundPage';
 import { PollsPage } from './pages/PollsPage';
 import { SpecialRequestsPage } from './pages/SpecialRequestsPage';
 import { StudentDashboard } from './pages/StudentDashboard';
@@ -39,11 +40,16 @@ import { StudentMyQrView } from './pages/StudentMyQrView';
 import { WalletPage } from './pages/WalletPage';
 
 export default function App() {
-  const { user, token, isAuthenticated, updateUser, logout } = useAuth();
+  const { user, token, isAuthenticated, sessionReady, updateUser, logout } = useAuth();
   const { showToast } = useToast();
-  const { tab: activeTab, section: activeSection, navigate, setSectionParam } = useAppRoute(
-    isAuthenticated && user ? user.role : null,
-  );
+  const handleBlockedRedirect = useCallback(() => {
+    showToast({ tone: 'amber', text: 'Restricted page — redirected to your dashboard.' });
+  }, [showToast]);
+  const { tab: activeTab, section: activeSection, isNotFound, navigate, setSectionParam } =
+    useAppRoute(isAuthenticated && user ? user.role : null, {
+      sessionReady,
+      onBlockedRedirect: handleBlockedRedirect,
+    });
   const [scannerMealId, setScannerMealId] = useState(null);
   const [qrModalMeal, setQrModalMeal] = useState(null);
   const [showAccountModal, setShowAccountModal] = useState(false);
@@ -99,7 +105,7 @@ export default function App() {
     setShowAccountModal(false);
     setQrModalMeal(null);
     setScannerMealId(null);
-    window.history.replaceState(null, '', '/');
+    window.history.replaceState(null, '', '/login');
     logout();
   }, [logout]);
 
@@ -400,6 +406,21 @@ export default function App() {
     };
   }, [notifications.items, isManager, isDayScholar]);
 
+  if (!sessionReady) {
+    return (
+      <div
+        role="status"
+        aria-label="Verifying session"
+        className="flex min-h-screen items-center justify-center bg-stone-50"
+      >
+        <div className="flex flex-col items-center gap-3">
+          <div className="h-11 w-11 animate-pulse rounded-2xl bg-emerald-600/90 shadow-xs" />
+          <p className="text-xs font-medium text-stone-500">Checking your access...</p>
+        </div>
+      </div>
+    );
+  }
+
   if (!isAuthenticated || !user) {
     return (
       <div key="auth-view" className="animate-fade-in-up">
@@ -408,7 +429,9 @@ export default function App() {
     );
   }
 
-  const activeMeta = navConfig.all.find((t) => t.id === activeTab) || navConfig.all[0];
+  const activeMeta = isNotFound
+    ? { id: 'not-found', label: 'Not Found', navLabel: 'Not Found', shortLabel: '404', title: 'Page Not Found' }
+    : navConfig.all.find((t) => t.id === activeTab) || navConfig.all[0];
 
   return (
     <div className="min-h-screen bg-stone-50 text-stone-900">
@@ -439,9 +462,20 @@ export default function App() {
         />
 
         <main className="flex-1 pb-24 lg:pb-10">
-          <ErrorBoundary key={`${user.role}-${activeTab}`}>
-            <div key={`${user.role}-${activeTab}`} className="animate-fade-in-up">
-              {isDayScholar ? (
+          <ErrorBoundary key={`${user.role}-${isNotFound ? '404' : activeTab}`}>
+            <div key={`${user.role}-${isNotFound ? '404' : activeTab}`} className="animate-fade-in-up">
+              {isNotFound ? (
+                <NotFoundPage
+                  dashboardLabel={
+                    isManager
+                      ? 'Back to Prep Board'
+                      : isDayScholar
+                        ? 'Back to Canteen Pass'
+                        : 'Back to Meals'
+                  }
+                  onGoHome={() => navigate(DEFAULT_TAB[user.role] || 'meals', { replace: true })}
+                />
+              ) : isDayScholar ? (
                 <DayScholarDashboard
                   token={token}
                   activeTab={activeTab}

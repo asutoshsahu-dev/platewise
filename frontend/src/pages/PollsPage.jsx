@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronDown,
   Clock,
+  Info,
   Lock,
   Plus,
   RefreshCw,
@@ -11,6 +13,7 @@ import {
   Vote,
 } from 'lucide-react';
 import { api } from '../api';
+import { Collapsible } from '../components/Collapsible';
 import {
   GLASS_NEUTRAL_BTN_CLS,
   GlassChips,
@@ -30,6 +33,7 @@ import {
   FALLBACK_STANDARD_SCHEDULES,
   addDaysToDateStr,
   formatIstLiveClock,
+  formatIstTime,
   formatIstTimeWindow,
   formatPollCountdown,
   formatShortDate,
@@ -66,6 +70,7 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
     options: ['', ''],
   });
   const [creating, setCreating] = useState(false);
+  const [howItWorksOpen, setHowItWorksOpen] = useState(false);
 
   const loadPolls = useCallback(async () => {
     try {
@@ -309,6 +314,38 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
         </div>
       )}
 
+      {/* Subtle How it works guide strip */}
+      <div className="mt-4 overflow-hidden rounded-2xl border border-stone-200/80 bg-white">
+        <button
+          type="button"
+          aria-expanded={howItWorksOpen}
+          onClick={() => setHowItWorksOpen((v) => !v)}
+          className="pw-press flex min-h-[40px] w-full items-center justify-between gap-2 px-4 py-2 text-left text-xs font-semibold text-stone-700 hover:bg-stone-50"
+        >
+          <span className="flex items-center gap-2">
+            <Info className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+            How voting works — 6:00 PM to 10:00 PM IST nightly
+          </span>
+          <ChevronDown
+            className={`h-4 w-4 text-stone-400 transition-transform duration-200 ${howItWorksOpen ? 'rotate-180' : ''}`}
+            aria-hidden="true"
+          />
+        </button>
+        <Collapsible open={howItWorksOpen}>
+          <div className="grid grid-cols-1 gap-2 border-t border-stone-100 px-4 py-3 text-xs text-stone-600 sm:grid-cols-3">
+            <p>
+              <strong className="text-stone-800">1. Vote live:</strong> Open 6:00 PM – 10:00 PM IST for tomorrow&apos;s meals.
+            </p>
+            <p>
+              <strong className="text-stone-800">2. Eating only:</strong> Skipping a meal removes your vote from open polls.
+            </p>
+            <p>
+              <strong className="text-stone-800">3. Auto-winner:</strong> Top dish becomes the menu at 10:00 PM (ties decided by manager).
+            </p>
+          </div>
+        </Collapsible>
+      </div>
+
       {/* Primary Poll Cards placed right at the top above the fold */}
       {loading ? (
         <PollsSkeleton />
@@ -370,13 +407,24 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                 : new Set();
             const isTieClosed = isClosedTime && (poll.has_tie || topOptionIds.size > 1);
             const isZeroVoteClosed = isClosedOrFinalized && isZeroVotes && !poll.winning_option_id;
+            const openMs = new Date(poll.opens_at).getTime();
+            const closeMs = new Date(poll.closes_at).getTime();
+            const windowPct =
+              closeMs > openMs
+                ? Math.max(0, Math.min(100, ((nowMs - openMs) / (closeMs - openMs)) * 100))
+                : 100;
+            const winningOption =
+              isFinalized && poll.winning_option_id
+                ? poll.options.find((o) => o.id === poll.winning_option_id) ||
+                  poll.options.find((o) => o.is_winner)
+                : null;
 
             return (
               <article
                 key={poll.id}
-                className={`flex h-full flex-col rounded-2xl border p-4 shadow-xs sm:p-6 ${
+                className={`flex h-full flex-col rounded-2xl border p-4 shadow-xs transition-colors sm:p-6 ${
                   isClosedOrFinalized
-                    ? 'border-stone-200/80 bg-stone-50/50'
+                    ? 'border-stone-200/80 bg-stone-50/75 opacity-95'
                     : 'border-stone-200 bg-white'
                 }`}
               >
@@ -441,6 +489,53 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                   <strong className="text-stone-700">{poll.total_votes}</strong>{' '}
                   {poll.total_votes === 1 ? 'vote' : 'votes'}
                 </p>
+
+                {/* Explicit Poll Timing Bar */}
+                <div className="mt-2.5 rounded-xl border border-stone-200/70 bg-stone-50/80 px-3 py-2">
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-medium tabular-nums">
+                    <span
+                      className={
+                        isClosedOrFinalized
+                          ? 'text-stone-500'
+                          : isUpcoming
+                            ? 'text-stone-700'
+                            : 'text-amber-800'
+                      }
+                    >
+                      {isClosedOrFinalized
+                        ? `Ended · ${formatIstTime(poll.closes_at)} IST`
+                        : isUpcoming
+                          ? `Opens at ${formatIstTime(poll.opens_at)} IST`
+                          : `${countdown.label} · Ends ${formatIstTime(poll.closes_at)} IST`}
+                    </span>
+                    <span className="text-stone-400">
+                      {formatIstTime(poll.opens_at)} – {formatIstTime(poll.closes_at)}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-stone-200/70">
+                    <div
+                      className={`pw-bar-fill h-full w-full rounded-full ${
+                        isClosedOrFinalized
+                          ? 'bg-stone-400/70'
+                          : isUpcoming
+                            ? 'bg-stone-300'
+                            : 'bg-amber-500'
+                      }`}
+                      style={{
+                        transform: `translate3d(-${100 - (isUpcoming ? 0 : isClosedOrFinalized ? 100 : windowPct)}%, 0, 0)`,
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {winningOption && (
+                  <div className="mt-3 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/12 px-3 py-2 text-xs font-semibold text-emerald-900">
+                    <Trophy className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+                    <span className="min-w-0 truncate">
+                      Winning Dish: <strong className="font-bold">{winningOption.label}</strong>
+                    </span>
+                  </div>
+                )}
 
                 {isSkipping && !isClosedOrFinalized && (
                   <p className="mt-3 flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50/70 px-3 py-2 text-xs font-medium text-rose-800">
