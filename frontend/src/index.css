@@ -38,6 +38,10 @@
     scroll-behavior: smooth;
   }
 
+  body {
+    overflow-x: clip;
+  }
+
   button,
   a,
   select,
@@ -426,6 +430,40 @@ input[type='password']::-ms-clear {
 
 .pw-press:active:not(:disabled) {
   transform: scale(0.97);
+}
+
+@keyframes pw-sheet-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 100%, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes pw-sheet-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 100%, 0);
+  }
+}
+
+.pw-sheet-in {
+  animation: pw-sheet-in 240ms var(--pw-ease) both;
+}
+
+.pw-sheet-out {
+  animation: pw-sheet-out 180ms var(--pw-ease-exit) both;
+}
+
+.pw-safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 /* === Accessibility: Respect Reduced Motion === */

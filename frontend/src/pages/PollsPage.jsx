@@ -5,6 +5,7 @@ import {
   Clock,
   Lock,
   Plus,
+  RefreshCw,
   Trash2,
   Trophy,
   Vote,
@@ -43,9 +44,10 @@ const SLOT_CHIPS = [
   { value: 'dinner', label: 'Dinner' },
 ];
 
-export function PollsPage({ token, user, onNotificationsChange }) {
+export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange }) {
   const { showToast } = useToast();
   const isManager = user.role === 'manager';
+  const createFormRef = useRef(null);
   const [polls, setPolls] = useState([]);
   const [scope, setScope] = useState('today');
   const [schedules, setSchedules] = useState(FALLBACK_STANDARD_SCHEDULES);
@@ -214,17 +216,17 @@ export function PollsPage({ token, user, onNotificationsChange }) {
 
   return (
     <div
-      className={`mx-auto px-4 py-8 pb-24 xl:pb-12 ${isManager ? 'max-w-6xl sm:px-6' : 'max-w-4xl'}`}
+      className={`mx-auto px-4 py-6 sm:px-6 lg:px-8 lg:py-8 ${isManager ? 'max-w-6xl' : 'max-w-5xl'}`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
             Dish Choice Polls
           </h1>
-          <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
+          <p className="mt-1 text-sm text-stone-600">
             {hasOpenPoll
-              ? 'Voting is live · Closes at 10:00 PM'
-              : "Pick tomorrow's menu · Voting opens tonight, 6–10 PM"}
+              ? 'Voting is live · Closes at 10:00 PM IST'
+              : "Pick tomorrow's menu · Voting opens nightly, 6:00 PM – 10:00 PM IST"}
           </p>
         </div>
 
@@ -233,6 +235,14 @@ export function PollsPage({ token, user, onNotificationsChange }) {
             <Clock className="h-3.5 w-3.5 text-stone-500" aria-hidden="true" />
             {formatIstLiveClock(nowMs)}
           </span>
+          <button
+            type="button"
+            onClick={loadPolls}
+            aria-label="Refresh polls"
+            className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+          </button>
           <InfoModal
             label="Schedule & Rules"
             title="Meal Schedule & Poll Rules (IST)"
@@ -303,9 +313,38 @@ export function PollsPage({ token, user, onNotificationsChange }) {
       {loading ? (
         <PollsSkeleton />
       ) : polls.length === 0 ? (
-        <div className="animate-fade-in-up mt-5 rounded-2xl border border-stone-200 bg-white p-10 text-center">
-          <Vote className="mx-auto h-10 w-10 text-stone-400" aria-hidden="true" />
-          <p className="mt-2 text-sm text-stone-600">No polls scheduled for tonight yet.</p>
+        <div className="animate-fade-in-up mt-6 rounded-2xl border border-stone-200 bg-white p-8 text-center sm:p-10">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-stone-200 bg-stone-50 text-stone-500">
+            <Vote className="h-6 w-6" aria-hidden="true" />
+          </div>
+          <h2 className="pw-heading mt-3 text-base font-bold text-stone-900">
+            No polls published for tonight yet
+          </h2>
+          <p className="mx-auto mt-1 max-w-md text-sm text-stone-600">
+            Dish polls for tomorrow&apos;s meals open nightly from{' '}
+            <strong className="text-stone-800">6:00 PM – 10:00 PM IST</strong> for students marked
+            Eating.
+          </p>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            {isManager ? (
+              <button
+                type="button"
+                onClick={() => createFormRef.current?.scrollIntoView({ behavior: 'smooth' })}
+                className={`inline-flex min-h-[40px] items-center gap-1.5 px-4 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Create Tomorrow&apos;s Poll
+              </button>
+            ) : onNavigateMeals ? (
+              <button
+                type="button"
+                onClick={onNavigateMeals}
+                className={`inline-flex min-h-[40px] items-center gap-1.5 px-4 text-sm font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
+              >
+                Back to Meals
+              </button>
+            ) : null}
+          </div>
         </div>
       ) : (
         <div key={scope} className="animate-fade-in-up mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 md:gap-6">
@@ -341,7 +380,7 @@ export function PollsPage({ token, user, onNotificationsChange }) {
                     : 'border-stone-200 bg-white'
                 }`}
               >
-                <div className="flex items-center justify-between gap-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 shrink items-center gap-1">
                     <MealSlotBadge mealType={poll.meal_type} muted={isClosedOrFinalized} compact />
                     <span
@@ -620,6 +659,7 @@ export function PollsPage({ token, user, onNotificationsChange }) {
 
       {isManager && (
         <form
+          ref={createFormRef}
           onSubmit={handleCreatePoll}
           className="mt-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-xs transition-colors duration-200 hover:border-stone-300"
         >

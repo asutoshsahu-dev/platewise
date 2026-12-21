@@ -114,13 +114,25 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
   const mealsById = new Map(meals.map((m) => [m.id, m]));
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 pb-24 xl:pb-12">
-      <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
-        Wallet &amp; Guest Passes
-      </h1>
-      <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
-        Track credits, top-ups, and guest passes.
-      </p>
+    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
+            Wallet &amp; Guest Passes
+          </h1>
+          <p className="mt-1 text-sm text-stone-600">
+            Append-only credits ledger, top-up requests, and guest meal QR passes.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={loadData}
+          aria-label="Refresh wallet"
+          className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
+        >
+          <RefreshCw className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
 
       {loading ? (
         <WalletSkeleton />
@@ -196,6 +208,11 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                 </button>
               </div>
             </div>
+            {wallet.no_show_nudge && wallet.no_show_count_this_month > 0 && (
+              <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-amber-900">
+                {wallet.no_show_nudge}
+              </p>
+            )}
           </section>
 
           {topups.length > 0 && (
@@ -327,45 +344,78 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                   No transactions yet. Skip a meal to earn credits.
                 </p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead className="border-b border-stone-200 bg-stone-50 text-xs font-medium uppercase tracking-wider text-stone-500">
-                      <tr>
-                        <th className="px-4 py-3">Transaction</th>
-                        <th className="px-4 py-3">Timestamp</th>
-                        <th className="px-4 py-3 text-right">Amount</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-stone-100">
-                      {wallet.transactions.map((tx) => {
-                        const meta = TX_LABELS[tx.tx_type] || {
-                          label: tx.tx_type,
-                          tone: tx.delta_paise >= 0 ? 'emerald' : 'rose',
-                        };
-                        return (
-                          <tr key={tx.id}>
-                            <td className="px-4 py-3">
-                              <LedgerPill txType={tx.tx_type} meta={meta} />
-                              {tx.note && (
-                                <p className="mt-1 text-xs text-stone-500">{tx.note}</p>
-                              )}
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-stone-600">
+                <>
+                  {/* Mobile Stacked Ledger Cards */}
+                  <ul className="divide-y divide-stone-100 md:hidden">
+                    {wallet.transactions.map((tx) => {
+                      const meta = TX_LABELS[tx.tx_type] || {
+                        label: tx.tx_type,
+                        tone: tx.delta_paise >= 0 ? 'emerald' : 'rose',
+                      };
+                      return (
+                        <li key={`m-${tx.id}`} className="flex items-start justify-between gap-3 px-4 py-3.5">
+                          <div className="min-w-0 space-y-1">
+                            <LedgerPill txType={tx.tx_type} meta={meta} />
+                            {tx.note && (
+                              <p className="text-xs leading-relaxed text-stone-600">{tx.note}</p>
+                            )}
+                            <p className="text-[11px] tabular-nums text-stone-400">
                               {formatTimestamp(tx.created_at)}
-                            </td>
-                            <td
-                              className={`whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums ${
-                                tx.delta_paise >= 0 ? 'text-emerald-800' : 'text-rose-700'
-                              }`}
-                            >
-                              {formatRupeesFromPaise(tx.delta_paise, { showSign: true })}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                            </p>
+                          </div>
+                          <span
+                            className={`shrink-0 whitespace-nowrap text-sm font-bold tabular-nums ${
+                              tx.delta_paise >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                            }`}
+                          >
+                            {formatRupeesFromPaise(tx.delta_paise, { showSign: true })}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+
+                  {/* Desktop Ledger Table */}
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full text-left text-sm">
+                      <thead className="border-b border-stone-200 bg-stone-50 text-xs font-medium uppercase tracking-wider text-stone-500">
+                        <tr>
+                          <th className="px-4 py-3">Transaction</th>
+                          <th className="px-4 py-3">Timestamp</th>
+                          <th className="px-4 py-3 text-right">Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-stone-100">
+                        {wallet.transactions.map((tx) => {
+                          const meta = TX_LABELS[tx.tx_type] || {
+                            label: tx.tx_type,
+                            tone: tx.delta_paise >= 0 ? 'emerald' : 'rose',
+                          };
+                          return (
+                            <tr key={tx.id}>
+                              <td className="px-4 py-3">
+                                <LedgerPill txType={tx.tx_type} meta={meta} />
+                                {tx.note && (
+                                  <p className="mt-1 text-xs text-stone-500">{tx.note}</p>
+                                )}
+                              </td>
+                              <td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-stone-600">
+                                {formatTimestamp(tx.created_at)}
+                              </td>
+                              <td
+                                className={`whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums ${
+                                  tx.delta_paise >= 0 ? 'text-emerald-800' : 'text-rose-700'
+                                }`}
+                              >
+                                {formatRupeesFromPaise(tx.delta_paise, { showSign: true })}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           </section>

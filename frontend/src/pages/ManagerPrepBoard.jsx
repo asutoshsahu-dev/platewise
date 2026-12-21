@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CalendarDays,
@@ -69,6 +69,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
   const [showExportPdf, setShowExportPdf] = useState(false);
   const [error, setError] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const surplusSectionRef = useRef(null);
 
   const loadBoard = useCallback(async () => {
     setError('');
@@ -326,14 +327,14 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
       : 0;
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
             Kitchen Prep Board
           </h1>
-          <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
-            Live headcounts, confirmations, and surplus rescue.
+          <p className="mt-1 text-sm text-stone-600">
+            Live headcounts, student confirmations, and surplus rescue.
           </p>
         </div>
 
@@ -388,7 +389,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
           {/* Top Strip: All 4 of Today's Meals */}
           {todaySlots.length > 0 && (
             <section aria-label="Today's four meal slots" className="mt-6">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
                 {todaySlots.map((slot) => {
                   const active = slot.meal_id === activeTodaySlot?.meal_id;
                   return (
@@ -397,7 +398,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                       type="button"
                       onClick={() => handleSelectTodaySlot(slot.meal_id)}
                       aria-pressed={active}
-                      className={`pw-press flex h-full flex-col justify-between rounded-2xl border p-5 text-left backdrop-blur-md ${
+                      className={`pw-press flex h-full flex-col justify-between rounded-2xl border p-3.5 text-left backdrop-blur-md sm:p-5 ${
                         active
                           ? 'border-emerald-500/60 bg-white ring-2 ring-emerald-500/60 shadow-xs'
                           : slot.is_locked
@@ -405,7 +406,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                             : 'border-stone-200/80 bg-white/80 hover:border-stone-300 hover:bg-white'
                       }`}
                     >
-                      <div className="flex w-full items-center justify-between gap-2">
+                      <div className="flex w-full flex-wrap items-center justify-between gap-1.5">
                         <MealSlotBadge
                           mealType={slot.meal_type}
                           compact
@@ -431,7 +432,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                         </span>
                       </div>
 
-                      <div className="mt-2.5 flex items-center justify-between gap-2">
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5">
                         <span className="text-[11px] tabular-nums text-stone-500">
                           {slot.confirmed_eating} eat · {slot.confirmed_skipped} skip
                         </span>
@@ -807,7 +808,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                           </p>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
                           <button
                             type="button"
                             disabled={
@@ -817,7 +818,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                               isBusy
                             }
                             onClick={() => handleNudge([stu.id], 'message', msgKey)}
-                            className={`inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap px-3 text-xs font-semibold ${
+                            className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap px-3 text-xs font-semibold sm:min-h-[36px] ${
                               activeTodaySlot.is_locked || stu.cooldown_active
                                 ? SEMANTIC_EXPIRED_BTN_CLS
                                 : GLASS_NEUTRAL_BTN_CLS
@@ -837,7 +838,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                               isBusy
                             }
                             onClick={() => handleNudge([stu.id], 'call', callKey)}
-                            className={`inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap px-3 text-xs font-semibold ${
+                            className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap px-3 text-xs font-semibold sm:min-h-[36px] ${
                               activeTodaySlot.is_locked || stu.cooldown_active || !stu.phone
                                 ? SEMANTIC_EXPIRED_BTN_CLS
                                 : GLASS_NEUTRAL_BTN_CLS
@@ -850,7 +851,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                           <div
                             role="group"
                             aria-label={`Quick mark ${stu.name}`}
-                            className={`inline-flex items-center gap-0.5 p-0.5 ${
+                            className={`col-span-2 inline-flex items-center justify-center gap-0.5 p-0.5 sm:col-span-1 ${
                               activeTodaySlot.is_locked
                                 ? SEMANTIC_EXPIRED_CONTAINER_CLS
                                 : 'rounded-full border border-stone-200/75 bg-stone-900/[0.04] backdrop-blur-md'
@@ -860,7 +861,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                               type="button"
                               disabled={activeTodaySlot.is_locked || isBusy}
                               onClick={() => handleQuickMark(stu, 'eating')}
-                              className={`min-h-[32px] whitespace-nowrap rounded-full px-2.5 text-[11px] font-semibold ${
+                              className={`min-h-[34px] flex-1 whitespace-nowrap rounded-full px-3 text-[11px] font-semibold sm:min-h-[32px] sm:flex-none ${
                                 activeTodaySlot.is_locked
                                   ? 'cursor-not-allowed border border-transparent text-stone-400'
                                   : 'pw-press border border-transparent text-stone-700 hover:border-emerald-500/35 hover:bg-emerald-500/15 hover:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-50'
@@ -872,7 +873,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                               type="button"
                               disabled={activeTodaySlot.is_locked || isBusy}
                               onClick={() => handleQuickMark(stu, 'skipped')}
-                              className={`min-h-[32px] whitespace-nowrap rounded-full px-2.5 text-[11px] font-semibold ${
+                              className={`min-h-[34px] flex-1 whitespace-nowrap rounded-full px-3 text-[11px] font-semibold sm:min-h-[32px] sm:flex-none ${
                                 activeTodaySlot.is_locked
                                   ? 'cursor-not-allowed border border-transparent text-stone-400'
                                   : 'pw-press border border-transparent text-stone-700 hover:border-rose-500/35 hover:bg-rose-500/12 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-50'
@@ -892,20 +893,48 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
 
           {/* Live Check-In Progress & Surplus Pool */}
           {summary && (
-            <section className="mt-6 rounded-2xl border border-amber-200/90 bg-white/85 p-6 shadow-xs backdrop-blur-md">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+            <section
+              ref={surplusSectionRef}
+              className="mt-6 rounded-2xl border border-amber-200/90 bg-white/85 p-5 shadow-xs backdrop-blur-md sm:p-6"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="flex items-center gap-2 text-base font-bold text-stone-900">
-                    <Megaphone
-                      className="h-4 w-4 text-amber-600"
-                      aria-hidden="true"
-                    />
-                    Surplus Pool &amp; Rescue Alert (Staff / NGO)
-                  </h2>
-                  <p className="mt-1.5 text-xs leading-relaxed text-stone-600">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="flex items-center gap-2 text-base font-bold text-stone-900">
+                      <Megaphone
+                        className="h-4 w-4 text-amber-600"
+                        aria-hidden="true"
+                      />
+                      Surplus Pool &amp; Rescue Alert (Staff / NGO)
+                    </h2>
+                    {selectedMeal && !todaySlots.some((s) => s.meal_id === selectedMeal.id) && activeTodaySlot && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedMealId(activeTodaySlot.meal_id);
+                          setAlertPlates('');
+                        }}
+                        className={`min-h-[28px] px-2.5 text-[11px] font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
+                      >
+                        Back to Today
+                      </button>
+                    )}
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-stone-600">
                     {selectedMeal
-                      ? `${formatShortDate(selectedMeal.meal_date)} · ${formatMealType(selectedMeal.meal_type)} — alert staff or volunteers.`
-                      : 'Alert staff or volunteers in the last 30 mins.'}
+                      ? `${formatShortDate(selectedMeal.meal_date)} · ${formatMealType(selectedMeal.meal_type)} — `
+                      : ''}
+                    Total booked includes unresponded students (
+                    <strong className="tabular-nums text-stone-800">
+                      {summary.confirmed_plates_to_prepare ?? activeTodaySlot?.plates_to_prepare ?? summary.plates_to_cook}
+                    </strong>{' '}
+                    confirmed +{' '}
+                    <strong className="tabular-nums text-stone-800">
+                      {summary.not_responded_count ?? Math.max(0, summary.plates_to_cook - (activeTodaySlot?.plates_to_prepare ?? summary.plates_to_cook))}
+                    </strong>{' '}
+                    unconfirmed ={' '}
+                    <strong className="tabular-nums text-stone-900">{summary.plates_to_cook}</strong>
+                    ).
                   </p>
                 </div>
                 <span
@@ -918,7 +947,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                   {summary.in_last_30_mins && (
                     <AlertTriangle className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
                   )}
-                  Unclaimed: {summary.unclaimed_plates} of {summary.plates_to_cook} plates
+                  Unclaimed: {summary.unclaimed_plates} of {summary.plates_to_cook} booked
                 </span>
               </div>
 
@@ -1016,15 +1045,18 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                     {sendingAlert ? 'Sending...' : 'Send Surplus Alert'}
                   </button>
                 </div>
-                <div className="sm:col-span-2 lg:col-span-5">
+                <div className="sm:col-span-2 lg:col-span-6">
+                  <label htmlFor="surp-note" className="block text-xs font-medium text-stone-600">
+                    Pickup Instructions (optional)
+                  </label>
                   <input
-                    aria-label="Pickup instructions"
+                    id="surp-note"
                     type="text"
                     maxLength={500}
                     placeholder="Pickup location & deadline (e.g. Dining Hall Gate 2, bring containers within 30 mins)"
                     value={alertNote}
                     onChange={(e) => setAlertNote(e.target.value)}
-                    className="min-h-[40px] w-full rounded-xl border border-stone-200 bg-white px-3 text-xs transition-colors duration-150 hover:border-stone-300"
+                    className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 bg-white px-3 text-xs transition-colors duration-150 hover:border-stone-300"
                   />
                 </div>
               </form>
@@ -1105,7 +1137,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                       {group.meals.length} {group.meals.length === 1 ? 'meal' : 'meals'}
                     </span>
                   </div>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     {group.meals.map((m) => (
                       <button
                         key={m.id}
@@ -1116,6 +1148,10 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                           if (todaySlots.some((s) => s.meal_id === m.id)) {
                             setSelectedTodayMealId(m.id);
                           }
+                          surplusSectionRef.current?.scrollIntoView({
+                            behavior: 'smooth',
+                            block: 'nearest',
+                          });
                         }}
                         className={`pw-press rounded-2xl border p-4 text-left backdrop-blur-sm ${
                           m.id === selectedMealId

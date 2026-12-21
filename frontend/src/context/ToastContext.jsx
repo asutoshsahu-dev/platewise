@@ -114,7 +114,7 @@ export function ToastProvider({ children }) {
       {children}
       <div
         aria-label="Notifications"
-        className="pointer-events-none fixed right-4 top-20 z-50 flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-2.5"
+        className="pointer-events-none fixed right-3 top-16 z-50 flex w-[calc(100vw-1.5rem)] max-w-sm flex-col gap-2.5 sm:right-4 sm:top-20"
       >
         {toasts.map((toast) => (
           <ToastItem key={toast.id} toast={toast} onDismiss={dismissToast} />

@@ -1,12 +1,29 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { RefreshCw, Search, UserPlus, Users } from 'lucide-react';
+import {
+  KeyRound,
+  Lock,
+  Pencil,
+  RefreshCw,
+  Search,
+  Trash2,
+  UserPlus,
+  Users,
+} from 'lucide-react';
 import { api } from '../api';
+import { Collapsible } from '../components/Collapsible';
 import {
   GLASS_NEUTRAL_BTN_CLS,
   GlassChips,
   GlassSegmented,
+  SEMANTIC_GREEN_BTN_CLS,
   SEMANTIC_GREEN_SUBMIT_CLS,
+  SEMANTIC_RED_BTN_CLS,
 } from '../components/GlassControls';
+import {
+  DeleteUserModal,
+  EditUserModal,
+  ResetUserPasswordModal,
+} from '../components/ManageUserModals';
 import { PasswordInput } from '../components/PasswordInput';
 import { ListCardsSkeleton } from '../components/Skeletons';
 import { useToast } from '../context/ToastContext';
@@ -45,10 +62,10 @@ const DIET_CHIPS = [
 ];
 
 const FILTER_OPTIONS = [
-  { value: 'all', label: 'All' },
-  { value: 'student', label: 'Hostel Students' },
-  { value: 'day_scholar', label: 'Day Scholars' },
-  { value: 'manager', label: 'Managers' },
+  { value: 'all', label: 'All', mobileLabel: 'All' },
+  { value: 'student', label: 'Hostel Students', mobileLabel: 'Students' },
+  { value: 'day_scholar', label: 'Day Scholars', mobileLabel: 'Scholars' },
+  { value: 'manager', label: 'Managers', mobileLabel: 'Managers' },
 ];
 
 function roleBadgeCls(role) {
@@ -61,16 +78,23 @@ export function ManagerUsersPage({ token }) {
   const { showToast } = useToast();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [showCreateForm, setShowCreateForm] = useState(false);
   const [roleFilter, setRoleFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [form, setForm] = useState(INITIAL_FORM);
   const [fieldErrors, setFieldErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
+  const [editingUser, setEditingUser] = useState(null);
+  const [resettingUser, setResettingUser] = useState(null);
+  const [deletingUser, setDeletingUser] = useState(null);
 
   const loadUsers = useCallback(async () => {
     try {
       const list = await api.getManagedUsers(token, roleFilter);
       setUsers(list);
+      if (list.length === 0 && roleFilter === 'all') {
+        setShowCreateForm(true);
+      }
     } catch (err) {
       showToast({ tone: 'rose', text: err.message || 'Could not load accounts.' });
     } finally {
@@ -131,12 +155,30 @@ export function ManagerUsersPage({ token }) {
       });
       setForm({ ...INITIAL_FORM, role: form.role });
       setFieldErrors({});
+      setShowCreateForm(false);
       await loadUsers();
     } catch (err) {
       showToast({ tone: 'rose', text: err.message || 'Could not create account.' });
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleUpdateUser = async (userId, payload) => {
+    const updated = await api.updateManagedUser(token, userId, payload);
+    setUsers((prev) => prev.map((u) => (u.id === userId ? updated : u)));
+    showToast({ tone: 'emerald', text: `Updated details for ${updated.name}.` });
+  };
+
+  const handleResetPassword = async (userId, payload) => {
+    const res = await api.resetUserPassword(token, userId, payload);
+    showToast({ tone: 'emerald', text: res.message || 'Password updated successfully.' });
+  };
+
+  const handleDeleteUser = async (userId) => {
+    const res = await api.deleteManagedUser(token, userId);
+    setUsers((prev) => prev.filter((u) => u.id !== userId));
+    showToast({ tone: 'emerald', text: res.message || 'Account deleted.' });
   };
 
   const filteredUsers = useMemo(() => {
@@ -151,32 +193,42 @@ export function ManagerUsersPage({ token }) {
   }, [users, search]);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
             Accounts &amp; Provisioning
           </h1>
-          <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
-            Create role-locked Hostel Student and Day Scholar accounts.
+          <p className="mt-1 text-sm text-stone-600">
+            Create, edit details, reset passwords, or delete Hostel Student and Day Scholar accounts.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={loadUsers}
-          aria-label="Refresh accounts"
-          className={`inline-flex min-h-[40px] items-center gap-2 px-4 text-sm font-medium ${GLASS_NEUTRAL_BTN_CLS}`}
-        >
-          <RefreshCw className="h-4 w-4" aria-hidden="true" />
-          Refresh
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={loadUsers}
+            aria-label="Refresh accounts"
+            className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowCreateForm((v) => !v)}
+            className={`inline-flex min-h-[40px] items-center gap-1.5 px-4 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
+          >
+            <UserPlus className="h-4 w-4" aria-hidden="true" />
+            {showCreateForm ? 'Hide Form' : 'Create Account'}
+          </button>
+        </div>
       </div>
 
       {/* Provisioning Form */}
+      <Collapsible open={showCreateForm}>
       <form
         onSubmit={handleSubmit}
         noValidate
-        className="mt-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-xs"
+        className="mt-5 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6"
       >
         <h2 className="flex items-center gap-2 text-base font-bold text-stone-900">
           <UserPlus className="h-4 w-4 text-emerald-600" aria-hidden="true" />
@@ -386,10 +438,11 @@ export function ManagerUsersPage({ token }) {
           </button>
         </div>
       </form>
+      </Collapsible>
 
       {/* Filter & Search */}
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="overflow-x-auto pb-1">
+        <div className="max-w-full overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <GlassSegmented
             ariaLabel="Filter users by role"
             size="sm"
@@ -425,58 +478,193 @@ export function ManagerUsersPage({ token }) {
           <p className="mt-2 text-sm text-stone-600">No matching accounts found.</p>
         </div>
       ) : (
-        <div className="mt-4 overflow-x-auto rounded-2xl border border-stone-200 bg-white shadow-xs">
-          <table className="w-full min-w-[680px] text-left text-sm">
-            <thead className="border-b border-stone-200 bg-stone-50 text-xs uppercase tracking-wide text-stone-500">
-              <tr>
-                <th className="px-4 py-3">Student ID</th>
-                <th className="px-4 py-3">Name &amp; Email</th>
-                <th className="px-4 py-3">Account Type</th>
-                <th className="px-4 py-3">Location / Canteen Bal.</th>
-                <th className="px-4 py-3">Created</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {filteredUsers.map((u) => (
-                <tr key={u.id}>
-                  <td className="px-4 py-3 font-mono text-xs font-semibold text-stone-800">
+        <div className="mt-4 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xs">
+          {/* Mobile & Compact Laptop Stacked Directory Cards */}
+          <ul className="divide-y divide-stone-100 md:grid md:grid-cols-2 md:divide-y-0 md:gap-px md:bg-stone-100 xl:hidden">
+            {filteredUsers.map((u) => (
+              <li key={`um-${u.id}`} className="space-y-2.5 bg-white px-4 py-3.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-stone-900">{u.name}</p>
+                    <p className="truncate text-xs text-stone-500">{u.email}</p>
+                  </div>
+                  <span
+                    className={`inline-flex shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${roleBadgeCls(
+                      u.role,
+                    )}`}
+                  >
+                    {ROLE_LABELS[u.role] || u.role}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600">
+                  <span className="font-mono font-semibold text-stone-700">
                     {u.student_id || `USR-${u.id}`}
-                  </td>
-                  <td className="px-4 py-3">
-                    <p className="font-semibold text-stone-900">{u.name}</p>
-                    <p className="text-xs text-stone-500">{u.email}</p>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${roleBadgeCls(
-                        u.role,
-                      )}`}
-                    >
-                      {ROLE_LABELS[u.role] || u.role}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-xs tabular-nums text-stone-700">
+                  </span>
+                  <span className="tabular-nums">
                     {u.role === 'day_scholar' ? (
-                      <span className="font-semibold text-emerald-800">
+                      <strong className="text-emerald-800">
                         {formatRupeesFromPaise(u.canteen_balance_paise)}
                         {u.canteen_frozen ? ' (Frozen)' : ''}
-                      </span>
+                      </strong>
                     ) : u.hostel_block ? (
                       `${u.hostel_block}${u.room_no ? ` · ${u.room_no}` : ''}`
                     ) : (
                       '—'
                     )}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-stone-500">
-                    {formatTimestamp(u.created_at)}
-                  </td>
+                  </span>
+                </div>
+                {u.role !== 'manager' ? (
+                  <div className="grid grid-cols-3 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setEditingUser(u)}
+                      className={`inline-flex min-h-[38px] items-center justify-center gap-1 px-2 text-xs font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
+                    >
+                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setResettingUser(u)}
+                      className={`inline-flex min-h-[38px] items-center justify-center gap-1 px-2 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
+                    >
+                      <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                      Password
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeletingUser(u)}
+                      className={`inline-flex min-h-[38px] items-center justify-center gap-1 px-2 text-xs font-semibold ${SEMANTIC_RED_BTN_CLS}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Delete
+                    </button>
+                  </div>
+                ) : (
+                  <p className="inline-flex items-center gap-1 pt-0.5 text-[11px] font-medium text-stone-400">
+                    <Lock className="h-3 w-3" aria-hidden="true" />
+                    Protected manager account
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+
+          {/* Desktop Directory Table */}
+          <div className="hidden overflow-x-auto xl:block">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-stone-200 bg-stone-50 text-xs uppercase tracking-wide text-stone-500">
+                <tr>
+                  <th className="px-4 py-3">Student ID</th>
+                  <th className="px-4 py-3">Name &amp; Email</th>
+                  <th className="px-4 py-3">Type</th>
+                  <th className="px-4 py-3">Location / Bal.</th>
+                  <th className="hidden px-4 py-3 xl:table-cell">Created</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {filteredUsers.map((u) => (
+                  <tr key={u.id} className="hover:bg-stone-50/50">
+                    <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-stone-800">
+                      {u.student_id || `USR-${u.id}`}
+                    </td>
+                    <td className="px-4 py-3">
+                      <p className="font-semibold text-stone-900">{u.name}</p>
+                      <p className="text-xs text-stone-500">{u.email}</p>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      <span
+                        className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${roleBadgeCls(
+                          u.role,
+                        )}`}
+                      >
+                        {ROLE_LABELS[u.role] || u.role}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-stone-700">
+                      {u.role === 'day_scholar' ? (
+                        <span className="font-semibold text-emerald-800">
+                          {formatRupeesFromPaise(u.canteen_balance_paise)}
+                          {u.canteen_frozen ? ' (Frozen)' : ''}
+                        </span>
+                      ) : u.hostel_block ? (
+                        `${u.hostel_block}${u.room_no ? ` · ${u.room_no}` : ''}`
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td className="hidden whitespace-nowrap px-4 py-3 text-xs text-stone-500 xl:table-cell">
+                      {formatTimestamp(u.created_at)}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right">
+                      {u.role !== 'manager' ? (
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setEditingUser(u)}
+                            aria-label={`Edit details for ${u.name}`}
+                            className={`inline-flex min-h-[34px] items-center gap-1 px-2.5 text-xs font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setResettingUser(u)}
+                            aria-label={`Reset password for ${u.name}`}
+                            className={`inline-flex min-h-[34px] items-center gap-1 px-2.5 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
+                          >
+                            <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                            Password
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeletingUser(u)}
+                            aria-label={`Delete account for ${u.name}`}
+                            title={`Delete ${u.name}`}
+                            className={`inline-flex h-[34px] w-[34px] items-center justify-center ${SEMANTIC_RED_BTN_CLS}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-stone-50 px-2.5 py-1 text-[11px] font-medium text-stone-500">
+                          <Lock className="h-3 w-3" aria-hidden="true" />
+                          Protected
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
       </div>
+
+      {editingUser && (
+        <EditUserModal
+          user={editingUser}
+          onSave={handleUpdateUser}
+          onClose={() => setEditingUser(null)}
+        />
+      )}
+      {resettingUser && (
+        <ResetUserPasswordModal
+          user={resettingUser}
+          onReset={handleResetPassword}
+          onClose={() => setResettingUser(null)}
+        />
+      )}
+      {deletingUser && (
+        <DeleteUserModal
+          user={deletingUser}
+          onConfirm={handleDeleteUser}
+          onClose={() => setDeletingUser(null)}
+        />
+      )}
     </div>
   );
 }

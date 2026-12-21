@@ -109,7 +109,7 @@ function MealStatusToggle({ mealType, isEating, locked, isUpdating, onEat, onSki
         disabled={locked || isUpdating}
         aria-pressed={isEating}
         onClick={onEat}
-        className={`pw-press relative z-10 min-h-[34px] rounded-full border border-transparent px-3.5 text-xs font-semibold ${
+        className={`pw-press relative z-10 min-h-[38px] rounded-full border border-transparent px-3.5 text-xs font-semibold sm:min-h-[34px] ${
           locked
             ? isEating
               ? 'cursor-not-allowed text-stone-500'
@@ -127,7 +127,7 @@ function MealStatusToggle({ mealType, isEating, locked, isUpdating, onEat, onSki
         disabled={locked || isUpdating}
         aria-pressed={!isEating}
         onClick={onSkip}
-        className={`pw-press relative z-10 min-h-[34px] rounded-full border border-transparent px-3.5 text-xs font-semibold ${
+        className={`pw-press relative z-10 min-h-[38px] rounded-full border border-transparent px-3.5 text-xs font-semibold sm:min-h-[34px] ${
           locked
             ? !isEating
               ? 'cursor-not-allowed text-stone-500'
@@ -316,20 +316,20 @@ export function MealCard({
       </Collapsible>
 
       <div
-        className={`mt-4 flex flex-wrap items-center gap-3 border-t border-stone-200/60 pt-3.5 ${
-          locked ? 'justify-end' : 'justify-between'
+        className={`mt-4 flex flex-col gap-2.5 border-t border-stone-200/60 pt-3.5 xl:flex-row xl:flex-wrap xl:items-center ${
+          locked ? 'xl:justify-end' : 'xl:justify-between'
         }`}
       >
         {!locked && (
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/25 bg-amber-500/[0.09] px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider tabular-nums text-amber-800 backdrop-blur-sm">
-              <Clock className="h-3 w-3" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/25 bg-amber-500/[0.09] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider tabular-nums text-amber-800 backdrop-blur-sm">
+              <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
               {countdown.label}
             </span>
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 xl:justify-end">
           <button
             type="button"
             disabled={expired}

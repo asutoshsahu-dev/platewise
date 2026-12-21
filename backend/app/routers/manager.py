@@ -329,6 +329,14 @@ def get_prep_summary(
     total_students = int(
         db.execute(select(func.count(User.id)).where(User.role == "student")).scalar_one()
     )
+    confirmed_eating_count = int(
+        db.execute(
+            select(func.count(MealPreference.id)).where(
+                MealPreference.meal_id == meal_id,
+                MealPreference.status == "eating",
+            )
+        ).scalar_one()
+    )
     skipped_count = int(
         db.execute(
             select(func.count(MealPreference.id)).where(
@@ -337,6 +345,7 @@ def get_prep_summary(
             )
         ).scalar_one()
     )
+    not_responded_count = max(0, total_students - confirmed_eating_count - skipped_count)
     eating_count = max(0, total_students - skipped_count)
     active_guest_passes = int(
         db.execute(
@@ -376,17 +385,21 @@ def get_prep_summary(
         ).scalar_one()
     )
     plates_to_cook = eating_count + active_guest_passes + used_guest_passes
+    confirmed_plates_to_prepare = confirmed_eating_count + active_guest_passes + used_guest_passes
     unclaimed_plates = max(0, plates_to_cook - checked_in_count)
     return PrepSummaryResponse(
         meal_id=meal_id,
         total_students=total_students,
         eating_count=eating_count,
+        confirmed_eating_count=confirmed_eating_count,
+        not_responded_count=not_responded_count,
         skipped_count=skipped_count,
         guest_passes_count=active_guest_passes,
         used_guest_passes_count=used_guest_passes,
         active_transfers_count=active_transfers,
         used_transfers_count=used_transfers,
         plates_to_cook=plates_to_cook,
+        confirmed_plates_to_prepare=confirmed_plates_to_prepare,
         checked_in_count=checked_in_count,
         unclaimed_plates=unclaimed_plates,
         seconds_until_end=seconds_until_end,

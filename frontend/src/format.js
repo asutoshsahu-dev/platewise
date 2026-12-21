@@ -1,7 +1,7 @@
 export function formatRupeesFromPaise(paise, { showSign = false } = {}) {
   const num = Number(paise || 0);
   const abs = Math.abs(num);
-  const rupees = Math.floor(abs / 100);
+  const rupees = Math.floor(abs / 100).toLocaleString('en-IN');
   const rem = String(abs % 100).padStart(2, '0');
   if (num < 0) return `-₹${rupees}.${rem}`;
   if (showSign && num > 0) return `+₹${rupees}.${rem}`;
@@ -261,8 +261,28 @@ export function formatTimeWindow(startsAt, endsAt) {
 }
 
 export function formatShortDate(dateStr) {
-  const dt = new Date(`${dateStr}T00:00:00`);
-  return dt.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  if (!dateStr) return '—';
+  const dt = new Date(`${dateStr}T00:00:00+05:30`);
+  if (Number.isNaN(dt.getTime())) return String(dateStr);
+  return dt.toLocaleDateString('en-IN', {
+    timeZone: IST_TIMEZONE,
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+export function formatCompactDayLabel(dateStr, nowMs = Date.now()) {
+  const todayKey = getIstDateStr(0, nowMs);
+  const tomorrowKey = getIstDateStr(1, nowMs);
+  if (dateStr === todayKey) return 'Today';
+  if (dateStr === tomorrowKey) return 'Tomorrow';
+  const dt = new Date(`${dateStr}T00:00:00+05:30`);
+  return dt.toLocaleDateString('en-IN', {
+    timeZone: IST_TIMEZONE,
+    weekday: 'short',
+    day: 'numeric',
+  });
 }
 
 export function formatTimestamp(isoString) {

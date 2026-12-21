@@ -162,7 +162,7 @@ def list_upcoming_meals(
                 active_transfer_code=tr.transfer_code if tr is not None else None,
                 active_transfer_to_name=recipient_names.get(tr.to_user_id) if tr is not None else None,
                 active_transfer_status=tr.status if tr is not None else None,
-                qr_token=create_meal_qr_token(current_user.id, meal.id),
+                qr_token=create_meal_qr_token(current_user.id, meal.id, now_utc=effective_now),
             )
         )
     return result

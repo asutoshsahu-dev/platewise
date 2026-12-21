@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ChefHat, Plus, Wallet } from 'lucide-react';
+import { ChefHat, Plus, RefreshCw, Wallet } from 'lucide-react';
 import { api } from '../api';
+import { Collapsible } from '../components/Collapsible';
 import {
+  GLASS_NEUTRAL_BTN_CLS,
   GlassChips,
   GlassSegmented,
   SEMANTIC_GREEN_SUBMIT_CLS,
@@ -20,10 +22,20 @@ const SLOT_CHIPS = [
   { value: 'dinner', label: 'Dinner' },
 ];
 
-export function SpecialRequestsPage({ token, user, onNotificationsChange }) {
+export function SpecialRequestsPage({
+  token,
+  user,
+  sectionParam = '',
+  onSectionChange,
+  onBalanceChange,
+  onNotificationsChange,
+}) {
   const { showToast } = useToast();
   const isManager = user.role === 'manager';
-  const [section, setSection] = useState('dishes');
+  const [section, setSection] = useState(
+    isManager && sectionParam === 'topups' ? 'topups' : 'dishes',
+  );
+  const [showForm, setShowForm] = useState(false);
   const [requests, setRequests] = useState([]);
   const [walletBalance, setWalletBalance] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -37,20 +49,36 @@ export function SpecialRequestsPage({ token, user, onNotificationsChange }) {
   });
   const [submitting, setSubmitting] = useState(false);
 
+  useEffect(() => {
+    if (!isManager) return;
+    if (sectionParam === 'topups' || sectionParam === 'dishes') {
+      setSection(sectionParam);
+    }
+  }, [isManager, sectionParam]);
+
+  const changeSection = (next) => {
+    setSection(next);
+    onSectionChange?.(next);
+  };
+
   const loadData = useCallback(async () => {
     try {
       const reqList = await api.getSpecialRequests(token);
       setRequests(reqList);
+      if (!isManager && reqList.length === 0) {
+        setShowForm(true);
+      }
       if (!isManager) {
         const wallet = await api.getWallet(token);
         setWalletBalance(wallet.balance_paise);
+        onBalanceChange?.(wallet.balance_paise);
       }
     } catch (err) {
       showToast({ tone: 'rose', text: err.message || 'Failed to load requests.' });
     } finally {
       setLoading(false);
     }
-  }, [token, isManager, showToast]);
+  }, [token, isManager, showToast, onBalanceChange]);
 
   useEffect(() => {
     loadData();
@@ -67,6 +95,7 @@ export function SpecialRequestsPage({ token, user, onNotificationsChange }) {
         notes: form.notes.trim() || null,
       });
       setForm((p) => ({ ...p, dishName: '', notes: '' }));
+      setShowForm(false);
       showToast({ tone: 'emerald', text: 'Request sent for manager approval.' });
       await loadData();
       onNotificationsChange?.();
@@ -91,48 +120,78 @@ export function SpecialRequestsPage({ token, user, onNotificationsChange }) {
     }
   };
 
+  const pendingDishCount = requests.filter(
+    (r) => r.status === 'pending_approval' || r.status === 'paid',
+  ).length;
+
   return (
     <div
-      className={`mx-auto px-4 py-8 pb-24 xl:pb-12 ${isManager ? 'max-w-6xl sm:px-6' : 'max-w-4xl'}`}
+      className={`mx-auto px-4 py-6 sm:px-6 lg:px-8 lg:py-8 ${isManager ? 'max-w-6xl' : 'max-w-5xl'}`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
             Special Meal Requests
           </h1>
-          <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
-            Request off-menu dishes. Auto-refunded if unserved.
+          <p className="mt-1 text-sm text-stone-600">
+            Request off-menu dishes. Automatically refunded if the kitchen cannot prepare it.
           </p>
         </div>
 
-        {!isManager && walletBalance != null && (
-          <span className="relative inline-flex min-h-[40px] shrink-0 items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full border border-stone-200/80 bg-white/80 px-4 text-sm font-bold tabular-nums text-stone-900 backdrop-blur-md transition-colors duration-200 hover:border-emerald-500/35 hover:bg-emerald-500/12 hover:text-emerald-800">
-            {balanceFlash.direction && (
-              <span
-                key={balanceFlash.key}
-                aria-hidden="true"
-                className={`pw-flash-ring absolute inset-0 rounded-full border-2 ${
-                  balanceFlash.direction === 'up'
-                    ? 'pw-flash-up border-emerald-500/70 bg-emerald-500/15'
-                    : 'pw-flash-down border-rose-500/70 bg-rose-500/15'
-                }`}
-              />
-            )}
-            <Wallet className="relative h-4 w-4 text-stone-500" aria-hidden="true" />
-            <span className="relative">Wallet · {formatRupeesFromPaise(walletBalance)}</span>
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {!isManager && walletBalance != null && (
+            <span className="relative inline-flex min-h-[40px] shrink-0 items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full border border-stone-200/80 bg-white/80 px-4 text-sm font-bold tabular-nums text-stone-900 backdrop-blur-md">
+              {balanceFlash.direction && (
+                <span
+                  key={balanceFlash.key}
+                  aria-hidden="true"
+                  className={`pw-flash-ring absolute inset-0 rounded-full border-2 ${
+                    balanceFlash.direction === 'up'
+                      ? 'pw-flash-up border-emerald-500/70 bg-emerald-500/15'
+                      : 'pw-flash-down border-rose-500/70 bg-rose-500/15'
+                  }`}
+                />
+              )}
+              <Wallet className="relative h-4 w-4 text-emerald-600" aria-hidden="true" />
+              <span className="relative">{formatRupeesFromPaise(walletBalance)}</span>
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={loadData}
+            aria-label="Refresh requests"
+            className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+          </button>
+          {!isManager && (
+            <button
+              type="button"
+              onClick={() => setShowForm((v) => !v)}
+              className={`inline-flex min-h-[40px] items-center gap-1.5 px-4 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {showForm ? 'Hide Form' : 'New Request'}
+            </button>
+          )}
+        </div>
       </div>
 
       {isManager && (
-        <div className="mt-5">
+        <div className="mt-5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <GlassSegmented
             ariaLabel="Requests and wallet top-up tabs"
             value={section}
-            onChange={setSection}
+            onChange={changeSection}
+            nowrap
             options={[
-              { value: 'dishes', label: 'Special Dishes', icon: ChefHat },
-              { value: 'topups', label: 'Top-Up Approvals', icon: Wallet },
+              {
+                value: 'dishes',
+                label: pendingDishCount > 0 ? `Special Dishes (${pendingDishCount})` : 'Special Dishes',
+                mobileLabel: pendingDishCount > 0 ? `Dishes (${pendingDishCount})` : 'Dishes',
+                icon: ChefHat,
+              },
+              { value: 'topups', label: 'Top-Up Approvals', mobileLabel: 'Top-Ups', icon: Wallet },
             ]}
           />
         </div>
@@ -144,14 +203,15 @@ export function SpecialRequestsPage({ token, user, onNotificationsChange }) {
         ) : (
           <>
             {!isManager && (
-              <form
-                onSubmit={handleCreate}
-                className="mt-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-xs transition-colors duration-200 hover:border-stone-300"
-              >
-                <h2 className="flex items-center gap-2 text-base font-bold text-stone-900">
-                  <Plus className="h-4 w-4 text-stone-500" aria-hidden="true" />
-                  Request a Special Dish
-                </h2>
+              <Collapsible open={showForm}>
+                <form
+                  onSubmit={handleCreate}
+                  className="mt-5 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6"
+                >
+                  <h2 className="flex items-center gap-2 text-base font-bold text-stone-900">
+                    <Plus className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                    Request a Special Dish
+                  </h2>
                 <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label htmlFor="sr-dish" className="block text-xs font-medium text-stone-600">
@@ -210,6 +270,7 @@ export function SpecialRequestsPage({ token, user, onNotificationsChange }) {
                   </button>
                 </div>
               </form>
+              </Collapsible>
             )}
 
             {loading ? (

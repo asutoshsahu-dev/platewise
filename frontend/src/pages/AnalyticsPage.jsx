@@ -44,10 +44,17 @@ export function AnalyticsPage({ token }) {
       ]);
       setForecast(fc);
       setAnalytics(an);
-      setMeals(mealList);
+      const sortedPastFirst = [...mealList].sort((a, b) => {
+        const now = Date.now();
+        const aPast = new Date(a.ends_at).getTime() <= now ? 0 : 1;
+        const bPast = new Date(b.ends_at).getTime() <= now ? 0 : 1;
+        if (aPast !== bPast) return aPast - bPast;
+        return new Date(b.starts_at).getTime() - new Date(a.starts_at).getTime();
+      });
+      setMeals(sortedPastFirst);
       setWasteForm((prev) => ({
         ...prev,
-        mealId: prev.mealId || String(mealList[0]?.id ?? ''),
+        mealId: prev.mealId || String(sortedPastFirst[0]?.id ?? ''),
       }));
     } catch (err) {
       setError(err.message || 'Failed to load analytics.');
@@ -94,14 +101,14 @@ export function AnalyticsPage({ token }) {
   }));
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
             Forecast &amp; Waste Analytics
           </h1>
-          <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
-            Demand forecast, no-show buffers, and waste trends.
+          <p className="mt-1 text-sm text-stone-600">
+            Demand forecast, no-show buffers, and post-meal waste trends.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -181,7 +188,7 @@ export function AnalyticsPage({ token }) {
           </section>
 
           <section className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-xs transition-colors duration-200 hover:border-stone-300">
+            <div className="min-w-0 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6">
               <h2 className="text-lg font-semibold text-stone-900">7-Day Demand Forecast</h2>
               <p className="mt-1 text-xs leading-relaxed text-stone-600">
                 Predicted plates vs. full hostel capacity.
@@ -229,7 +236,7 @@ export function AnalyticsPage({ token }) {
               </div>
             </div>
 
-            <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-xs transition-colors duration-200 hover:border-stone-300">
+            <div className="min-w-0 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6">
               <h2 className="text-lg font-semibold text-stone-900">Food Waste Trend (%)</h2>
               <p className="mt-1 text-xs leading-relaxed text-stone-600">
                 Leftover weight share of cooked food.
@@ -281,8 +288,36 @@ export function AnalyticsPage({ token }) {
                   Auto-trims prep using recent QR no-show rates (capped at 20%).
                 </p>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[680px] text-left text-xs">
+              {/* Mobile Stacked Buffer Cards */}
+              <ul className="divide-y divide-stone-100 md:hidden">
+                {forecast.slice(0, 8).map((item) => (
+                  <li key={`bm-${item.meal_id}`} className="space-y-1.5 px-4 py-3.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-stone-900">
+                        {formatShortDate(item.meal_date)} · {formatMealType(item.meal_type)}
+                      </span>
+                      <span
+                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                          item.recommended_buffer_pct > 0
+                            ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
+                            : 'border-stone-200/70 bg-stone-900/[0.04] text-stone-600'
+                        }`}
+                      >
+                        {item.recommended_buffer_pct > 0
+                          ? `-${item.recommended_buffer_pct}% trim`
+                          : '0% trim'}
+                      </span>
+                    </div>
+                    <p className="tabular-nums text-stone-700">
+                      Booked <strong>{item.booked_baseline_plates}</strong> → Safe Prep{' '}
+                      <strong>{item.safe_prep_plates}</strong> plates · {item.historical_no_show_pct}% no-show
+                    </p>
+                    <p className="text-stone-500">{item.buffer_suggestion}</p>
+                  </li>
+                ))}
+              </ul>
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full text-left text-xs">
                   <thead className="border-b border-stone-100 text-[11px] uppercase tracking-wider text-stone-500">
                     <tr>
                       <th className="px-4 py-2.5 font-semibold">Meal</th>
@@ -373,9 +408,11 @@ export function AnalyticsPage({ token }) {
                     ariaLabel="Meal for waste log"
                     value={String(wasteForm.mealId ?? '')}
                     onChange={(val) => setWasteForm((p) => ({ ...p, mealId: val }))}
-                    options={meals.slice(0, 30).map((m) => ({
+                    options={meals.slice(0, 40).map((m) => ({
                       value: String(m.id),
-                      label: `${formatShortDate(m.meal_date)} · ${formatMealType(m.meal_type)}`,
+                      label: `${formatShortDate(m.meal_date)} · ${formatMealType(m.meal_type)}${
+                        new Date(m.ends_at).getTime() <= Date.now() ? '' : ' (upcoming)'
+                      }`,
                     }))}
                     className="mt-1"
                   />

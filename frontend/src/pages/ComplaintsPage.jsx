@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronDown, HeartPulse, Plus, Scale, ShieldAlert } from 'lucide-react';
+import { ChevronDown, HeartPulse, Plus, RefreshCw, Scale, ShieldAlert } from 'lucide-react';
 import { api } from '../api';
 import { Collapsible } from '../components/Collapsible';
 import { ComplaintCard } from '../components/ComplaintCard';
 import { EscalationContactsPanel } from '../components/EscalationContactsPanel';
 import {
+  GLASS_NEUTRAL_BTN_CLS,
   GlassChips,
   GlassSegmented,
   GlassSelect,
@@ -30,10 +31,27 @@ const SEVERITY_CHIPS = [
   { value: 'urgent', label: 'Urgent', tone: 'rose' },
 ];
 
-export function ComplaintsPage({ token, user, onNotificationsChange }) {
+const STATUS_FILTER_CHIPS = [
+  { value: 'all', label: 'All' },
+  { value: 'open', label: 'Active', tone: 'amber' },
+  { value: 'overdue', label: 'Escalated', tone: 'rose' },
+  { value: 'resolved', label: 'Resolved', tone: 'emerald' },
+];
+
+export function ComplaintsPage({
+  token,
+  user,
+  sectionParam = '',
+  onSectionChange,
+  onNotificationsChange,
+}) {
   const { showToast } = useToast();
   const isManager = user.role === 'manager';
-  const [section, setSection] = useState('complaints');
+  const [section, setSection] = useState(
+    ['complaints', 'care', 'rules'].includes(sectionParam) ? sectionParam : 'complaints',
+  );
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [showForm, setShowForm] = useState(false);
   const [showEscalation, setShowEscalation] = useState(isManager);
   const [contacts, setContacts] = useState(null);
   const [charter, setCharter] = useState(null);
@@ -49,6 +67,17 @@ export function ComplaintsPage({ token, user, onNotificationsChange }) {
   });
   const [submitting, setSubmitting] = useState(false);
 
+  useEffect(() => {
+    if (['complaints', 'care', 'rules'].includes(sectionParam)) {
+      setSection(sectionParam);
+    }
+  }, [sectionParam]);
+
+  const changeSection = (next) => {
+    setSection(next);
+    onSectionChange?.(next);
+  };
+
   const loadData = useCallback(async () => {
     try {
       const [contactData, list, charterData, guideData] = await Promise.all([
@@ -59,6 +88,9 @@ export function ComplaintsPage({ token, user, onNotificationsChange }) {
       ]);
       setContacts(contactData);
       setComplaints(list);
+      if (!isManager && list.length === 0) {
+        setShowForm(true);
+      }
       setCharter(charterData);
       setMedicalGuide(guideData);
     } catch (err) {
@@ -66,7 +98,7 @@ export function ComplaintsPage({ token, user, onNotificationsChange }) {
     } finally {
       setLoading(false);
     }
-  }, [token, showToast]);
+  }, [token, isManager, showToast]);
 
   useEffect(() => {
     loadData();
@@ -83,6 +115,7 @@ export function ComplaintsPage({ token, user, onNotificationsChange }) {
         description: form.description.trim(),
       });
       setForm({ category: 'food_quality', severity: 'normal', title: '', description: '' });
+      setShowForm(false);
       showToast({ tone: 'emerald', text: 'Complaint filed and mess team notified.' });
       await loadData();
       onNotificationsChange?.();
@@ -113,28 +146,65 @@ export function ComplaintsPage({ token, user, onNotificationsChange }) {
     }
   };
 
+  const filteredComplaints = complaints.filter((c) => {
+    if (statusFilter === 'open') {
+      return ['open', 'in_review', 'action_taken'].includes(c.status);
+    }
+    if (statusFilter === 'overdue') {
+      return c.is_overdue || c.status.startsWith('escalated_');
+    }
+    if (statusFilter === 'resolved') {
+      return c.status === 'resolved';
+    }
+    return true;
+  });
+
   return (
     <div
-      className={`mx-auto px-4 py-8 pb-24 xl:pb-12 ${isManager ? 'max-w-6xl sm:px-6' : 'max-w-4xl'}`}
+      className={`mx-auto px-4 py-6 sm:px-6 lg:px-8 lg:py-8 ${isManager ? 'max-w-6xl' : 'max-w-5xl'}`}
     >
-      <div>
-        <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
-          Complaints &amp; Support
-        </h1>
-        <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
-          Report food quality, hygiene, or service issues.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
+            Complaints &amp; Support
+          </h1>
+          <p className="mt-1 text-sm text-stone-600">
+            Report food quality or hygiene issues, request sick-care, or contact wardens.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={loadData}
+            aria-label="Refresh complaints"
+            className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+          </button>
+          {!isManager && section === 'complaints' && (
+            <button
+              type="button"
+              onClick={() => setShowForm((v) => !v)}
+              className={`inline-flex min-h-[40px] items-center gap-1.5 px-4 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {showForm ? 'Hide Form' : 'File Complaint'}
+            </button>
+          )}
+        </div>
       </div>
 
-      <div className="mt-5 mb-2 overflow-x-auto pb-1">
+      <div className="mt-5 mb-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <GlassSegmented
           ariaLabel="Complaints and welfare sections"
           value={section}
-          onChange={setSection}
+          onChange={changeSection}
+          nowrap
           options={[
-            { value: 'complaints', label: 'Complaints', icon: ShieldAlert },
-            { value: 'care', label: 'Missed Meal & Care', icon: HeartPulse },
-            { value: 'rules', label: 'Charter & Stats', icon: Scale },
+            { value: 'complaints', label: 'Complaints', mobileLabel: 'Issues', icon: ShieldAlert },
+            { value: 'care', label: 'Missed Meal & Care', mobileLabel: 'Care', icon: HeartPulse },
+            { value: 'rules', label: 'Charter & Stats', mobileLabel: 'Charter', icon: Scale },
           ]}
         />
       </div>
@@ -153,16 +223,15 @@ export function ComplaintsPage({ token, user, onNotificationsChange }) {
           <StrictCharterSection token={token} isManager={isManager} charter={charter} />
         ) : (
           <>
-            {/* Complaint form right at the top above the fold */}
-            {!isManager && (
-              <form
-                onSubmit={handleSubmit}
-                className="mt-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-xs transition-colors duration-200 hover:border-stone-300"
-              >
-                <h2 className="flex items-center gap-2 text-base font-bold text-stone-900">
-                  <Plus className="h-4 w-4 text-stone-500" aria-hidden="true" />
-                  File a Mess Complaint
-                </h2>
+            {!isManager && showForm && (
+                <form
+                  onSubmit={handleSubmit}
+                  className="animate-fade-in-up mt-5 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6"
+                >
+                  <h2 className="flex items-center gap-2 text-base font-bold text-stone-900">
+                    <Plus className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                    File a Mess Complaint
+                  </h2>
                 <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label htmlFor="cmp-cat" className="block text-xs font-medium text-stone-600">
@@ -269,16 +338,35 @@ export function ComplaintsPage({ token, user, onNotificationsChange }) {
               </div>
             )}
 
+            {complaints.length > 0 && (
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
+                <GlassChips
+                  ariaLabel="Filter complaints by status"
+                  value={statusFilter}
+                  onChange={setStatusFilter}
+                  size="sm"
+                  options={STATUS_FILTER_CHIPS}
+                />
+                <span className="text-xs font-medium tabular-nums text-stone-500">
+                  {filteredComplaints.length} of {complaints.length}
+                </span>
+              </div>
+            )}
+
             {loading ? (
               <ListCardsSkeleton count={2} />
-            ) : complaints.length === 0 ? (
+            ) : filteredComplaints.length === 0 ? (
               <div className="mt-5 rounded-2xl border border-stone-200 bg-white p-10 text-center">
                 <ShieldAlert className="mx-auto h-10 w-10 text-stone-400" aria-hidden="true" />
-                <p className="mt-2 text-sm text-stone-600">No complaints yet.</p>
+                <p className="mt-2 text-sm text-stone-600">
+                  {complaints.length === 0
+                    ? 'No complaints yet.'
+                    : 'No complaints match this filter.'}
+                </p>
               </div>
             ) : (
-              <div className="mt-6 space-y-5">
-                {complaints.map((complaint) => (
+              <div className="mt-5 space-y-5">
+                {filteredComplaints.map((complaint) => (
                   <ComplaintCard
                     key={complaint.id}
                     complaint={complaint}

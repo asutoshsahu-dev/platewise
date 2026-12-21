@@ -48,25 +48,35 @@ export function NotificationBell({
     if (!item.is_read) onMarkRead?.(item.id);
     if (item.notif_type === 'meal_confirmation_nudge') {
       onNavigate?.('meals');
+    } else if (
+      item.notif_type === 'meal_transfer_received' ||
+      item.notif_type === 'meal_transfer_cancelled'
+    ) {
+      onNavigate?.('qr');
+    } else if (item.notif_type === 'surplus_alert_sent') {
+      onNavigate?.('prep');
+    } else if (item.notif_type === 'canteen_scan' || item.notif_type === 'canteen_shared_used') {
+      onNavigate?.('transactions');
     } else if (item.notif_type.startsWith('canteen_')) {
       onNavigate?.('pass');
     } else if (item.notif_type.startsWith('poll_')) {
       onNavigate?.('polls');
     } else if (item.notif_type === 'wallet_topup_requested') {
-      onNavigate?.('requests');
+      onNavigate?.('requests', { section: 'topups' });
     } else if (
       item.notif_type === 'wallet_topup_approved' ||
       item.notif_type === 'wallet_topup_rejected'
     ) {
       onNavigate?.('wallet');
     } else if (item.notif_type.startsWith('special_request_')) {
-      onNavigate?.('requests');
+      onNavigate?.('requests', { section: 'dishes' });
     } else if (
-      item.notif_type.startsWith('complaint_') ||
       item.notif_type.startsWith('care_request_') ||
       item.notif_type === 'student_unwell_skip'
     ) {
-      onNavigate?.('complaints');
+      onNavigate?.('complaints', { section: 'care' });
+    } else if (item.notif_type.startsWith('complaint_')) {
+      onNavigate?.('complaints', { section: 'complaints' });
     }
     setOpen(false);
   };

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 const EXIT_MS = 160;
 
@@ -51,7 +52,7 @@ export function ModalShell({
     };
   }, [requestClose]);
 
-  return (
+  const dialog = (
     <div
       role="dialog"
       aria-modal="true"
@@ -73,4 +74,6 @@ export function ModalShell({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(dialog, document.body) : dialog;
 }

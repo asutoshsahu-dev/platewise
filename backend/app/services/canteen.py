@@ -136,7 +136,7 @@ def topup_canteen_balance(
             raise ForbiddenError("Canteen wallet top-ups are restricted to Day Scholars.")
 
         user.canteen_balance_paise += amount_paise
-        cleaned_note = (note or "").strip() or "Canteen QR Pass top-up (sandbox)"
+        cleaned_note = (note or "").strip() or "Canteen QR Pass top-up"
         db.add(
             CanteenTransaction(
                 user_id=user.id,

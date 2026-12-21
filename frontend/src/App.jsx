@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   CalendarDays,
@@ -16,11 +16,14 @@ import {
 } from 'lucide-react';
 import { api } from './api';
 import { AccountModal } from './components/AccountModal';
+import { DesktopSidebar } from './components/DesktopSidebar';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { MealQrModal } from './components/MealQrModal';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { Navbar } from './components/Navbar';
 import { useAuth } from './context/AuthContext';
 import { useToast } from './context/ToastContext';
+import { useAppRoute } from './hooks/useAppRoute';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { ComplaintsPage } from './pages/ComplaintsPage';
 import { CounterScanner } from './pages/CounterScanner';
@@ -38,15 +41,16 @@ import { WalletPage } from './pages/WalletPage';
 export default function App() {
   const { user, token, isAuthenticated, updateUser, logout } = useAuth();
   const { showToast } = useToast();
-  const [studentTab, setStudentTab] = useState('meals');
-  const [dayScholarTab, setDayScholarTab] = useState('pass');
-  const [managerTab, setManagerTab] = useState('prep');
+  const { tab: activeTab, section: activeSection, navigate, setSectionParam } = useAppRoute(
+    isAuthenticated && user ? user.role : null,
+  );
   const [scannerMealId, setScannerMealId] = useState(null);
   const [qrModalMeal, setQrModalMeal] = useState(null);
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [mealRefreshKey, setMealRefreshKey] = useState(0);
-  const [mealBannerNotice, setMealBannerNotice] = useState(null);
   const [notifications, setNotifications] = useState({ unread_count: 0, items: [] });
+  const [liveBalancePaise, setLiveBalancePaise] = useState(null);
+  const [canteenStatus, setCanteenStatus] = useState(null);
 
   const loadNotifications = useCallback(async () => {
     if (!token) return;
@@ -57,15 +61,47 @@ export default function App() {
     }
   }, [token]);
 
+  const loadSidebarBalance = useCallback(async () => {
+    if (!token || !user || user.role === 'manager') {
+      setLiveBalancePaise(null);
+      setCanteenStatus(null);
+      return;
+    }
+    try {
+      if (user.role === 'day_scholar') {
+        const pass = await api.getCanteenPass(token);
+        setLiveBalancePaise(pass.balance_paise);
+        setCanteenStatus(pass.pass_status);
+      } else {
+        const wallet = await api.getWallet(token);
+        setLiveBalancePaise(wallet.balance_paise);
+        setCanteenStatus(null);
+      }
+    } catch {
+      // Non-critical sidebar balance prefetch.
+    }
+  }, [token, user]);
+
   useEffect(() => {
     if (!token) {
       setNotifications({ unread_count: 0, items: [] });
+      setLiveBalancePaise(null);
+      setCanteenStatus(null);
       return undefined;
     }
     loadNotifications();
+    loadSidebarBalance();
     const timer = setInterval(loadNotifications, 30000);
     return () => clearInterval(timer);
-  }, [token, loadNotifications]);
+  }, [token, loadNotifications, loadSidebarBalance]);
+
+  const handleLogout = useCallback(() => {
+    setShowAccountModal(false);
+    setQrModalMeal(null);
+    setScannerMealId(null);
+    window.history.replaceState(null, '', '/');
+    logout();
+  }, [logout]);
 
   const handleMarkNotifRead = useCallback(
     async (notifId) => {
@@ -89,10 +125,13 @@ export default function App() {
     }
   }, [token, loadNotifications, showToast]);
 
-  const handleOpenScanner = useCallback((mealId) => {
-    setScannerMealId(mealId ?? null);
-    setManagerTab('scanner');
-  }, []);
+  const handleOpenScanner = useCallback(
+    (mealId) => {
+      setScannerMealId(mealId ?? null);
+      navigate('scanner');
+    },
+    [navigate],
+  );
 
   const handleConfirmMealFromBell = useCallback(
     async (mealId, nextStatus, notifId) => {
@@ -101,30 +140,265 @@ export default function App() {
         if (notifId) {
           await api.markNotificationRead(token, notifId).catch(() => {});
         }
-        const notice = {
+        setLiveBalancePaise(res.balance_paise);
+        showToast({
           tone: 'emerald',
           text:
             nextStatus === 'skipped' && res.delta_paise > 0
               ? `Meal skipped. +₹${(res.delta_paise / 100).toFixed(2)} credited.`
               : 'Confirmed — your plate is reserved.',
-        };
-        setMealBannerNotice(notice);
-        showToast(notice);
+        });
         setMealRefreshKey((k) => k + 1);
         await loadNotifications();
-        setStudentTab('meals');
+        navigate('meals');
       } catch (err) {
-        const notice = {
+        showToast({
           tone: 'rose',
           text: err.message || 'Could not update meal status.',
-        };
-        setMealBannerNotice(notice);
-        showToast(notice);
-        setStudentTab('meals');
+        });
+        navigate('meals');
       }
     },
-    [token, loadNotifications, showToast],
+    [token, loadNotifications, showToast, navigate],
   );
+
+  const isManager = user?.role === 'manager';
+  const isDayScholar = user?.role === 'day_scholar';
+
+  const navConfig = useMemo(() => {
+    const items = notifications.items || [];
+    const unreadMealCount = items.filter(
+      (n) => !n.is_read && n.notif_type === 'meal_confirmation_nudge',
+    ).length;
+    const unreadPrepCount = items.filter(
+      (n) => !n.is_read && n.notif_type === 'surplus_alert_sent',
+    ).length;
+    const unreadTransferCount = items.filter(
+      (n) =>
+        !n.is_read &&
+        (n.notif_type === 'meal_transfer_received' || n.notif_type === 'meal_transfer_cancelled'),
+    ).length;
+    const unreadPollCount = items.filter(
+      (n) => !n.is_read && n.notif_type.startsWith('poll_'),
+    ).length;
+    const unreadRequestCount = items.filter(
+      (n) =>
+        !n.is_read &&
+        (n.notif_type.startsWith('special_request_') ||
+          (isManager && n.notif_type === 'wallet_topup_requested')),
+    ).length;
+    const unreadWalletCount = items.filter(
+      (n) =>
+        !n.is_read &&
+        (n.notif_type === 'wallet_topup_approved' || n.notif_type === 'wallet_topup_rejected'),
+    ).length;
+    const unreadCanteenCount = items.filter(
+      (n) => !n.is_read && n.notif_type.startsWith('canteen_'),
+    ).length;
+    const unreadComplaintCount = items.filter(
+      (n) =>
+        !n.is_read &&
+        (n.notif_type.startsWith('complaint_') ||
+          n.notif_type.startsWith('care_request_') ||
+          n.notif_type === 'student_unwell_skip'),
+    ).length;
+
+    if (isManager) {
+      const prep = {
+        id: 'prep',
+        label: 'Prep',
+        navLabel: 'Prep Board',
+        shortLabel: 'Prep',
+        title: 'Kitchen Prep Board',
+        subtitle: 'Live headcounts, student confirmations, and surplus rescue',
+        icon: LayoutDashboard,
+        badge: unreadPrepCount,
+      };
+      const scanner = {
+        id: 'scanner',
+        label: 'Scanner',
+        navLabel: 'QR Scanner',
+        shortLabel: 'Scan',
+        title: 'Counter QR Scanner',
+        subtitle: 'Verify hostel meal QRs, guest passes, and canteen passes',
+        icon: ScanLine,
+      };
+      const polls = {
+        id: 'polls',
+        label: 'Polls',
+        navLabel: 'Dish Polls',
+        shortLabel: 'Polls',
+        title: 'Dish Choice Polls',
+        subtitle: "Manage tomorrow's menu voting and tie-breaks",
+        icon: Vote,
+        badge: unreadPollCount,
+      };
+      const requests = {
+        id: 'requests',
+        label: 'Requests',
+        navLabel: 'Requests & Top-Ups',
+        shortLabel: 'Requests',
+        title: 'Special Requests & Top-Ups',
+        subtitle: 'Approve custom dishes and verify student wallet top-ups',
+        icon: ChefHat,
+        badge: unreadRequestCount,
+      };
+      const complaints = {
+        id: 'complaints',
+        label: 'Complaints',
+        navLabel: 'Complaints & Care',
+        shortLabel: 'Issues',
+        title: 'Complaints & Student Care',
+        subtitle: '7-day SLA tracking, care referrals, and escalation contacts',
+        icon: ShieldAlert,
+        badge: unreadComplaintCount,
+      };
+      const analytics = {
+        id: 'analytics',
+        label: 'Analytics',
+        navLabel: 'Analytics',
+        shortLabel: 'Stats',
+        title: 'Forecast & Waste Analytics',
+        subtitle: 'Demand forecast, no-show buffers, and waste logs',
+        icon: BarChart3,
+      };
+      const menu = {
+        id: 'menu',
+        label: 'Menu',
+        navLabel: 'Menu Schedule',
+        shortLabel: 'Menu',
+        title: 'Menu Manager',
+        subtitle: 'Publish and update 7-day menus, cutoffs, and tags',
+        icon: UtensilsCrossed,
+      };
+      const users = {
+        id: 'users',
+        label: 'Users',
+        navLabel: 'Accounts',
+        shortLabel: 'Users',
+        title: 'Accounts & Provisioning',
+        subtitle: 'Create role-locked Hostel Student and Day Scholar accounts',
+        icon: Users,
+      };
+      return {
+        all: [prep, scanner, polls, requests, complaints, analytics, menu, users],
+        groups: [
+          { label: 'Daily Operations', items: [prep, scanner] },
+          { label: 'Voice & Accountability', items: [polls, requests, complaints] },
+          { label: 'Management', items: [analytics, menu, users] },
+        ],
+        mobilePrimary: [prep, scanner, polls, complaints],
+        mobileOverflow: [requests, analytics, menu, users],
+      };
+    }
+
+    if (isDayScholar) {
+      const pass = {
+        id: 'pass',
+        label: 'Canteen Pass',
+        navLabel: 'Canteen QR Pass',
+        shortLabel: 'My Pass',
+        title: 'Canteen QR Pass',
+        subtitle: 'Scan at the canteen counter and manage your balance',
+        icon: QrCode,
+      };
+      const share = {
+        id: 'share',
+        label: 'Share Pass',
+        navLabel: 'Share Pass',
+        shortLabel: 'Share',
+        title: 'Share Canteen Pass',
+        subtitle: 'Create revocable, spending-capped passes for friends',
+        icon: Share2,
+      };
+      const transactions = {
+        id: 'transactions',
+        label: 'Transactions',
+        navLabel: 'Transactions',
+        shortLabel: 'History',
+        title: 'Canteen Transactions',
+        subtitle: 'Append-only ledger of top-ups and scans',
+        icon: History,
+        badge: unreadCanteenCount,
+      };
+      return {
+        all: [pass, share, transactions],
+        groups: [{ label: 'Canteen', items: [pass, share, transactions] }],
+        mobilePrimary: [pass, share, transactions],
+        mobileOverflow: [],
+      };
+    }
+
+    const meals = {
+      id: 'meals',
+      label: 'Meals',
+      navLabel: 'Meals',
+      shortLabel: 'Meals',
+      title: "Today's Meals",
+      subtitle: 'Toggle Eating or Skipping before cutoff to earn credits',
+      icon: CalendarDays,
+      badge: unreadMealCount,
+    };
+    const qr = {
+      id: 'qr',
+      label: 'My QR',
+      navLabel: 'My Meal QR',
+      shortLabel: 'My QR',
+      title: 'My Meal QR',
+      subtitle: 'Show at the counter or use a transferred pass',
+      icon: QrCode,
+      badge: unreadTransferCount,
+    };
+    const wallet = {
+      id: 'wallet',
+      label: 'Wallet',
+      navLabel: 'Wallet & Passes',
+      shortLabel: 'Wallet',
+      title: 'Wallet & Guest Passes',
+      subtitle: 'Credits ledger, top-up requests, and guest QR passes',
+      icon: Wallet,
+      badge: unreadWalletCount,
+    };
+    const polls = {
+      id: 'polls',
+      label: 'Polls',
+      navLabel: 'Dish Polls',
+      shortLabel: 'Polls',
+      title: 'Dish Choice Polls',
+      subtitle: "Vote on tomorrow's menu between 6:00 PM and 10:00 PM IST",
+      icon: Vote,
+      badge: unreadPollCount,
+    };
+    const requests = {
+      id: 'requests',
+      label: 'Requests',
+      navLabel: 'Special Requests',
+      shortLabel: 'Requests',
+      title: 'Special Meal Requests',
+      subtitle: 'Request custom dishes with auto-refund if unserved',
+      icon: ChefHat,
+      badge: unreadRequestCount,
+    };
+    const complaints = {
+      id: 'complaints',
+      label: 'Complaints',
+      navLabel: 'Complaints & Care',
+      shortLabel: 'Support',
+      title: 'Complaints & Support',
+      subtitle: 'Report issues, request sick-care, and reach wardens',
+      icon: ShieldAlert,
+      badge: unreadComplaintCount,
+    };
+    return {
+      all: [meals, polls, requests, complaints, qr, wallet],
+      groups: [
+        { label: 'Daily Mess', items: [meals, qr, wallet] },
+        { label: 'Community & Care', items: [polls, requests, complaints] },
+      ],
+      mobilePrimary: [meals, polls, qr, wallet],
+      mobileOverflow: [requests, complaints],
+    };
+  }, [notifications.items, isManager, isDayScholar]);
 
   if (!isAuthenticated || !user) {
     return (
@@ -134,174 +408,159 @@ export default function App() {
     );
   }
 
-  const unreadMealCount = notifications.items.filter(
-    (n) => !n.is_read && n.notif_type === 'meal_confirmation_nudge',
-  ).length;
-  const unreadPollCount = notifications.items.filter(
-    (n) => !n.is_read && n.notif_type.startsWith('poll_'),
-  ).length;
-  const isManager = user.role === 'manager';
-  const isDayScholar = user.role === 'day_scholar';
-  const unreadRequestCount = notifications.items.filter(
-    (n) =>
-      !n.is_read &&
-      (n.notif_type.startsWith('special_request_') ||
-        (isManager && n.notif_type === 'wallet_topup_requested')),
-  ).length;
-  const unreadWalletCount = notifications.items.filter(
-    (n) =>
-      !n.is_read &&
-      (n.notif_type === 'wallet_topup_approved' || n.notif_type === 'wallet_topup_rejected'),
-  ).length;
-  const unreadCanteenCount = notifications.items.filter(
-    (n) => !n.is_read && n.notif_type.startsWith('canteen_'),
-  ).length;
-  const unreadComplaintCount = notifications.items.filter(
-    (n) =>
-      !n.is_read &&
-      (n.notif_type.startsWith('complaint_') ||
-        n.notif_type.startsWith('care_request_') ||
-        n.notif_type === 'student_unwell_skip'),
-  ).length;
-
-  const tabs = isManager
-    ? [
-        { id: 'prep', label: 'Prep', icon: LayoutDashboard },
-        { id: 'scanner', label: 'Scanner', icon: ScanLine },
-        { id: 'polls', label: 'Polls', icon: Vote, badge: unreadPollCount },
-        { id: 'requests', label: 'Requests', icon: ChefHat, badge: unreadRequestCount },
-        { id: 'complaints', label: 'Complaints', icon: ShieldAlert, badge: unreadComplaintCount },
-        { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-        { id: 'menu', label: 'Menu', icon: UtensilsCrossed },
-        { id: 'users', label: 'Users', icon: Users },
-      ]
-    : isDayScholar
-      ? [
-          { id: 'pass', label: 'Canteen Pass', icon: QrCode },
-          { id: 'share', label: 'Share Pass', icon: Share2 },
-          { id: 'transactions', label: 'Transactions', icon: History, badge: unreadCanteenCount },
-        ]
-      : [
-          { id: 'meals', label: 'Meals', icon: CalendarDays, badge: unreadMealCount },
-          { id: 'polls', label: 'Polls', icon: Vote, badge: unreadPollCount },
-          { id: 'requests', label: 'Requests', icon: ChefHat, badge: unreadRequestCount },
-          { id: 'complaints', label: 'Complaints', icon: ShieldAlert, badge: unreadComplaintCount },
-          { id: 'qr', label: 'My QR', icon: QrCode },
-          { id: 'wallet', label: 'Wallet', icon: Wallet, badge: unreadWalletCount },
-        ];
-
-  const activeTab = isManager ? managerTab : isDayScholar ? dayScholarTab : studentTab;
-  const onSelectTab = isManager ? setManagerTab : isDayScholar ? setDayScholarTab : setStudentTab;
+  const activeMeta = navConfig.all.find((t) => t.id === activeTab) || navConfig.all[0];
 
   return (
     <div className="min-h-screen bg-stone-50 text-stone-900">
-      <Navbar
+      <DesktopSidebar
         user={user}
-        tabs={tabs}
+        navGroups={navConfig.groups}
         activeTab={activeTab}
-        onSelectTab={onSelectTab}
+        onSelectTab={(tabId) => navigate(tabId)}
         onOpenAccount={() => setShowAccountModal(true)}
-        onLogout={logout}
-        notifications={notifications}
-        onMarkNotifRead={handleMarkNotifRead}
-        onMarkAllNotifRead={handleMarkAllNotifRead}
-        onConfirmMeal={!isManager && !isDayScholar ? handleConfirmMealFromBell : undefined}
+        onLogout={handleLogout}
+        balancePaise={liveBalancePaise}
+        balanceLabel={isDayScholar ? 'Canteen Balance' : 'Credit Balance'}
+        balanceTargetTab={isDayScholar ? 'pass' : 'wallet'}
+        canteenStatus={canteenStatus}
       />
 
-      <main className="pb-20 xl:pb-0">
-        <div key={`${user.role}-${activeTab}`} className="animate-fade-in-up">
-          {isDayScholar ? (
-            <DayScholarDashboard
-              token={token}
-              activeTab={dayScholarTab}
-              onNotificationsChange={loadNotifications}
-            />
-          ) : !isManager ? (
-            <>
-              {studentTab === 'meals' && (
-                <StudentDashboard
-                  token={token}
-                  onShowQr={setQrModalMeal}
-                  onNotificationsChange={loadNotifications}
-                  mealRefreshKey={mealRefreshKey}
-                  externalNotice={mealBannerNotice}
-                  onClearExternalNotice={() => setMealBannerNotice(null)}
-                />
-              )}
-              {studentTab === 'polls' && (
-                <PollsPage
-                  token={token}
-                  user={user}
-                  onNotificationsChange={loadNotifications}
-                />
-              )}
-              {studentTab === 'requests' && (
-                <SpecialRequestsPage
-                  token={token}
-                  user={user}
-                  onNotificationsChange={loadNotifications}
-                />
-              )}
-              {studentTab === 'complaints' && (
-                <ComplaintsPage
-                  token={token}
-                  user={user}
-                  onNotificationsChange={loadNotifications}
-                />
-              )}
-              {studentTab === 'qr' && <StudentMyQrView token={token} />}
-              {studentTab === 'wallet' && (
-                <WalletPage
-                  token={token}
-                  user={user}
-                  onNotificationsChange={loadNotifications}
-                />
-              )}
-            </>
-          ) : (
-            <>
-              {managerTab === 'prep' && (
-                <ManagerPrepBoard token={token} onOpenScanner={handleOpenScanner} />
-              )}
-              {managerTab === 'scanner' && (
-                <CounterScanner token={token} initialMealId={scannerMealId} />
-              )}
-              {managerTab === 'polls' && (
-                <PollsPage
-                  token={token}
-                  user={user}
-                  onNotificationsChange={loadNotifications}
-                />
-              )}
-              {managerTab === 'requests' && (
-                <SpecialRequestsPage
-                  token={token}
-                  user={user}
-                  onNotificationsChange={loadNotifications}
-                />
-              )}
-              {managerTab === 'complaints' && (
-                <ComplaintsPage
-                  token={token}
-                  user={user}
-                  onNotificationsChange={loadNotifications}
-                />
-              )}
-              {managerTab === 'analytics' && <AnalyticsPage token={token} />}
-              {managerTab === 'menu' && <MenuManagerPage token={token} />}
-              {managerTab === 'users' && <ManagerUsersPage token={token} />}
-            </>
-          )}
-        </div>
-      </main>
+      <div className="flex min-h-screen flex-col lg:pl-64">
+        <Navbar
+          user={user}
+          activeMeta={activeMeta}
+          onNavigate={(tabId, opts) => navigate(tabId, opts)}
+          onOpenAccount={() => setShowAccountModal(true)}
+          notifications={notifications}
+          onMarkNotifRead={handleMarkNotifRead}
+          onMarkAllNotifRead={handleMarkAllNotifRead}
+          onConfirmMeal={!isManager && !isDayScholar ? handleConfirmMealFromBell : undefined}
+          balancePaise={liveBalancePaise}
+        />
 
-      <MobileBottomNav tabs={tabs} activeTab={activeTab} onSelectTab={onSelectTab} />
+        <main className="flex-1 pb-24 lg:pb-10">
+          <ErrorBoundary key={`${user.role}-${activeTab}`}>
+            <div key={`${user.role}-${activeTab}`} className="animate-fade-in-up">
+              {isDayScholar ? (
+                <DayScholarDashboard
+                  token={token}
+                  activeTab={activeTab}
+                  onNotificationsChange={loadNotifications}
+                  onBalanceChange={(bal, status) => {
+                    setLiveBalancePaise(bal);
+                    if (status) setCanteenStatus(status);
+                  }}
+                />
+              ) : !isManager ? (
+                <>
+                  {activeTab === 'meals' && (
+                    <StudentDashboard
+                      token={token}
+                      onShowQr={setQrModalMeal}
+                      onBalanceChange={setLiveBalancePaise}
+                      onNavigateWallet={() => navigate('wallet')}
+                      onNotificationsChange={loadNotifications}
+                      mealRefreshKey={mealRefreshKey}
+                      balancePaise={liveBalancePaise}
+                    />
+                  )}
+                  {activeTab === 'polls' && (
+                    <PollsPage
+                      token={token}
+                      user={user}
+                      onNavigateMeals={() => navigate('meals')}
+                      onNotificationsChange={loadNotifications}
+                    />
+                  )}
+                  {activeTab === 'requests' && (
+                    <SpecialRequestsPage
+                      token={token}
+                      user={user}
+                      sectionParam={activeSection}
+                      onSectionChange={setSectionParam}
+                      onBalanceChange={setLiveBalancePaise}
+                      onNotificationsChange={loadNotifications}
+                    />
+                  )}
+                  {activeTab === 'complaints' && (
+                    <ComplaintsPage
+                      token={token}
+                      user={user}
+                      sectionParam={activeSection}
+                      onSectionChange={setSectionParam}
+                      onNotificationsChange={loadNotifications}
+                    />
+                  )}
+                  {activeTab === 'qr' && <StudentMyQrView token={token} />}
+                  {activeTab === 'wallet' && (
+                    <WalletPage
+                      token={token}
+                      user={user}
+                      onBalanceChange={setLiveBalancePaise}
+                      onNotificationsChange={loadNotifications}
+                    />
+                  )}
+                </>
+              ) : (
+                <>
+                  {activeTab === 'prep' && (
+                    <ManagerPrepBoard token={token} onOpenScanner={handleOpenScanner} />
+                  )}
+                  {activeTab === 'scanner' && (
+                    <CounterScanner token={token} initialMealId={scannerMealId} />
+                  )}
+                  {activeTab === 'polls' && (
+                    <PollsPage
+                      token={token}
+                      user={user}
+                      onNotificationsChange={loadNotifications}
+                    />
+                  )}
+                  {activeTab === 'requests' && (
+                    <SpecialRequestsPage
+                      token={token}
+                      user={user}
+                      sectionParam={activeSection}
+                      onSectionChange={setSectionParam}
+                      onNotificationsChange={loadNotifications}
+                    />
+                  )}
+                  {activeTab === 'complaints' && (
+                    <ComplaintsPage
+                      token={token}
+                      user={user}
+                      sectionParam={activeSection}
+                      onSectionChange={setSectionParam}
+                      onNotificationsChange={loadNotifications}
+                    />
+                  )}
+                  {activeTab === 'analytics' && <AnalyticsPage token={token} />}
+                  {activeTab === 'menu' && <MenuManagerPage token={token} />}
+                  {activeTab === 'users' && <ManagerUsersPage token={token} />}
+                </>
+              )}
+            </div>
+          </ErrorBoundary>
+        </main>
+      </div>
+
+      <MobileBottomNav
+        primaryTabs={navConfig.mobilePrimary}
+        overflowTabs={navConfig.mobileOverflow}
+        activeTab={activeTab}
+        onSelectTab={(tabId) => navigate(tabId)}
+        onOpenAccount={() => setShowAccountModal(true)}
+        onLogout={handleLogout}
+        user={user}
+      />
+
       {qrModalMeal && <MealQrModal meal={qrModalMeal} onClose={() => setQrModalMeal(null)} />}
       {showAccountModal && (
         <AccountModal
           token={token}
           user={user}
           onUserUpdated={updateUser}
+          onLogout={handleLogout}
           onClose={() => setShowAccountModal(false)}
         />
       )}

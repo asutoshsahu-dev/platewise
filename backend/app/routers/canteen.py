@@ -6,13 +6,13 @@ from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..auth import hash_password, require_day_scholar, require_manager
 from ..database import ensure_utc, get_db, get_utc_now
-from ..models import CanteenSharedPass, CanteenTransaction, User
+from ..models import CanteenSharedPass, CanteenTransaction, Notification, User
 from ..schemas import (
     CanteenFreezeRequest,
     CanteenPassOut,
@@ -22,6 +22,9 @@ from ..schemas import (
     CanteenSharedPassOut,
     CanteenTopupRequest,
     CanteenTransactionOut,
+    DeleteUserResponse,
+    ManagerResetPasswordRequest,
+    ManagerUpdateUserRequest,
     ProvisionUserRequest,
     UserOut,
     format_paise_rupees,
@@ -185,6 +188,159 @@ def provision_student_account(
         ) from None
     db.refresh(user)
     return UserOut.model_validate(user)
+
+
+@router.patch("/manager/users/{user_id}", response_model=UserOut)
+def update_managed_user(
+    user_id: int,
+    payload: ManagerUpdateUserRequest,
+    _manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+) -> UserOut:
+    """Update a Hostel Student or Day Scholar's profile details (Manager only)."""
+    target = db.get(User, user_id)
+    if target is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Account not found.")
+    if target.role == "manager":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Manager accounts cannot be modified from this directory. Use Account Settings instead.",
+        )
+
+    provided = payload.model_fields_set
+    for required_field in ("student_id", "name", "email"):
+        if required_field in provided and getattr(payload, required_field) is None:
+            raise HTTPException(
+                status_code=422,
+                detail=f"{required_field.replace('_', ' ').title()} cannot be blank.",
+            )
+
+    if "email" in provided and payload.email is not None and payload.email != target.email:
+        dup_email = db.execute(
+            select(User.id).where(User.email == payload.email, User.id != target.id)
+        ).scalar_one_or_none()
+        if dup_email is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Another account already uses this email address.",
+            )
+        target.email = payload.email
+
+    if (
+        "student_id" in provided
+        and payload.student_id is not None
+        and payload.student_id != target.student_id
+    ):
+        dup_sid = db.execute(
+            select(User.id).where(User.student_id == payload.student_id, User.id != target.id)
+        ).scalar_one_or_none()
+        if dup_sid is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Another account already uses this Student ID.",
+            )
+        target.student_id = payload.student_id
+
+    if "name" in provided and payload.name is not None:
+        target.name = payload.name
+    if "phone" in provided:
+        target.phone = payload.phone
+    if "diet_preference" in provided:
+        target.diet_preference = payload.diet_preference
+    if target.role == "student":
+        if "hostel_block" in provided:
+            target.hostel_block = payload.hostel_block
+        if "room_no" in provided:
+            target.room_no = payload.room_no
+    else:
+        target.hostel_block = None
+        target.room_no = None
+
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Another account already uses this email address or Student ID.",
+        ) from None
+    db.refresh(target)
+    return UserOut.model_validate(target)
+
+
+@router.post("/manager/users/{user_id}/reset-password")
+def reset_managed_user_password(
+    user_id: int,
+    payload: ManagerResetPasswordRequest,
+    manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> dict[str, str]:
+    """Force-reset a student or day scholar password even if they changed it previously."""
+    target = db.get(User, user_id)
+    if target is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Account not found.")
+    if target.role == "manager":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Manager passwords cannot be reset from this directory.",
+        )
+
+    effective_now = ensure_utc(now_utc)
+    target.password_hash = hash_password(payload.new_password)
+    db.add(
+        Notification(
+            user_id=target.id,
+            notif_type="password_reset_by_manager",
+            title="Password Updated by Mess Manager",
+            message=(
+                f"Your account password was updated by {manager.name}. "
+                "Sign in with the new password provided by the mess office."
+            ),
+            is_read=False,
+            created_at=effective_now,
+        )
+    )
+    db.commit()
+    return {"message": f"Password updated successfully for {target.name}."}
+
+
+@router.delete("/manager/users/{user_id}", response_model=DeleteUserResponse)
+def delete_managed_user(
+    user_id: int,
+    manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+) -> DeleteUserResponse:
+    """Permanently delete a Hostel Student or Day Scholar account (Manager only)."""
+    target = db.get(User, user_id)
+    if target is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Account not found.")
+    if target.id == manager.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You cannot delete your own manager account.",
+        )
+    if target.role == "manager":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Manager accounts cannot be deleted.",
+        )
+
+    deleted_id = target.id
+    deleted_email = target.email
+    deleted_name = target.name
+
+    # Use SQL-level DELETE so ON DELETE CASCADE / SET NULL runs atomically in the DB engine
+    # without triggering ORM single-row before_delete guards on append-only ledger tables.
+    db.execute(delete(User).where(User.id == deleted_id))
+    db.commit()
+    db.expire_all()
+    return DeleteUserResponse(
+        deleted_user_id=deleted_id,
+        email=deleted_email,
+        name=deleted_name,
+        message=f"Deleted account for {deleted_name} ({deleted_email}).",
+    )
 
 
 # --- Day Scholar Canteen QR Pass ---

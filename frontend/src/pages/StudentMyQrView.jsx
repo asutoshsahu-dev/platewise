@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { CalendarDays, Check, Copy, Send } from 'lucide-react';
+import { CalendarDays, Check, Copy, RefreshCw, Send } from 'lucide-react';
 import { api } from '../api';
 import {
+  GLASS_NEUTRAL_BTN_CLS,
   GlassSelect,
   SEMANTIC_GREEN_BTN_CLS,
   SEMANTIC_RED_BTN_CLS,
@@ -69,29 +70,52 @@ export function StudentMyQrView({ token }) {
     }
   };
 
+  const hasTransfers = transfers.received.length > 0 || transfers.sent.length > 0;
+
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8 pb-24 xl:pb-12">
-      <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">My Meal QR</h1>
-      <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
-        Show at counter or scan a friend&apos;s pass.
-      </p>
+    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">My Meal QR</h1>
+          <p className="mt-1 text-sm text-stone-600">
+            Show at the mess counter or scan a friend&apos;s transferred meal pass.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={loadAll}
+          aria-label="Refresh QR codes"
+          className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
+        >
+          <RefreshCw className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
 
       {loading ? (
         <QrCardSkeleton />
       ) : error ? (
-        <p
+        <div
           role="alert"
-          className="animate-fade-in-up mt-6 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"
+          className="animate-fade-in-up mt-6 rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center"
         >
-          {error}
-        </p>
+          <p className="text-sm font-medium text-rose-700">{error}</p>
+          <button
+            type="button"
+            onClick={loadAll}
+            className={`mt-3 inline-flex min-h-[40px] items-center gap-2 px-4 text-sm font-medium ${GLASS_NEUTRAL_BTN_CLS}`}
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            Retry
+          </button>
+        </div>
       ) : !selected ? (
         <div className="animate-fade-in-up mt-6 rounded-2xl border border-stone-200 bg-white p-10 text-center">
           <CalendarDays className="mx-auto h-10 w-10 text-stone-400" aria-hidden="true" />
           <p className="mt-2 text-sm text-stone-600">No upcoming meals available for check-in.</p>
         </div>
       ) : (
-        <section className="mt-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-xs">
+        <div className={`mt-6 grid grid-cols-1 gap-6 ${hasTransfers ? 'lg:grid-cols-12' : 'mx-auto max-w-xl'}`}>
+        <section className={`rounded-2xl border border-stone-200 bg-white p-6 shadow-xs ${hasTransfers ? 'lg:col-span-5' : ''}`}>
           <label htmlFor="qr-meal-select" className="block text-sm font-medium text-stone-700">
             Select Meal
           </label>
@@ -174,10 +198,9 @@ export function StudentMyQrView({ token }) {
             )}
           </button>
         </section>
-      )}
 
-      {(transfers.received.length > 0 || transfers.sent.length > 0) && (
-        <section className="mt-6 space-y-6">
+      {hasTransfers && (
+        <section className="space-y-6 lg:col-span-7">
           {transfers.received.length > 0 && (
             <div className="rounded-2xl border border-emerald-200 bg-white p-6 shadow-xs">
               <h2 className="flex items-center gap-2 text-base font-bold text-stone-900">
@@ -271,7 +294,7 @@ export function StudentMyQrView({ token }) {
                         type="button"
                         disabled={cancellingId === tr.id}
                         onClick={() => handleCancel(tr.id)}
-                        className={`px-3 py-1 text-xs font-semibold ${SEMANTIC_RED_BTN_CLS}`}
+                        className={`min-h-[38px] px-3.5 text-xs font-semibold ${SEMANTIC_RED_BTN_CLS}`}
                       >
                         {cancellingId === tr.id ? 'Cancelling...' : 'Cancel'}
                       </button>
@@ -282,6 +305,8 @@ export function StudentMyQrView({ token }) {
             </div>
           )}
         </section>
+      )}
+        </div>
       )}
     </div>
   );

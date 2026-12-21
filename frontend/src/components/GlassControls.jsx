@@ -78,7 +78,9 @@ export function GlassSegmented({
   size = 'md',
 }) {
   const heightCls =
-    size === 'sm' ? 'min-h-[36px] px-3 text-xs' : 'min-h-[40px] px-3.5 text-xs sm:text-sm';
+    size === 'sm'
+      ? 'min-h-[36px] px-2 text-[11px] sm:px-3 sm:text-xs'
+      : 'min-h-[40px] px-2.5 text-xs sm:px-3.5 sm:text-sm';
   const containerRef = useRef(null);
   const itemRefs = useRef(new Map());
   const [indicator, setIndicator] = useState({ x: 0, y: 0, w: 0, h: 0, visible: false, ready: false });
@@ -177,8 +179,8 @@ export function GlassSegmented({
             aria-selected={active}
             onClick={() => !opt.disabled && onChange(opt.value)}
             className={`pw-press relative z-10 inline-flex ${heightCls} ${
-              fullWidth ? 'flex-1' : 'shrink-0'
-            } items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-transparent font-semibold ${
+              fullWidth ? 'min-w-0 flex-1' : 'shrink-0'
+            } items-center justify-center gap-1 whitespace-nowrap rounded-full border border-transparent font-semibold sm:gap-1.5 ${
               opt.disabled
                 ? `${SEMANTIC_EXPIRED_CLS} cursor-not-allowed`
                 : active
@@ -187,7 +189,14 @@ export function GlassSegmented({
             }`}
           >
             {Icon && <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
-            <span>{opt.label}</span>
+            {opt.mobileLabel ? (
+              <>
+                <span className="sm:hidden">{opt.mobileLabel}</span>
+                <span className="hidden sm:inline">{opt.label}</span>
+              </>
+            ) : (
+              <span>{opt.label}</span>
+            )}
           </button>
         );
       })}

@@ -65,6 +65,12 @@ export function CounterScanner({ token, initialMealId }) {
   }, [token]);
 
   useEffect(() => {
+    if (initialMealId) {
+      setMealId(initialMealId);
+    }
+  }, [initialMealId]);
+
+  useEffect(() => {
     api
       .getManagerMeals(token)
       .then((list) => {
@@ -73,7 +79,7 @@ export function CounterScanner({ token, initialMealId }) {
           const upcoming = list
             .filter((m) => new Date(m.ends_at).getTime() >= Date.now())
             .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
-          setMealId(upcoming[0]?.id ?? list[0].id);
+          setMealId((prev) => prev || upcoming[0]?.id || list[0].id);
         }
       })
       .catch((err) => setCameraError(err.message || 'Could not load meals.'));
@@ -325,16 +331,16 @@ export function CounterScanner({ token, initialMealId }) {
   const selectedMeal = meals.find((m) => String(m.id) === String(mealId));
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
             Counter QR Scanner
           </h1>
-          <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
+          <p className="mt-1 text-sm text-stone-600">
             {scanMode === 'canteen'
-              ? 'Scan Day Scholar passes or CS- codes.'
-              : 'Verify plates and block duplicate scans.'}
+              ? 'Scan Day Scholar passes or CS- share codes.'
+              : 'Verify student plates, guest passes, and transfers.'}
           </p>
         </div>
         <GlassSegmented
@@ -347,15 +353,17 @@ export function CounterScanner({ token, initialMealId }) {
             setResult(null);
           }}
           options={[
-            { value: 'hostel', label: 'Hostel Meal QR' },
-            { value: 'canteen', label: 'Canteen QR Pass' },
+            { value: 'hostel', label: 'Hostel Meal QR', mobileLabel: 'Hostel QR' },
+            { value: 'canteen', label: 'Canteen QR Pass', mobileLabel: 'Canteen Pass' },
           ]}
         />
       </div>
 
+      <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="space-y-4 lg:col-span-7">
       <div key={scanMode} className="animate-fade-in-up">
       {scanMode === 'hostel' ? (
-        <div className="mt-5">
+        <div>
           <label htmlFor="scanner-meal" className="block text-sm font-medium text-stone-700">
             Active Meal Session
           </label>
@@ -375,7 +383,7 @@ export function CounterScanner({ token, initialMealId }) {
           />
         </div>
       ) : (
-        <div className="mt-5 grid grid-cols-1 gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-xs sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-xs sm:grid-cols-2">
           <div>
             <label htmlFor="canteen-amt" className="block text-xs font-medium text-stone-600">
               Charge Amount (₹)
@@ -471,7 +479,7 @@ export function CounterScanner({ token, initialMealId }) {
         </section>
       )}
 
-      <section className="mt-6 rounded-2xl border border-stone-800 bg-stone-950 p-5 text-stone-50 shadow-xs">
+      <section className="rounded-2xl border border-stone-800 bg-stone-950 p-4 text-stone-50 shadow-xs sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <p className="flex items-center gap-2 text-sm font-medium text-stone-200">
             <ScanLine className="h-4 w-4 text-emerald-400" aria-hidden="true" />
@@ -482,8 +490,7 @@ export function CounterScanner({ token, initialMealId }) {
               ref={fileInputRef}
               type="file"
               accept="image/*"
-              capture="environment"
-              aria-label="Scan QR from photo"
+              aria-label="Scan QR from image or photo"
               onChange={handleScanPhoto}
               className="hidden"
             />
@@ -494,7 +501,7 @@ export function CounterScanner({ token, initialMealId }) {
               className="pw-press inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-stone-700 bg-stone-800/80 px-3.5 text-xs font-semibold text-stone-200 backdrop-blur-sm hover:border-emerald-400/50 hover:bg-emerald-500/20 hover:text-emerald-200 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <ImagePlus className="h-4 w-4" aria-hidden="true" />
-              {photoBusy ? 'Reading...' : 'Scan Photo'}
+              {photoBusy ? 'Reading...' : 'Upload Image'}
             </button>
             <button
               type="button"
@@ -547,7 +554,7 @@ export function CounterScanner({ token, initialMealId }) {
 
       <form
         onSubmit={handleManualSubmit}
-        className="mt-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs"
+        className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs"
       >
         <label htmlFor="manual-qr" className="block text-sm font-medium text-stone-700">
           {scanMode === 'canteen'
@@ -580,9 +587,22 @@ export function CounterScanner({ token, initialMealId }) {
           </button>
         </div>
       </form>
+        </div>
+
+        <div className="space-y-4 lg:col-span-5">
+          {!result && (
+            <section className="rounded-2xl border border-dashed border-stone-300 bg-white/70 p-6 text-center">
+              <QrCode className="mx-auto h-9 w-9 text-stone-400" aria-hidden="true" />
+              <p className="mt-2 text-sm font-semibold text-stone-800">Ready to verify</p>
+              <p className="mt-1 text-xs leading-relaxed text-stone-500">
+                Scan a live QR, upload a screenshot, or paste a token to see instant green, amber,
+                or red check-in status here.
+              </p>
+            </section>
+          )}
 
       {scanMode === 'canteen' && (
-        <section className="mt-5 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
+        <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
           <h2 className="flex items-center gap-2 text-sm font-bold text-stone-900">
             <QrCode className="h-4 w-4 text-emerald-600" aria-hidden="true" />
             Recent Canteen Transactions
@@ -590,49 +610,74 @@ export function CounterScanner({ token, initialMealId }) {
           {canteenLedger.length === 0 ? (
             <p className="mt-2 text-xs text-stone-500">No canteen scans yet.</p>
           ) : (
-            <div className="mt-3 overflow-x-auto">
-              <table className="w-full min-w-[480px] text-left text-xs">
-                <thead className="border-b border-stone-200 text-stone-500">
-                  <tr>
-                    <th className="py-2 pr-3">Time</th>
-                    <th className="py-2 pr-3">Day Scholar</th>
-                    <th className="py-2 pr-3">Type</th>
-                    <th className="py-2 text-right">Amount</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100">
-                  {canteenLedger.map((tx) => {
-                    const meta = CANTEEN_TX_LABELS[tx.tx_type] || { label: tx.tx_type };
-                    return (
-                      <tr key={tx.id}>
-                        <td className="py-2 pr-3 tabular-nums text-stone-500">
-                          {formatTimestamp(tx.created_at)}
-                        </td>
-                        <td className="py-2 pr-3 font-medium text-stone-800">
+            <>
+              <ul className="mt-3 divide-y divide-stone-100 md:hidden">
+                {canteenLedger.map((tx) => {
+                  const meta = CANTEEN_TX_LABELS[tx.tx_type] || { label: tx.tx_type };
+                  return (
+                    <li key={`cm-${tx.id}`} className="flex items-start justify-between gap-2 py-2.5 text-xs">
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-stone-900">
                           {tx.student_name || `User #${tx.user_id}`}
-                          {tx.share_code && (
-                            <span className="ml-1 font-mono text-[10px] text-stone-500">
-                              ({tx.share_code})
+                        </p>
+                        <p className="text-[11px] text-stone-500">
+                          {meta.label} · {formatTimestamp(tx.created_at)}
+                        </p>
+                      </div>
+                      <span
+                        className={`shrink-0 font-bold tabular-nums ${
+                          tx.delta_paise > 0 ? 'text-emerald-700' : 'text-rose-700'
+                        }`}
+                      >
+                        {formatRupeesFromPaise(tx.delta_paise, { showSign: true })}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="mt-3 hidden overflow-x-auto md:block">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-stone-200 text-stone-500">
+                    <tr>
+                      <th className="py-2 pr-3">Time</th>
+                      <th className="py-2 pr-3">Day Scholar</th>
+                      <th className="py-2 text-right">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {canteenLedger.map((tx) => {
+                      const meta = CANTEEN_TX_LABELS[tx.tx_type] || { label: tx.tx_type };
+                      return (
+                        <tr key={tx.id}>
+                          <td className="whitespace-nowrap py-2 pr-3 tabular-nums text-stone-500">
+                            {formatTimestamp(tx.created_at)}
+                          </td>
+                          <td className="py-2 pr-3 font-medium text-stone-800">
+                            {tx.student_name || `User #${tx.user_id}`}
+                            <span className="block text-[10px] font-normal text-stone-500">
+                              {meta.label}
+                              {tx.share_code ? ` · ${tx.share_code}` : ''}
                             </span>
-                          )}
-                        </td>
-                        <td className="py-2 pr-3 text-stone-600">{meta.label}</td>
-                        <td
-                          className={`py-2 text-right font-semibold tabular-nums ${
-                            tx.delta_paise > 0 ? 'text-emerald-700' : 'text-rose-700'
-                          }`}
-                        >
-                          {formatRupeesFromPaise(tx.delta_paise, { showSign: true })}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                          </td>
+                          <td
+                            className={`whitespace-nowrap py-2 text-right font-semibold tabular-nums ${
+                              tx.delta_paise > 0 ? 'text-emerald-700' : 'text-rose-700'
+                            }`}
+                          >
+                            {formatRupeesFromPaise(tx.delta_paise, { showSign: true })}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </section>
       )}
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Leaf, Save, UserCircle2, X } from 'lucide-react';
+import { Leaf, LogOut, Save, UserCircle2, X } from 'lucide-react';
 import { api } from '../api';
 import { useToast } from '../context/ToastContext';
-import { DIET_PREFERENCE_OPTIONS } from '../format';
+import { DIET_PREFERENCE_OPTIONS, ROLE_LABELS } from '../format';
 import { GlassChips, SEMANTIC_GREEN_SUBMIT_CLS, SEMANTIC_RED_BTN_CLS } from './GlassControls';
 import { ModalShell } from './ModalShell';
 import { PasswordInput } from './PasswordInput';
 
-export function AccountModal({ token, user, onUserUpdated, onClose }) {
+export function AccountModal({ token, user, onUserUpdated, onLogout, onClose }) {
   const { showToast } = useToast();
   const [name, setName] = useState(user.name || '');
   const [hostelBlock, setHostelBlock] = useState(user.hostel_block || '');
@@ -128,7 +128,10 @@ export function AccountModal({ token, user, onUserUpdated, onClose }) {
                 {user.name}
               </h2>
               <p className="text-xs text-stone-600">
-                {user.email} · <span className="capitalize font-medium">{user.role}</span>
+                {user.email} ·{' '}
+                <span className="font-medium text-stone-800">
+                  {ROLE_LABELS[user.role] || user.role}
+                </span>
               </p>
             </div>
             <button
@@ -169,36 +172,38 @@ export function AccountModal({ token, user, onUserUpdated, onClose }) {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="acc-block" className="block text-sm font-medium text-stone-700">
-                  Hostel Block
-                </label>
-                <input
-                  id="acc-block"
-                  type="text"
-                  maxLength={30}
-                  value={hostelBlock}
-                  onChange={(e) => setHostelBlock(e.target.value)}
-                  placeholder="Block A"
-                  className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
-                />
+            {user.role === 'student' && (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="acc-block" className="block text-sm font-medium text-stone-700">
+                    Hostel Block
+                  </label>
+                  <input
+                    id="acc-block"
+                    type="text"
+                    maxLength={30}
+                    value={hostelBlock}
+                    onChange={(e) => setHostelBlock(e.target.value)}
+                    placeholder="Block A"
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="acc-room" className="block text-sm font-medium text-stone-700">
+                    Room No
+                  </label>
+                  <input
+                    id="acc-room"
+                    type="text"
+                    maxLength={20}
+                    value={roomNo}
+                    onChange={(e) => setRoomNo(e.target.value)}
+                    placeholder="204"
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
+                  />
+                </div>
               </div>
-              <div>
-                <label htmlFor="acc-room" className="block text-sm font-medium text-stone-700">
-                  Room No
-                </label>
-                <input
-                  id="acc-room"
-                  type="text"
-                  maxLength={20}
-                  value={roomNo}
-                  onChange={(e) => setRoomNo(e.target.value)}
-                  placeholder="204"
-                  className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
-                />
-              </div>
-            </div>
+            )}
 
             <div>
               <label htmlFor="acc-phone" className="block text-sm font-medium text-stone-700">
@@ -302,6 +307,22 @@ export function AccountModal({ token, user, onUserUpdated, onClose }) {
                 </button>
               </form>
           </div>
+
+          {onLogout && (
+            <div className="mt-5 border-t border-stone-200 pt-4">
+              <button
+                type="button"
+                onClick={() => {
+                  requestClose();
+                  onLogout();
+                }}
+                className={`inline-flex min-h-[42px] w-full items-center justify-center gap-2 px-4 text-sm font-semibold ${SEMANTIC_RED_BTN_CLS}`}
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                Sign out
+              </button>
+            </div>
+          )}
         </>
       )}
     </ModalShell>

@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarDays, Plus, Save } from 'lucide-react';
+import { CalendarDays, Plus, RefreshCw, Save } from 'lucide-react';
 import { api } from '../api';
-import { GlassChips, SEMANTIC_GREEN_SUBMIT_CLS } from '../components/GlassControls';
+import { Collapsible } from '../components/Collapsible';
+import {
+  GLASS_NEUTRAL_BTN_CLS,
+  GlassChips,
+  SEMANTIC_GREEN_SUBMIT_CLS,
+} from '../components/GlassControls';
 import { MealSlotBadge } from '../components/MealCard';
 import { MenuSkeleton } from '../components/Skeletons';
 import { useToast } from '../context/ToastContext';
 import {
   FALLBACK_STANDARD_SCHEDULES,
+  formatCompactDayLabel,
   formatIstTime,
   formatRupeesFromPaise,
   getIstDateStr,
@@ -24,6 +30,8 @@ export function MenuManagerPage({ token }) {
   const [meals, setMeals] = useState([]);
   const [schedules, setSchedules] = useState(FALLBACK_STANDARD_SCHEDULES);
   const [loading, setLoading] = useState(true);
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [dayFilter, setDayFilter] = useState('all');
   const [form, setForm] = useState(() => {
     const initialDate = defaultDate();
     const defs = getMealFormDefaults(initialDate, 'lunch');
@@ -50,6 +58,9 @@ export function MenuManagerPage({ token }) {
         api.getStandardSchedules().catch(() => FALLBACK_STANDARD_SCHEDULES),
       ]);
       setMeals(mealRows);
+      if (mealRows.length === 0) {
+        setShowCreateForm(true);
+      }
       if (Array.isArray(scheduleRows) && scheduleRows.length === 4) {
         setSchedules(scheduleRows);
       }
@@ -107,6 +118,7 @@ export function MenuManagerPage({ token }) {
         dietary_options: form.dietaryOptions.trim() || null,
       });
       showToast({ tone: 'emerald', text: 'Meal added to schedule.' });
+      setShowCreateForm(false);
       setForm((p) => ({
         ...p,
         menuItems: '',
@@ -130,16 +142,45 @@ export function MenuManagerPage({ token }) {
     }
   };
 
-  return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">Menu Manager</h1>
-      <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
-        Manage 7-day menus, prices, and tags.
-      </p>
+  const grouped = groupMealsByDate(meals);
+  const visibleGroups =
+    dayFilter === 'all' ? grouped : grouped.filter((g) => g.date === dayFilter);
 
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
+            Menu Manager
+          </h1>
+          <p className="mt-1 text-sm text-stone-600">
+            Manage 7-day menus, opt-out cutoffs, prices, and calendar day tags.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={loadMeals}
+            aria-label="Refresh schedule"
+            className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowCreateForm((v) => !v)}
+            className={`inline-flex min-h-[40px] items-center gap-1.5 px-4 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            {showCreateForm ? 'Hide Form' : 'Add Meal'}
+          </button>
+        </div>
+      </div>
+
+      <Collapsible open={showCreateForm}>
       <form
         onSubmit={handleCreate}
-        className="mt-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-xs transition-colors duration-200 hover:border-stone-300"
+        className="mt-5 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6"
       >
         <h2 className="flex items-center gap-2 text-lg font-semibold text-stone-900">
           <Plus className="h-5 w-5 text-stone-500" aria-hidden="true" />
@@ -201,8 +242,21 @@ export function MenuManagerPage({ token }) {
             />
           </div>
           <div>
+            <label htmlFor="m-cutoff-date" className="block text-xs font-medium text-stone-600">
+              Cutoff Date (IST)
+            </label>
+            <input
+              id="m-cutoff-date"
+              type="date"
+              required
+              value={form.cutoffDate}
+              onChange={(e) => setForm((p) => ({ ...p, cutoffDate: e.target.value }))}
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm tabular-nums transition-colors duration-150 hover:border-stone-300"
+            />
+          </div>
+          <div>
             <label htmlFor="m-cutoff" className="block text-xs font-medium text-stone-600">
-              Cutoff (IST) {form.mealType === 'breakfast' ? '· Prev night' : '· Same day'}
+              Cutoff Time (IST)
             </label>
             <input
               id="m-cutoff"
@@ -290,16 +344,35 @@ export function MenuManagerPage({ token }) {
           </button>
         </div>
       </form>
+      </Collapsible>
 
-      <section className="mt-6 space-y-5">
+      {grouped.length > 1 && (
+        <div className="mt-5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <GlassChips
+            ariaLabel="Filter schedule by day"
+            value={dayFilter}
+            onChange={setDayFilter}
+            size="sm"
+            options={[
+              { value: 'all', label: `All ${grouped.length} Days` },
+              ...grouped.map((g) => ({
+                value: g.date,
+                label: formatCompactDayLabel(g.date),
+              })),
+            ]}
+          />
+        </div>
+      )}
+
+      <section className="mt-5 space-y-5">
         {loading ? (
           <MenuSkeleton />
-        ) : meals.length === 0 ? (
+        ) : visibleGroups.length === 0 ? (
           <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-500">
             No meals scheduled in the next 7 days.
           </div>
         ) : (
-          groupMealsByDate(meals).map((group) => (
+          visibleGroups.map((group) => (
             <div
               key={group.date}
               className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xs"

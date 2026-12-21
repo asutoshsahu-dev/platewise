@@ -391,12 +391,15 @@ class PrepSummaryResponse(BaseModel):
     meal_id: int
     total_students: int
     eating_count: int
+    confirmed_eating_count: int = 0
+    not_responded_count: int = 0
     skipped_count: int
     guest_passes_count: int
     used_guest_passes_count: int
     active_transfers_count: int = 0
     used_transfers_count: int = 0
     plates_to_cook: int
+    confirmed_plates_to_prepare: int = 0
     checked_in_count: int
     unclaimed_plates: int = 0
     seconds_until_end: int = 0
@@ -1246,6 +1249,94 @@ class ProvisionUserRequest(BaseModel):
         if len(value.encode("utf-8")) > 72:
             raise ValueError("Password must be at most 72 UTF-8 bytes.")
         return value
+
+
+class ManagerUpdateUserRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    student_id: str | None = Field(default=None, min_length=2, max_length=40)
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    email: str | None = Field(default=None, min_length=3, max_length=150)
+    hostel_block: str | None = Field(default=None, max_length=30)
+    room_no: str | None = Field(default=None, max_length=20)
+    phone: str | None = Field(default=None, max_length=30)
+    diet_preference: DietPreference | None = None
+
+    @field_validator("student_id")
+    @classmethod
+    def normalize_student_id(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip().upper()
+        if len(cleaned) < 2:
+            raise ValueError("Student ID must be at least 2 characters.")
+        return cleaned
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Name cannot be blank.")
+        return cleaned
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip().lower()
+        if not EMAIL_RE.match(normalized):
+            raise ValueError("Invalid email address format.")
+        return normalized
+
+    @field_validator("hostel_block", "room_no")
+    @classmethod
+    def strip_optional_location(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip() or None
+
+    @field_validator("phone")
+    @classmethod
+    def validate_phone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        if not PHONE_RE.match(cleaned):
+            raise ValueError("Enter a valid phone number (7-25 digits/symbols).")
+        return cleaned
+
+
+class ManagerResetPasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    new_password: str = Field(min_length=6, max_length=72)
+    confirm_new_password: str | None = Field(default=None, min_length=1, max_length=72)
+
+    @field_validator("new_password")
+    @classmethod
+    def check_bcrypt_byte_length(cls, value: str) -> str:
+        if len(value.encode("utf-8")) > 72:
+            raise ValueError("Password must be at most 72 UTF-8 bytes.")
+        return value
+
+    @model_validator(mode="after")
+    def match_confirmation(self) -> ManagerResetPasswordRequest:
+        if self.confirm_new_password is not None and self.new_password != self.confirm_new_password:
+            raise ValueError("Passwords do not match.")
+        return self
+
+
+class DeleteUserResponse(BaseModel):
+    deleted_user_id: int
+    email: str
+    name: str
+    message: str
 
 
 # --- Day Scholar Canteen QR Pass & Shared Pass ---

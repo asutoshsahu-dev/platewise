@@ -12,6 +12,8 @@ import { MealCardsSkeleton } from '../components/Skeletons';
 import { TransferMealModal } from '../components/TransferMealModal';
 import { useToast } from '../context/ToastContext';
 import {
+  formatCompactDayLabel,
+  formatCountdown,
   formatIstTime,
   formatMealType,
   formatRupeesFromPaise,
@@ -22,10 +24,10 @@ export function StudentDashboard({
   token,
   onShowQr,
   onBalanceChange,
+  onNavigateWallet,
   onNotificationsChange,
   mealRefreshKey = 0,
-  externalNotice = null,
-  onClearExternalNotice,
+  balancePaise = null,
 }) {
   const { showToast } = useToast();
   const [meals, setMeals] = useState([]);
@@ -62,12 +64,6 @@ export function StudentDashboard({
       setLoading(false);
     }
   }, [token, onBalanceChange]);
-
-  useEffect(() => {
-    if (externalNotice) {
-      onClearExternalNotice?.();
-    }
-  }, [externalNotice, onClearExternalNotice]);
 
   useEffect(() => {
     loadMeals();
@@ -162,39 +158,112 @@ export function StudentDashboard({
   };
 
   const nextMeal = meals[0] ?? null;
+  const nextOpenMeal = meals.find((m) => !m.is_locked && nowMs < new Date(m.cutoff_at).getTime()) ?? null;
+  const nextCountdown = nextOpenMeal ? formatCountdown(nextOpenMeal.cutoff_at, nowMs) : null;
+  const eatingCount = meals.filter((m) => m.status === 'eating').length;
+  const skippedCount = meals.filter((m) => m.status === 'skipped').length;
   const pendingNudgeMeals = meals.filter((m) => m.pending_nudge);
   const dateGroups = groupMealsByDate(meals, nowMs);
   const visibleGroups =
     selectedDate === 'all' ? dateGroups : dateGroups.filter((g) => g.date === selectedDate);
 
   const dayTabs = [
-    { value: 'all', label: `All ${dateGroups.length} Days` },
-    ...dateGroups.map((g) => ({ value: g.date, label: g.heading })),
+    {
+      value: 'all',
+      label: `All ${dateGroups.length} ${dateGroups.length === 1 ? 'Day' : 'Days'}`,
+      mobileLabel: 'All',
+    },
+    ...dateGroups.map((g) => ({
+      value: g.date,
+      label: g.heading,
+      mobileLabel: formatCompactDayLabel(g.date, nowMs),
+    })),
   ];
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 pb-24 xl:pb-12">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
             Today&apos;s Meals
           </h1>
-          <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
-            Toggle meals before cutoff to earn credits.
+          <p className="mt-1 text-sm text-stone-600">
+            Toggle Eating or Skipping before each cutoff to earn automatic wallet credits.
           </p>
         </div>
 
-        {nextMeal && (
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => onShowQr(nextMeal)}
-            className={`inline-flex min-h-[42px] shrink-0 items-center gap-2 whitespace-nowrap px-4 text-sm font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
+            onClick={loadMeals}
+            aria-label="Refresh meals"
+            className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
           >
-            <QrCode className="h-4 w-4" aria-hidden="true" />
-            My Meal QR
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
           </button>
-        )}
+          {nextMeal && (
+            <button
+              type="button"
+              onClick={() => onShowQr(nextMeal)}
+              className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 whitespace-nowrap px-4 text-sm font-semibold lg:hidden ${SEMANTIC_GREEN_BTN_CLS}`}
+            >
+              <QrCode className="h-4 w-4" aria-hidden="true" />
+              Meal QR
+            </button>
+          )}
+        </div>
       </div>
+
+      {!loading && !error && meals.length > 0 && (
+        <section
+          aria-label="Meal summary"
+          className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4"
+        >
+          <button
+            type="button"
+            onClick={() => onNavigateWallet?.()}
+            className="pw-press rounded-2xl border border-stone-200 bg-white p-4 text-left shadow-xs hover:border-emerald-300 hover:bg-emerald-50/40"
+          >
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+              Wallet Balance
+            </p>
+            <p className="pw-heading mt-1 text-xl font-extrabold tabular-nums text-emerald-700 sm:text-2xl">
+              {balancePaise != null ? formatRupeesFromPaise(balancePaise) : '—'}
+            </p>
+          </button>
+          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+              Upcoming Eating
+            </p>
+            <p className="pw-heading mt-1 text-xl font-extrabold tabular-nums text-stone-900 sm:text-2xl">
+              {eatingCount}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+              Skipped
+            </p>
+            <p className="pw-heading mt-1 text-xl font-extrabold tabular-nums text-stone-900 sm:text-2xl">
+              {skippedCount}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+              Next Cutoff
+            </p>
+            <p className="pw-heading mt-1 truncate text-base font-bold tabular-nums text-amber-700 sm:text-lg">
+              {nextOpenMeal
+                ? nextCountdown?.label.replace(/^Locks in /, '')
+                : 'All closed'}
+            </p>
+            {nextOpenMeal && (
+              <p className="truncate text-[11px] text-stone-500">
+                {formatMealType(nextOpenMeal.meal_type)}
+              </p>
+            )}
+          </div>
+        </section>
+      )}
 
       {pendingNudgeMeals.length > 0 && (
         <div className="mt-6 space-y-3">
@@ -260,16 +329,18 @@ export function StudentDashboard({
         </div>
       ) : (
         <div className="mt-6 space-y-6">
-          <div className="overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <GlassSegmented
-              ariaLabel="Filter meals by date"
-              options={dayTabs}
-              value={selectedDate}
-              onChange={setSelectedDate}
-              size="sm"
-              nowrap
-            />
-          </div>
+          {dateGroups.length > 1 && (
+            <div className="overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <GlassSegmented
+                ariaLabel="Filter meals by date"
+                options={dayTabs}
+                value={selectedDate}
+                onChange={setSelectedDate}
+                size="sm"
+                nowrap
+              />
+            </div>
+          )}
 
           <div key={selectedDate} className="animate-fade-in-up space-y-8">
             {visibleGroups.map((group) => (

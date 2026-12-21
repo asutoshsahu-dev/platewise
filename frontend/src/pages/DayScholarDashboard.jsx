@@ -47,7 +47,12 @@ function passStatusToneClasses(tone) {
   return 'border-rose-500/25 bg-rose-500/12 text-rose-700';
 }
 
-export function DayScholarDashboard({ token, activeTab, onNotificationsChange }) {
+export function DayScholarDashboard({
+  token,
+  activeTab,
+  onNotificationsChange,
+  onBalanceChange,
+}) {
   const { showToast } = useToast();
   const [pass, setPass] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -67,13 +72,14 @@ export function DayScholarDashboard({ token, activeTab, onNotificationsChange })
     try {
       const data = await api.getCanteenPass(token);
       setPass(data);
+      onBalanceChange?.(data.balance_paise, data.pass_status);
       setNowMs(Date.now());
     } catch (err) {
       showToast({ tone: 'rose', text: err.message || 'Could not load Canteen QR Pass.' });
     } finally {
       setLoading(false);
     }
-  }, [token, showToast]);
+  }, [token, showToast, onBalanceChange]);
 
   useEffect(() => {
     loadPass();
@@ -112,6 +118,7 @@ export function DayScholarDashboard({ token, activeTab, onNotificationsChange })
     try {
       const updated = await api.topupCanteen(token, amountPaise);
       setPass(updated);
+      onBalanceChange?.(updated.balance_paise, updated.pass_status);
       setCustomTopup('');
       showToast({
         tone: 'emerald',
@@ -132,6 +139,7 @@ export function DayScholarDashboard({ token, activeTab, onNotificationsChange })
       const nextFrozen = !pass.is_frozen;
       const updated = await api.freezeCanteenPass(token, nextFrozen);
       setPass(updated);
+      onBalanceChange?.(updated.balance_paise, updated.pass_status);
       showToast({
         tone: nextFrozen ? 'amber' : 'emerald',
         text: nextFrozen ? 'Canteen Pass frozen. Scans blocked.' : 'Canteen Pass reactivated.',
@@ -201,7 +209,7 @@ export function DayScholarDashboard({ token, activeTab, onNotificationsChange })
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
+      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         <ListCardsSkeleton count={3} />
       </div>
     );
@@ -209,7 +217,7 @@ export function DayScholarDashboard({ token, activeTab, onNotificationsChange })
 
   if (!pass) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-12 text-center">
+      <div className="mx-auto max-w-5xl px-4 py-12 text-center">
         <p className="text-sm text-stone-600">Could not load your Canteen QR Pass.</p>
         <button
           type="button"
@@ -226,7 +234,7 @@ export function DayScholarDashboard({ token, activeTab, onNotificationsChange })
   const activeShares = pass.shared_passes.filter((sp) => sp.status === 'active');
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 pb-24 sm:px-6 xl:pb-12">
+    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
@@ -323,12 +331,12 @@ export function DayScholarDashboard({ token, activeTab, onNotificationsChange })
               QR v{pass.qr_version} · {pass.name}
             </p>
 
-            <div className="mt-5 flex flex-wrap justify-center gap-2">
+            <div className="mt-5 grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:justify-center">
               <button
                 type="button"
                 disabled={busy !== ''}
                 onClick={handleToggleFreeze}
-                className={`inline-flex min-h-[38px] items-center gap-1.5 px-3.5 text-xs font-semibold ${
+                className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 px-4 text-xs font-semibold ${
                   pass.is_frozen ? SEMANTIC_GREEN_BTN_CLS : SEMANTIC_RED_BTN_CLS
                 }`}
               >
@@ -348,7 +356,7 @@ export function DayScholarDashboard({ token, activeTab, onNotificationsChange })
                 type="button"
                 disabled={busy !== ''}
                 onClick={handleRotateQr}
-                className={`inline-flex min-h-[38px] items-center gap-1.5 px-3.5 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
+                className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 px-4 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
               >
                 <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
                 Rotate QR
@@ -356,7 +364,7 @@ export function DayScholarDashboard({ token, activeTab, onNotificationsChange })
               <button
                 type="button"
                 onClick={() => copyText('owner-qr', pass.qr_token, 'QR token')}
-                className={`inline-flex min-h-[38px] items-center gap-1.5 px-3.5 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
+                className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 px-4 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
               >
                 {copiedKey === 'owner-qr' ? (
                   <Check className="pw-badge-pop h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
@@ -646,62 +654,108 @@ export function DayScholarDashboard({ token, activeTab, onNotificationsChange })
               <p className="mt-2 text-sm text-stone-600">No canteen transactions yet.</p>
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-2xl border border-stone-200 bg-white shadow-xs">
-              <table className="w-full min-w-[560px] text-left text-sm">
-                <thead className="border-b border-stone-200 bg-stone-50 text-xs uppercase tracking-wide text-stone-500">
-                  <tr>
-                    <th className="px-4 py-3">Date &amp; Time</th>
-                    <th className="px-4 py-3">Type</th>
-                    <th className="px-4 py-3">Note / Code</th>
-                    <th className="px-4 py-3 text-right">Amount</th>
-                    <th className="px-4 py-3 text-right">Balance</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100">
-                  {pass.transactions.map((tx) => {
-                    const meta = CANTEEN_TX_LABELS[tx.tx_type] || { label: tx.tx_type, tone: 'stone' };
-                    const isCredit = tx.delta_paise > 0;
-                    return (
-                      <tr key={tx.id}>
-                        <td className="px-4 py-3 text-xs tabular-nums text-stone-600">
-                          {formatTimestamp(tx.created_at)}
-                        </td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
-                              meta.tone === 'emerald'
-                                ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
-                                : meta.tone === 'amber'
-                                  ? 'border-amber-500/25 bg-amber-500/12 text-amber-800'
-                                  : 'border-rose-500/25 bg-rose-500/12 text-rose-700'
-                            }`}
-                          >
-                            {meta.label}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-xs text-stone-700">
+            <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xs">
+              {/* Mobile Stacked Cards */}
+              <ul className="divide-y divide-stone-100 md:hidden">
+                {pass.transactions.map((tx) => {
+                  const meta = CANTEEN_TX_LABELS[tx.tx_type] || { label: tx.tx_type, tone: 'stone' };
+                  const isCredit = tx.delta_paise > 0;
+                  return (
+                    <li key={`dm-${tx.id}`} className="flex items-start justify-between gap-3 px-4 py-3.5">
+                      <div className="min-w-0 space-y-1">
+                        <span
+                          className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                            meta.tone === 'emerald'
+                              ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
+                              : meta.tone === 'amber'
+                                ? 'border-amber-500/25 bg-amber-500/12 text-amber-800'
+                                : 'border-rose-500/25 bg-rose-500/12 text-rose-700'
+                          }`}
+                        >
+                          {meta.label}
+                        </span>
+                        <p className="text-xs text-stone-700">
                           {tx.note || '—'}
                           {tx.share_code && (
-                            <span className="ml-1.5 font-mono text-[11px] text-stone-500">
+                            <span className="ml-1 font-mono text-[11px] text-stone-500">
                               ({tx.share_code})
                             </span>
                           )}
-                        </td>
-                        <td
-                          className={`px-4 py-3 text-right text-sm font-semibold tabular-nums ${
-                            isCredit ? 'text-emerald-700' : 'text-rose-700'
-                          }`}
-                        >
-                          {formatRupeesFromPaise(tx.delta_paise, { showSign: true })}
-                        </td>
-                        <td className="px-4 py-3 text-right text-xs font-medium tabular-nums text-stone-700">
-                          {formatRupeesFromPaise(tx.balance_after_paise)}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                        </p>
+                        <p className="text-[11px] tabular-nums text-stone-400">
+                          {formatTimestamp(tx.created_at)} · Bal {formatRupeesFromPaise(tx.balance_after_paise)}
+                        </p>
+                      </div>
+                      <span
+                        className={`shrink-0 whitespace-nowrap text-sm font-bold tabular-nums ${
+                          isCredit ? 'text-emerald-700' : 'text-rose-700'
+                        }`}
+                      >
+                        {formatRupeesFromPaise(tx.delta_paise, { showSign: true })}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              {/* Desktop Table */}
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-stone-200 bg-stone-50 text-xs uppercase tracking-wide text-stone-500">
+                    <tr>
+                      <th className="px-4 py-3">Date &amp; Time</th>
+                      <th className="px-4 py-3">Type</th>
+                      <th className="px-4 py-3">Note / Code</th>
+                      <th className="px-4 py-3 text-right">Amount</th>
+                      <th className="px-4 py-3 text-right">Balance</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {pass.transactions.map((tx) => {
+                      const meta = CANTEEN_TX_LABELS[tx.tx_type] || { label: tx.tx_type, tone: 'stone' };
+                      const isCredit = tx.delta_paise > 0;
+                      return (
+                        <tr key={tx.id}>
+                          <td className="px-4 py-3 text-xs tabular-nums text-stone-600">
+                            {formatTimestamp(tx.created_at)}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span
+                              className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                                meta.tone === 'emerald'
+                                  ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
+                                  : meta.tone === 'amber'
+                                    ? 'border-amber-500/25 bg-amber-500/12 text-amber-800'
+                                    : 'border-rose-500/25 bg-rose-500/12 text-rose-700'
+                              }`}
+                            >
+                              {meta.label}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-xs text-stone-700">
+                            {tx.note || '—'}
+                            {tx.share_code && (
+                              <span className="ml-1.5 font-mono text-[11px] text-stone-500">
+                                ({tx.share_code})
+                              </span>
+                            )}
+                          </td>
+                          <td
+                            className={`px-4 py-3 text-right text-sm font-semibold tabular-nums ${
+                              isCredit ? 'text-emerald-700' : 'text-rose-700'
+                            }`}
+                          >
+                            {formatRupeesFromPaise(tx.delta_paise, { showSign: true })}
+                          </td>
+                          <td className="px-4 py-3 text-right text-xs font-medium tabular-nums text-stone-700">
+                            {formatRupeesFromPaise(tx.balance_after_paise)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>

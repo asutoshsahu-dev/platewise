@@ -1,119 +1,104 @@
-import { LogOut, UserCircle2, UtensilsCrossed } from 'lucide-react';
-import { SEMANTIC_RED_BTN_CLS } from './GlassControls';
+import { QrCode, ScanLine, UserCircle2, UtensilsCrossed } from 'lucide-react';
+import { formatRupeesFromPaise } from '../format';
+import { SEMANTIC_GREEN_SUBMIT_CLS } from './GlassControls';
 import { NotificationBell } from './NotificationBell';
 
 export function Navbar({
   user,
-  tabs,
-  activeTab,
-  onSelectTab,
+  activeMeta,
+  onNavigate,
   onOpenAccount,
-  onLogout,
   notifications,
   onMarkNotifRead,
   onMarkAllNotifRead,
   onConfirmMeal,
+  balancePaise = null,
 }) {
+  const isManager = user.role === 'manager';
+  const isDayScholar = user.role === 'day_scholar';
+
   return (
-    <header className="sticky top-0 z-30 h-16 border-b border-stone-200/80 bg-white/90 backdrop-blur-md">
-      <div
-        className={`mx-auto flex h-full items-center justify-between gap-2 px-4 sm:px-6 ${
-          user.role === 'manager' ? 'max-w-7xl' : 'max-w-5xl'
-        }`}
-      >
-        <div className="flex shrink-0 items-center gap-2.5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
-            <UtensilsCrossed className="h-5 w-5" aria-hidden="true" />
+    <header className="sticky top-0 z-20 h-14 border-b border-stone-200/80 bg-white/95 backdrop-blur-md sm:h-16">
+      <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+        {/* Mobile Brand + Active View Title */}
+        <div className="flex min-w-0 items-center gap-2.5 lg:hidden">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
+            <UtensilsCrossed className="h-4 w-4" aria-hidden="true" />
           </div>
-          <div className="shrink-0 whitespace-nowrap">
-            <span className="pw-heading block text-base font-bold tracking-tight text-stone-900">
-              PlateWise
+          <div className="min-w-0">
+            <span className="pw-heading block truncate text-[15px] font-bold leading-tight text-stone-900">
+              {activeMeta?.shortLabel || activeMeta?.label || 'PlateWise'}
             </span>
-            <span className="block text-[11px] font-medium uppercase tracking-wider text-stone-500">
-              {user.role === 'manager'
-                ? 'Kitchen Console'
-                : user.role === 'day_scholar'
-                  ? 'Canteen Pass'
-                  : 'Student Mess'}
+            <span className="block truncate text-[10px] font-medium uppercase tracking-wider text-stone-500">
+              {isManager ? 'Kitchen Console' : isDayScholar ? 'Canteen' : 'Student Mess'}
             </span>
           </div>
         </div>
 
-        <nav aria-label="Primary navigation" className="hidden shrink-0 items-center gap-1 xl:flex">
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                aria-current={active ? 'page' : undefined}
-                data-active={active ? 'true' : 'false'}
-                onClick={() => onSelectTab(tab.id)}
-                className={`pw-press relative inline-flex min-h-[38px] shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full border px-3 text-[13px] ${
-                  active
-                    ? 'border-emerald-500/25 bg-emerald-500/15 font-semibold text-emerald-800 shadow-xs backdrop-blur-sm hover:bg-emerald-500/20'
-                    : 'border-transparent bg-transparent font-medium text-stone-600 hover:bg-stone-100/80 hover:text-stone-900'
-                }`}
-              >
-                <Icon
-                  className={`h-4 w-4 ${active ? 'text-emerald-700' : 'text-stone-500'}`}
-                  aria-hidden="true"
-                />
-                {tab.label}
-                {tab.badge > 0 && (
-                  <span
-                    key={tab.badge}
-                    className="pw-badge-pop ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full border border-amber-200/80 bg-amber-50 px-1.5 text-[10px] font-bold tabular-nums text-amber-800"
-                  >
-                    {tab.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
+        {/* Desktop Context Breadcrumb */}
+        <div className="hidden min-w-0 items-center gap-2 text-sm lg:flex">
+          <span className="font-medium text-stone-500">
+            {isManager ? 'Kitchen Console' : isDayScholar ? 'Canteen Pass' : 'Student Mess'}
+          </span>
+          <span className="text-stone-300" aria-hidden="true">
+            /
+          </span>
+          <span className="pw-heading truncate font-semibold text-stone-900">
+            {activeMeta?.navLabel || activeMeta?.label || 'PlateWise'}
+          </span>
+        </div>
 
+        {/* Right Actions */}
         <div className="flex shrink-0 items-center gap-2">
+          {!isManager && balancePaise != null && (
+            <button
+              type="button"
+              onClick={() => onNavigate?.(isDayScholar ? 'pass' : 'wallet')}
+              className="pw-press inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold tabular-nums text-emerald-800 hover:bg-emerald-100 lg:hidden"
+              aria-label={`Balance ${formatRupeesFromPaise(balancePaise)}`}
+            >
+              {formatRupeesFromPaise(balancePaise)}
+            </button>
+          )}
+
+          {isManager && activeMeta?.id !== 'scanner' && (
+            <button
+              type="button"
+              onClick={() => onNavigate?.('scanner')}
+              className={`hidden min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap px-3.5 text-xs font-semibold lg:inline-flex ${SEMANTIC_GREEN_SUBMIT_CLS}`}
+            >
+              <ScanLine className="h-3.5 w-3.5" aria-hidden="true" />
+              Open Scanner
+            </button>
+          )}
+
+          {!isManager && !isDayScholar && activeMeta?.id !== 'qr' && (
+            <button
+              type="button"
+              onClick={() => onNavigate?.('qr')}
+              className={`hidden min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap px-3.5 text-xs font-semibold lg:inline-flex ${SEMANTIC_GREEN_SUBMIT_CLS}`}
+            >
+              <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+              My Meal QR
+            </button>
+          )}
+
           <NotificationBell
             unreadCount={notifications?.unread_count ?? 0}
             items={notifications?.items ?? []}
             onMarkRead={onMarkNotifRead}
             onMarkAllRead={onMarkAllNotifRead}
-            onNavigate={onSelectTab}
+            onNavigate={onNavigate}
             onConfirmMeal={onConfirmMeal}
           />
+
           <button
             type="button"
             onClick={onOpenAccount}
             aria-label="Account settings"
-            className="pw-press inline-flex min-h-[40px] min-w-[40px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-stone-200/80 bg-white/80 px-2.5 text-left backdrop-blur-md hover:border-emerald-500/30 hover:bg-emerald-500/[0.08]"
+            className="pw-press inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-stone-200/80 bg-white text-emerald-700 hover:border-emerald-300 hover:bg-emerald-50 lg:hidden"
           >
-            <UserCircle2
-              className="h-5 w-5 shrink-0 text-emerald-700"
-              aria-hidden="true"
-            />
-            <span className="hidden 2xl:block">
-              <span className="block text-sm font-medium leading-tight text-stone-900">
-                {user.name}
-              </span>
-              <span className="block text-xs text-stone-500">
-                {user.role === 'manager'
-                  ? user.student_id || 'Main Mess'
-                  : user.role === 'day_scholar'
-                    ? user.student_id || 'Day Scholar'
-                    : `${user.hostel_block || 'Resident'}${user.room_no ? ` · ${user.room_no}` : ''}`}
-              </span>
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={onLogout}
-            aria-label="Sign out"
-            className={`inline-flex min-h-[40px] min-w-[40px] shrink-0 whitespace-nowrap items-center justify-center px-3 text-sm font-semibold ${SEMANTIC_RED_BTN_CLS}`}
-          >
-            <LogOut className="h-4 w-4" aria-hidden="true" />
-            <span className="ml-1.5 hidden sm:inline">Sign out</span>
+            <UserCircle2 className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
       </div>

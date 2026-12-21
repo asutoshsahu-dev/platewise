@@ -3420,3 +3420,291 @@ def test_provisioning_day_scholar_canteen_sla_and_pdf_export(env: dict[str, obje
         assert pdf_resp.headers["content-type"].startswith("application/pdf")
         assert pdf_resp.content.startswith(b"%PDF-1.4")
         assert b"%%EOF" in pdf_resp.content[-32:]
+
+
+def test_manager_edit_reset_password_after_student_change_and_delete(
+    env: dict[str, object],
+) -> None:
+    """Only managers can edit student details, override password even post-student change, and delete accounts."""
+    client: TestClient = env["client"]  # type: ignore[assignment]
+    SessionLocal: sessionmaker[Session] = env["SessionLocal"]  # type: ignore[assignment]
+
+    mgr_token, mgr_id = _register(
+        client, "mgr-mgmt@platewise.test", role="manager", name="Chief Manager"
+    )
+    _, mgr2_id = _register(
+        client, "mgr2-mgmt@platewise.test", role="manager", name="Second Manager"
+    )
+    stu_create = client.post(
+        "/api/manager/users",
+        headers=_auth_header(mgr_token),
+        json={
+            "student_id": "HS-9001",
+            "name": "Original Student",
+            "email": "orig.stu@platewise.test",
+            "password": "InitPassword1",
+            "role": "student",
+            "hostel_block": "Block A",
+            "room_no": "101",
+            "phone": "+91 90000 11111",
+            "diet_preference": "veg",
+        },
+    )
+    assert stu_create.status_code == 201, stu_create.text
+    stu_id = stu_create.json()["id"]
+
+    other_create = client.post(
+        "/api/manager/users",
+        headers=_auth_header(mgr_token),
+        json={
+            "student_id": "DS-9002",
+            "name": "Day Scholar User",
+            "email": "ds.mgmt@platewise.test",
+            "password": "DsPassword1",
+            "role": "day_scholar",
+            "initial_canteen_balance_paise": 25000,
+        },
+    )
+    assert other_create.status_code == 201, other_create.text
+    ds_id = other_create.json()["id"]
+
+    stu_login = client.post(
+        "/api/auth/login",
+        json={"email": "orig.stu@platewise.test", "password": "InitPassword1"},
+    )
+    assert stu_login.status_code == 200
+    stu_token = stu_login.json()["access_token"]
+
+    ds_login = client.post(
+        "/api/auth/login",
+        json={"email": "ds.mgmt@platewise.test", "password": "DsPassword1"},
+    )
+    assert ds_login.status_code == 200
+    ds_token = ds_login.json()["access_token"]
+
+    # Create child data referencing the student (meal preference + credit_ledger row + complaint).
+    meal = _create_meal(client, mgr_token, credit_value_paise=4500)
+    skip_resp = client.post(
+        f"/api/meals/{meal['id']}/preference",
+        headers=_auth_header(stu_token),
+        json={"status": "skipped", "skip_reason": "eating_out"},
+    )
+    assert skip_resp.status_code == 200 and skip_resp.json()["balance_paise"] == 4500
+
+    cmp_resp = client.post(
+        "/api/complaints",
+        headers=_auth_header(stu_token),
+        json={
+            "category": "food_quality",
+            "severity": "normal",
+            "title": "Salt imbalance in dal",
+            "description": "Dal served at lunch was too salty today.",
+        },
+    )
+    assert cmp_resp.status_code == 201
+
+    # RBAC: student and day scholar cannot edit, reset password, or delete anyone (including self).
+    for caller_tok in (stu_token, ds_token):
+        assert (
+            client.patch(
+                f"/api/manager/users/{stu_id}",
+                headers=_auth_header(caller_tok),
+                json={"name": "Hacked"},
+            ).status_code
+            == 403
+        )
+        assert (
+            client.post(
+                f"/api/manager/users/{stu_id}/reset-password",
+                headers=_auth_header(caller_tok),
+                json={"new_password": "HackedPassword1"},
+            ).status_code
+            == 403
+        )
+        assert (
+            client.delete(
+                f"/api/manager/users/{stu_id}",
+                headers=_auth_header(caller_tok),
+            ).status_code
+            == 403
+        )
+
+    # Manager cannot edit/reset/delete self or another manager via this directory.
+    assert (
+        client.patch(
+            f"/api/manager/users/{mgr_id}",
+            headers=_auth_header(mgr_token),
+            json={"name": "Renamed"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"/api/manager/users/{mgr2_id}/reset-password",
+            headers=_auth_header(mgr_token),
+            json={"new_password": "ManagerReset1"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.delete(f"/api/manager/users/{mgr_id}", headers=_auth_header(mgr_token)).status_code
+        == 403
+    )
+    assert (
+        client.delete(f"/api/manager/users/{mgr2_id}", headers=_auth_header(mgr_token)).status_code
+        == 403
+    )
+
+    # Manager edits student details, clears optional field, and blocks duplicate email/ID.
+    dup_email = client.patch(
+        f"/api/manager/users/{stu_id}",
+        headers=_auth_header(mgr_token),
+        json={"email": "ds.mgmt@platewise.test"},
+    )
+    assert dup_email.status_code == 409
+
+    upd_resp = client.patch(
+        f"/api/manager/users/{stu_id}",
+        headers=_auth_header(mgr_token),
+        json={
+            "student_id": "hs-9009",
+            "name": "Updated Student",
+            "email": "updated.stu@platewise.test",
+            "hostel_block": "Block C",
+            "room_no": "305",
+            "phone": None,
+            "diet_preference": "jain",
+        },
+    )
+    assert upd_resp.status_code == 200, upd_resp.text
+    upd = upd_resp.json()
+    assert upd["student_id"] == "HS-9009"
+    assert upd["name"] == "Updated Student"
+    assert upd["email"] == "updated.stu@platewise.test"
+    assert upd["hostel_block"] == "Block C"
+    assert upd["room_no"] == "305"
+    assert upd["phone"] is None
+    assert upd["diet_preference"] == "jain"
+
+    # Explicit null for required field fails with 422.
+    assert (
+        client.patch(
+            f"/api/manager/users/{stu_id}",
+            headers=_auth_header(mgr_token),
+            json={"name": None},
+        ).status_code
+        == 422
+    )
+
+    # Student changes their own password first.
+    self_pw = client.post(
+        "/api/auth/change-password",
+        headers=_auth_header(stu_token),
+        json={
+            "current_password": "InitPassword1",
+            "new_password": "StudentChanged9",
+            "confirm_new_password": "StudentChanged9",
+        },
+    )
+    assert self_pw.status_code == 200
+    assert (
+        client.post(
+            "/api/auth/login",
+            json={"email": "updated.stu@platewise.test", "password": "StudentChanged9"},
+        ).status_code
+        == 200
+    )
+
+    # Manager resets password unconditionally EVEN AFTER the student changed it.
+    reset_resp = client.post(
+        f"/api/manager/users/{stu_id}/reset-password",
+        headers=_auth_header(mgr_token),
+        json={
+            "new_password": "ManagerOverride7",
+            "confirm_new_password": "ManagerOverride7",
+        },
+    )
+    assert reset_resp.status_code == 200, reset_resp.text
+
+    # Old student-changed password no longer works; manager-set password works immediately.
+    assert (
+        client.post(
+            "/api/auth/login",
+            json={"email": "updated.stu@platewise.test", "password": "StudentChanged9"},
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            "/api/auth/login",
+            json={"email": "updated.stu@platewise.test", "password": "ManagerOverride7"},
+        ).status_code
+        == 200
+    )
+    # Student received in-app notification without leaking password text.
+    notifs = client.get("/api/notifications", headers=_auth_header(stu_token)).json()["items"]
+    pw_notifs = [n for n in notifs if n["notif_type"] == "password_reset_by_manager"]
+    assert len(pw_notifs) == 1
+    assert "ManagerOverride7" not in pw_notifs[0]["message"]
+
+    # Delete student WITH existing CreditLedger + Complaint + MealPreference rows.
+    del_stu = client.delete(f"/api/manager/users/{stu_id}", headers=_auth_header(mgr_token))
+    assert del_stu.status_code == 200, del_stu.text
+    assert del_stu.json()["deleted_user_id"] == stu_id
+
+    # Old student token and login immediately fail with 401; child rows cascaded cleanly.
+    assert client.get("/api/auth/me", headers=_auth_header(stu_token)).status_code == 401
+    assert (
+        client.post(
+            "/api/auth/login",
+            json={"email": "updated.stu@platewise.test", "password": "ManagerOverride7"},
+        ).status_code
+        == 401
+    )
+    with SessionLocal() as db:
+        assert db.get(User, stu_id) is None
+        assert db.execute(select(CreditLedger).where(CreditLedger.user_id == stu_id)).all() == []
+        assert db.execute(select(Complaint).where(Complaint.student_id == stu_id)).all() == []
+
+    # Delete Day Scholar WITH existing CanteenTransaction row.
+    del_ds = client.delete(f"/api/manager/users/{ds_id}", headers=_auth_header(mgr_token))
+    assert del_ds.status_code == 200, del_ds.text
+    assert client.get("/api/auth/me", headers=_auth_header(ds_token)).status_code == 401
+    with SessionLocal() as db:
+        assert db.get(User, ds_id) is None
+        assert (
+            db.execute(
+                select(CanteenTransaction).where(CanteenTransaction.user_id == ds_id)
+            ).all()
+            == []
+        )
+
+    # Deleting a missing user returns 404.
+    assert client.delete(f"/api/manager/users/{stu_id}", headers=_auth_header(mgr_token)).status_code == 404
+
+
+def test_prep_summary_includes_confirmed_and_unconfirmed_counts(env: dict[str, object]) -> None:
+    """Prep summary exposes confirmed_eating_count, not_responded_count, and confirmed_plates_to_prepare."""
+    client: TestClient = env["client"]  # type: ignore[assignment]
+    mgr_token, _ = _register(client, "mgr-prep@platewise.test", role="manager", name="Manager")
+    s1_tok, _ = _register(client, "s1-prep@platewise.test", role="student", name="S1")
+    s2_tok, _ = _register(client, "s2-prep@platewise.test", role="student", name="S2")
+    _register(client, "s3-prep@platewise.test", role="student", name="S3")
+    meal = _create_meal(client, mgr_token)
+
+    assert client.post(f"/api/meals/{meal['id']}/preference", headers=_auth_header(s1_tok), json={"status": "eating"}).status_code == 200
+    assert client.post(f"/api/meals/{meal['id']}/preference", headers=_auth_header(s2_tok), json={"status": "skipped"}).status_code == 200
+
+    summary = client.get(
+        f"/api/manager/prep-summary?meal_id={meal['id']}",
+        headers=_auth_header(mgr_token),
+    )
+    assert summary.status_code == 200, summary.text
+    data = summary.json()
+    assert data["total_students"] == 3
+    assert data["confirmed_eating_count"] == 1
+    assert data["skipped_count"] == 1
+    assert data["not_responded_count"] == 1
+    assert data["confirmed_plates_to_prepare"] == 1
+    assert data["plates_to_cook"] == 2
+    assert data["confirmed_plates_to_prepare"] + data["not_responded_count"] == data["plates_to_cook"]

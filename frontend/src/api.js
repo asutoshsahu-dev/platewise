@@ -217,6 +217,16 @@ export const api = {
     apiRequest(`/api/manager/users?role=${encodeURIComponent(role)}`, { token }),
   provisionUser: (token, payload) =>
     apiRequest('/api/manager/users', { method: 'POST', token, body: payload }),
+  updateManagedUser: (token, userId, payload) =>
+    apiRequest(`/api/manager/users/${userId}`, { method: 'PATCH', token, body: payload }),
+  resetUserPassword: (token, userId, payload) =>
+    apiRequest(`/api/manager/users/${userId}/reset-password`, {
+      method: 'POST',
+      token,
+      body: payload,
+    }),
+  deleteManagedUser: (token, userId) =>
+    apiRequest(`/api/manager/users/${userId}`, { method: 'DELETE', token }),
 
   // Day Scholar Canteen QR Pass
   getCanteenPass: (token) => apiRequest('/api/canteen/pass', { token }),
