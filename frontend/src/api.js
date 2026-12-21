@@ -58,7 +58,6 @@ export async function apiRequest(path, { method = 'GET', token, body } = {}) {
 export const api = {
   // Auth (public self-signup is disabled; managers provision accounts via /api/manager/users)
   login: (payload) => apiRequest('/api/auth/login', { method: 'POST', body: payload }),
-  demoLogin: (role) => apiRequest('/api/auth/demo', { method: 'POST', body: { role } }),
   getMe: (token) => apiRequest('/api/auth/me', { token }),
   updateProfile: (token, payload) =>
     apiRequest('/api/auth/me', { method: 'PATCH', token, body: payload }),
@@ -295,12 +294,6 @@ export const api = {
   getWalletTopups: (token) => apiRequest('/api/wallet/topups', { token }),
   createWalletTopup: (token, payload) =>
     apiRequest('/api/wallet/topups', { method: 'POST', token, body: payload }),
-  demoInstantTopup: (token, amountPaise) =>
-    apiRequest('/api/wallet/topups/demo-instant', {
-      method: 'POST',
-      token,
-      body: { amount_paise: amountPaise },
-    }),
   cancelWalletTopup: (token, topupId) =>
     apiRequest(`/api/wallet/topups/${topupId}/cancel`, { method: 'POST', token }),
   reviewWalletTopup: (token, topupId, payload) =>

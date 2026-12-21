@@ -124,7 +124,6 @@ def _register(
             room_no=room_no,
             phone=phone,
             canteen_balance_paise=canteen_balance_paise,
-            is_demo=False,
             created_at=client.app.dependency_overrides[get_utc_now](),  # type: ignore[union-attr]
         )
         db.add(user)
@@ -1025,18 +1024,25 @@ def test_wma_forecaster_math_and_day_tags(env: dict[str, object]) -> None:
 
 
 def test_auth_rbac_and_waste_analytics(env: dict[str, object]) -> None:
-    """Verify demo login, duplicate email, RBAC guards, waste logging, and analytics."""
+    """Verify demo login removed, duplicate email, RBAC guards, waste logging, and analytics."""
     client: TestClient = env["client"]  # type: ignore[assignment]
 
-    demo_stu = client.post("/api/auth/demo", json={"role": "student"})
-    demo_mgr = client.post("/api/auth/demo", json={"role": "manager"})
-    assert demo_stu.status_code == 200 and demo_stu.json()["user"]["is_demo"] is True
-    assert demo_mgr.status_code == 200 and demo_mgr.json()["user"]["is_demo"] is True
-    # Demo login is idempotent (same user id on repeat).
-    assert client.post("/api/auth/demo", json={"role": "student"}).json()["user"]["id"] == demo_stu.json()["user"]["id"]
+    # Demo login endpoint must be completely removed.
+    assert client.post("/api/auth/demo", json={"role": "student"}).status_code == 404
+    assert client.post("/api/auth/demo", json={"role": "manager"}).status_code == 404
 
-    stu_token = demo_stu.json()["access_token"]
-    mgr_token = demo_mgr.json()["access_token"]
+    stu_token, _ = _register(
+        client, "stu@platewise.test", role="student", password="ValidPassword1", student_id="HS-RBAC-1"
+    )
+    mgr_token, _ = _register(
+        client, "mgr@platewise.test", role="manager", password="ValidPassword1", student_id="MGR-RBAC-1"
+    )
+    stu_login = client.post(
+        "/api/auth/login",
+        json={"email": "stu@platewise.test", "password": "ValidPassword1", "expected_role": "student"},
+    )
+    assert stu_login.status_code == 200
+    assert "is_demo" not in stu_login.json()["user"]
 
     # Public self-signup is disabled (403); manager duplicate email provisioning returns 409.
     assert (
@@ -1177,10 +1183,16 @@ def test_ui_support_endpoints_and_seed_idempotency(env: dict[str, object]) -> No
         assert len(db.execute(select(Meal)).scalars().all()) == first_meals
         assert len(db.execute(select(CreditLedger)).scalars().all()) == first_ledger
 
-    demo_stu = client.post("/api/auth/demo", json={"role": "student"}).json()
-    demo_mgr = client.post("/api/auth/demo", json={"role": "manager"}).json()
-    stu_headers = _auth_header(demo_stu["access_token"])
-    mgr_headers = _auth_header(demo_mgr["access_token"])
+    stu_login = client.post(
+        "/api/auth/login",
+        json={"email": "student@hostel.edu", "password": "Student@123", "expected_role": "student"},
+    ).json()
+    mgr_login = client.post(
+        "/api/auth/login",
+        json={"email": "manager@hostel.edu", "password": "Manager@123", "expected_role": "manager"},
+    ).json()
+    stu_headers = _auth_header(stu_login["access_token"])
+    mgr_headers = _auth_header(mgr_login["access_token"])
 
     passes = client.get("/api/guest-passes", headers=stu_headers)
     assert passes.status_code == 200
@@ -1825,32 +1837,21 @@ def test_medical_guide_and_emergency_doctor_contacts(env: dict[str, object]) -> 
 
 
 def test_wallet_topup_requests_demo_guard_and_manager_approval(env: dict[str, object]) -> None:
-    """Verify real accounts require manager verification, demo sandbox works, no double-credit."""
+    """Verify all accounts require manager verification, demo top-up removed, no double-credit."""
     client: TestClient = env["client"]  # type: ignore[assignment]
     mgr_token, _ = _register(client, "mgr@platewise.test", role="manager", name="Manager")
     stu_token, _ = _register(client, "stu@platewise.test", role="student", name="Real Stu")
     other_token, _ = _register(client, "other@platewise.test", role="student", name="Other Stu")
 
-    # Non-demo student MUST be blocked from instant demo sandbox top-up.
+    # Instant demo sandbox top-up endpoint must be completely removed.
     assert (
         client.post(
             "/api/wallet/topups/demo-instant",
             headers=_auth_header(stu_token),
             json={"amount_paise": 20000},
         ).status_code
-        == 403
+        == 404
     )
-
-    # Demo student CAN use instant demo sandbox top-up.
-    demo_stu = client.post("/api/auth/demo", json={"role": "student"}).json()["access_token"]
-    demo_res = client.post(
-        "/api/wallet/topups/demo-instant",
-        headers=_auth_header(demo_stu),
-        json={"amount_paise": 20000},
-    )
-    assert demo_res.status_code == 201
-    assert demo_res.json()["balance_paise"] == 20000
-    assert demo_res.json()["payment_method"] == "demo_sandbox"
 
     # Real student submits top-up request (balance stays 0 until manager verifies).
     req = client.post(
@@ -1935,7 +1936,6 @@ def test_account_profile_diet_preference_and_date_windows(
     stu_token, _ = _register(
         client, "stu@platewise.test", role="student", name="Initial Name", password="OldPassword1"
     )
-    demo_token = client.post("/api/auth/demo", json={"role": "student"}).json()["access_token"]
 
     # Default diet_preference is None (optional — no sensitive personal data required).
     assert client.get("/api/auth/me", headers=_auth_header(stu_token)).json()["diet_preference"] is None
@@ -1958,19 +1958,7 @@ def test_account_profile_diet_preference_and_date_windows(
     assert me.json()["diet_preference"] == "jain"
     assert client.get("/api/auth/me", headers=_auth_header(stu_token)).json()["name"] == "Updated Student"
 
-    # Password change guards: demo blocked (403), wrong current (401), mismatch (422).
-    assert (
-        client.post(
-            "/api/auth/change-password",
-            headers=_auth_header(demo_token),
-            json={
-                "current_password": "any",
-                "new_password": "NewPassword1",
-                "confirm_new_password": "NewPassword1",
-            },
-        ).status_code
-        == 403
-    )
+    # Password change guards: wrong current (401), mismatch (422).
     assert (
         client.post(
             "/api/auth/change-password",
@@ -2903,26 +2891,12 @@ def test_sde4_audit_rbac_idor_qr_demo_indexes_and_utc(
         )
         assert stu_resp.status_code == 403, f"{method} {path} allowed student: {stu_resp.status_code}"
 
-    # 4. Demo account immutability & extra-field rejection (422 on injected role / is_demo).
-    demo_resp = client.post("/api/auth/demo", json={"role": "student"})
-    assert demo_resp.status_code == 200
-    demo_token = demo_resp.json()["access_token"]
-    assert (
-        client.post(
-            "/api/auth/change-password",
-            headers=_auth_header(demo_token),
-            json={
-                "current_password": "anything",
-                "new_password": "NewPassword123",
-                "confirm_new_password": "NewPassword123",
-            },
-        ).status_code
-        == 403
-    )
+    # 4. Demo endpoints removed (404) & extra-field rejection (422 on injected role / is_demo).
+    assert client.post("/api/auth/demo", json={"role": "student"}).status_code == 404
     assert (
         client.patch(
             "/api/auth/me",
-            headers=_auth_header(demo_token),
+            headers=_auth_header(s1_token),
             json={"role": "manager"},
         ).status_code
         == 422
@@ -2931,7 +2905,7 @@ def test_sde4_audit_rbac_idor_qr_demo_indexes_and_utc(
         client.post(
             "/api/auth/register",
             json={
-                "name": "Spoof Demo",
+                "name": "Spoof User",
                 "email": "spoof@platewise.test",
                 "password": "StrongPass123",
                 "role": "student",
@@ -2982,7 +2956,7 @@ def test_sde4_audit_rbac_idor_qr_demo_indexes_and_utc(
         "/api/wallet/topups/demo-instant",
         headers=_auth_header(s1_token),
         json={"amount_paise": 5000},
-    ).status_code == 403
+    ).status_code == 404
 
     sr = client.post(
         "/api/special-requests",

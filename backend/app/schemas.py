@@ -95,10 +95,6 @@ class LoginRequest(BaseModel):
         return value.strip().lower()
 
 
-class DemoLoginRequest(BaseModel):
-    role: Role
-
-
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -113,7 +109,6 @@ class UserOut(BaseModel):
     diet_preference: DietPreference | None = None
     canteen_balance_paise: int = 0
     canteen_frozen: bool = False
-    is_demo: bool
     created_at: datetime
 
 
@@ -1094,10 +1089,6 @@ class WalletTopupCreateRequest(BaseModel):
             return None
         cleaned = value.strip()
         return cleaned or None
-
-
-class WalletDemoTopupRequest(BaseModel):
-    amount_paise: int = Field(ge=1000, le=500000)  # ₹10.00 to ₹5,000.00
 
 
 class WalletTopupReviewRequest(BaseModel):

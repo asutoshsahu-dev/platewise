@@ -98,16 +98,6 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
     onNotificationsChange?.();
   };
 
-  const handleDemoInstantTopup = async (amountPaise) => {
-    const res = await api.demoInstantTopup(token, amountPaise);
-    showToast({
-      tone: 'emerald',
-      text: `Demo sandbox credited ${formatRupeesFromPaise(res.amount_paise, { showSign: true })}. New balance: ${formatRupeesFromPaise(res.balance_paise)}.`,
-    });
-    await loadData();
-    onNotificationsChange?.();
-  };
-
   const handleCancelTopup = async (topupId) => {
     setCancellingTopupId(topupId);
     try {
@@ -392,11 +382,9 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
       )}
       {showTopupModal && wallet && (
         <AddBalanceModal
-          isDemo={Boolean(user?.is_demo)}
           currentBalancePaise={wallet.balance_paise}
           onClose={() => setShowTopupModal(false)}
           onRequestTopup={handleRequestTopup}
-          onDemoInstantTopup={handleDemoInstantTopup}
         />
       )}
     </div>

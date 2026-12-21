@@ -1,7 +1,8 @@
-"""Idempotent seed script populating demo accounts, 20 students, 14 days history, and upcoming meals."""
+"""Idempotent seed script populating real accounts, 20+ students, 14 days history, and upcoming meals."""
 
 from __future__ import annotations
 
+import os
 import random
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -9,7 +10,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.auth import get_or_create_demo_user, hash_password
+from app.auth import hash_password
 from app.database import SessionLocal, init_db
 from app.models import (
     CanteenSharedPass,
@@ -94,6 +95,58 @@ STUDENT_NAMES = [
 ]
 
 
+def _get_or_create_user(
+    db: Session,
+    *,
+    email: str,
+    name: str,
+    student_id: str,
+    password_hash: str,
+    role: str,
+    hostel_block: str | None = None,
+    room_no: str | None = None,
+    phone: str | None = None,
+    canteen_balance_paise: int = 0,
+    created_at: datetime,
+) -> User:
+    user = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
+    if user is None:
+        user = User(
+            student_id=student_id,
+            name=name,
+            email=email,
+            password_hash=password_hash,
+            role=role,
+            hostel_block=hostel_block,
+            room_no=room_no,
+            phone=phone,
+            canteen_balance_paise=canteen_balance_paise,
+            canteen_frozen=False,
+            canteen_qr_version=1,
+            created_at=created_at,
+        )
+        db.add(user)
+        db.flush()
+        if role == "day_scholar" and canteen_balance_paise > 0:
+            db.add(
+                CanteenTransaction(
+                    user_id=user.id,
+                    delta_paise=canteen_balance_paise,
+                    balance_after_paise=canteen_balance_paise,
+                    tx_type="topup",
+                    note="Opening canteen balance",
+                    performed_by=user.id,
+                    created_at=created_at,
+                )
+            )
+    else:
+        if not user.phone and phone:
+            user.phone = phone
+        if not user.student_id and student_id:
+            user.student_id = student_id
+    return user
+
+
 def seed_database(db: Session | None = None, base_now: datetime | None = None) -> None:
     """Populate realistic PlateWise sample data idempotently."""
     owns_session = db is None
@@ -106,15 +159,50 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
     today = ist_today(now)
 
     try:
-        demo_student = get_or_create_demo_user(db, "student")
-        demo_manager = get_or_create_demo_user(db, "manager")
-        demo_day_scholar = get_or_create_demo_user(db, "day_scholar")
+        admin_email = os.getenv("PLATEWISE_ADMIN_EMAIL", "manager@hostel.edu").strip().lower()
+        admin_password_hash = hash_password(os.getenv("PLATEWISE_ADMIN_PASSWORD", "Manager@123"))
+        student_password_hash = hash_password(os.getenv("PLATEWISE_STUDENT_PASSWORD", "Student@123"))
+        ds_password_hash = hash_password(os.getenv("PLATEWISE_DAY_SCHOLAR_PASSWORD", "DayScholar@123"))
 
-        student_password_hash = hash_password("Student@123")
-        students: list[User] = [demo_student]
+        primary_student = _get_or_create_user(
+            db,
+            email="student@hostel.edu",
+            name="Rohit Nayak",
+            student_id="HS-2026-021",
+            password_hash=student_password_hash,
+            role="student",
+            hostel_block="Block A",
+            room_no="204",
+            phone="+91 98000 00001",
+            created_at=now - timedelta(days=30),
+        )
+        manager_user = _get_or_create_user(
+            db,
+            email=admin_email,
+            name="Mess Manager",
+            student_id="MGR-2026-001",
+            password_hash=admin_password_hash,
+            role="manager",
+            hostel_block="Main Mess",
+            phone="+91 98000 00099",
+            created_at=now - timedelta(days=30),
+        )
+        primary_day_scholar = _get_or_create_user(
+            db,
+            email="dayscholar@hostel.edu",
+            name="Sneha Behera",
+            student_id="DS-2026-003",
+            password_hash=ds_password_hash,
+            role="day_scholar",
+            phone="+91 98000 00002",
+            canteen_balance_paise=25000,
+            created_at=now - timedelta(days=20),
+        )
+
+        students: list[User] = [primary_student]
         for idx, name in enumerate(STUDENT_NAMES, start=1):
             email = f"student{idx:02d}@platewise.local"
-            demo_phone = f"+91 98200 100{idx:02d}"
+            phone_no = f"+91 98200 100{idx:02d}"
             stu_code = f"HS-2026-{idx:03d}"
             user = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
             if user is None:
@@ -126,21 +214,19 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                     role="student",
                     hostel_block=f"Block {chr(65 + (idx % 3))}",
                     room_no=f"{100 + idx}",
-                    phone=demo_phone,
-                    is_demo=False,
+                    phone=phone_no,
                     created_at=now - timedelta(days=30),
                 )
                 db.add(user)
                 db.flush()
             else:
                 if not user.phone:
-                    user.phone = demo_phone
+                    user.phone = phone_no
                 if not user.student_id:
                     user.student_id = stu_code
             students.append(user)
 
-        # Seed realistic Day Scholar accounts with Canteen QR Pass balances & history.
-        ds_password_hash = hash_password("DayScholar@123")
+        # Seed Day Scholar accounts with Canteen QR Pass balances & history.
         day_scholar_specs = [
             ("DS-2026-001", "Riya Mohapatra", "ds01@platewise.local", "+91 98200 20001", 32000),
             ("DS-2026-002", "Arpit Sahoo", "ds02@platewise.local", "+91 98200 20002", 4000),
@@ -159,7 +245,6 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                     canteen_balance_paise=ds_bal,
                     canteen_frozen=False,
                     canteen_qr_version=1,
-                    is_demo=False,
                     created_at=now - timedelta(days=20),
                 )
                 db.add(ds_user)
@@ -171,39 +256,39 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                         balance_after_paise=ds_bal,
                         tx_type="topup",
                         note="Opening canteen balance",
-                        performed_by=demo_manager.id,
+                        performed_by=manager_user.id,
                         created_at=now - timedelta(days=10),
                     )
                 )
             seeded_ds.append(ds_user)
 
-        # Seed demo Day Scholar canteen scan + active shared pass so UI is rich immediately.
+        # Seed Day Scholar canteen scan + active/expired shared passes.
         if (
             db.execute(
                 select(CanteenSharedPass.id)
-                .where(CanteenSharedPass.owner_user_id == demo_day_scholar.id)
+                .where(CanteenSharedPass.owner_user_id == primary_day_scholar.id)
                 .limit(1)
             ).scalar_one_or_none()
             is None
         ):
             scan_amt = 6500
-            if demo_day_scholar.canteen_balance_paise >= scan_amt:
-                demo_day_scholar.canteen_balance_paise -= scan_amt
+            if primary_day_scholar.canteen_balance_paise >= scan_amt:
+                primary_day_scholar.canteen_balance_paise -= scan_amt
                 db.add(
                     CanteenTransaction(
-                        user_id=demo_day_scholar.id,
+                        user_id=primary_day_scholar.id,
                         delta_paise=-scan_amt,
-                        balance_after_paise=demo_day_scholar.canteen_balance_paise,
+                        balance_after_paise=primary_day_scholar.canteen_balance_paise,
                         tx_type="canteen_scan",
-                        note="Veg Thali & Cold Coffee (Demo scan)",
-                        performed_by=demo_manager.id,
+                        note="Veg Thali & Cold Coffee",
+                        performed_by=manager_user.id,
                         created_at=now - timedelta(hours=5),
                     )
                 )
             db.add(
                 CanteenSharedPass(
-                    owner_user_id=demo_day_scholar.id,
-                    share_code="CS-DEMO-SHARE-ACTIVE01",
+                    owner_user_id=primary_day_scholar.id,
+                    share_code="CS-SHARE-ACTIVE01",
                     recipient_label="Ananya (Lab Partner)",
                     max_amount_paise=8000,
                     spent_paise=0,
@@ -215,8 +300,8 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
             )
             db.add(
                 CanteenSharedPass(
-                    owner_user_id=demo_day_scholar.id,
-                    share_code="CS-DEMO-SHARE-EXPIRED1",
+                    owner_user_id=primary_day_scholar.id,
+                    share_code="CS-SHARE-EXPIRED1",
                     recipient_label="Friend (Yesterday)",
                     max_amount_paise=5000,
                     spent_paise=0,
@@ -228,7 +313,7 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
             )
 
         # Seed 14 days of past history + today + next 6 days (21 days total).
-        demo_skip_count = 0
+        primary_skip_count = 0
         for offset in range(-14, 7):
             meal_day = today + timedelta(days=offset)
             day_tag = "normal"
@@ -286,10 +371,10 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                     skip_prob = 0.36 if day_tag == "holiday" else (0.14 if day_tag == "exam_week" else 0.18)
                     skipped_users: list[User] = []
                     for stu in students:
-                        if stu.id == demo_student.id:
-                            if demo_skip_count < 4 and slot_idx in (1, 3):
+                        if stu.id == primary_student.id:
+                            if primary_skip_count < 4 and slot_idx in (1, 3):
                                 should_skip = True
-                                demo_skip_count += 1
+                                primary_skip_count += 1
                             else:
                                 should_skip = False
                         else:
@@ -344,14 +429,14 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                             cooked_kg=cooked_kg,
                             leftover_kg=leftover_kg,
                             notes="Rainy evening" if slot_idx == 3 and rng.random() < 0.2 else None,
-                            logged_by=demo_manager.id,
+                            logged_by=manager_user.id,
                             created_at=meal.ends_at + timedelta(minutes=25),
                         )
                     )
 
         # Seed realistic live response buckets for today's 4 meals so the Manager's
         # Prep Board immediately displays Confirmed Eating, Skipped, and Not Responded.
-        # Leave Demo Student unresponded on today's meals so they can test 1-tap confirm.
+        # Leave primary student unresponded on today's meals to confirm quickly.
         today_meals = (
             db.execute(select(Meal).where(Meal.meal_date == today))
             .scalars()
@@ -405,8 +490,7 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                     )
                 )
 
-        # Seed one live confirmation nudge on today's first open meal (prefer dinner)
-        # so Demo Student sees the 1-line I'm Eating / Skip Meal prompt immediately.
+        # Seed one live confirmation nudge on today's first open meal (prefer dinner).
         existing_nudge = db.execute(select(MealConfirmationNudge.id).limit(1)).scalar_one_or_none()
         if existing_nudge is None:
             open_today = [m for m in today_meals if now < m.cutoff_at]
@@ -416,23 +500,23 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                 meal_label = MEAL_SLOT_SPECS[target_nudge_meal.meal_type].display_name
                 cutoff_label = format_ist_time(target_nudge_meal.cutoff_at)
                 nudge_msg = (
-                    f"Hi Demo, please confirm if you're eating {meal_label} today "
+                    f"Hi Rohit, please confirm if you're eating {meal_label} today "
                     f"before {cutoff_label} so we cook the right amount — PlateWise Mess."
                 )
                 nudge_time = now - timedelta(minutes=8)
                 db.add(
                     MealConfirmationNudge(
                         meal_id=target_nudge_meal.id,
-                        user_id=demo_student.id,
+                        user_id=primary_student.id,
                         channel="message",
                         message_text=nudge_msg,
-                        sent_by=demo_manager.id,
+                        sent_by=manager_user.id,
                         created_at=nudge_time,
                     )
                 )
                 db.add(
                     Notification(
-                        user_id=demo_student.id,
+                        user_id=primary_student.id,
                         notif_type="meal_confirmation_nudge",
                         title=f"Confirm {meal_label}: Eating or Skipping?",
                         message=nudge_msg,
@@ -442,20 +526,20 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                     )
                 )
 
-        # Ensure tomorrow's dinner stays cleanly open and seed 1 sample guest pass if demo has credits.
+        # Ensure tomorrow's dinner stays open and seed 1 sample guest pass.
         future_meal = db.execute(
             select(Meal).where(Meal.meal_date == today + timedelta(days=1), Meal.meal_type == "dinner")
         ).scalar_one_or_none()
         if future_meal is not None:
             existing_gp = db.execute(
-                select(GuestPass.id).where(GuestPass.host_user_id == demo_student.id).limit(1)
+                select(GuestPass.id).where(GuestPass.host_user_id == primary_student.id).limit(1)
             ).scalar_one_or_none()
             if existing_gp is None:
                 gp = GuestPass(
-                    host_user_id=demo_student.id,
+                    host_user_id=primary_student.id,
                     meal_id=future_meal.id,
                     guest_name="Rohan Verma",
-                    pass_code="GP-DEMO-WELCOME-2026",
+                    pass_code="GP-WELCOME-2026",
                     status="active",
                     created_at=now - timedelta(hours=1),
                 )
@@ -463,7 +547,7 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                 db.flush()
                 db.add(
                     CreditLedger(
-                        user_id=demo_student.id,
+                        user_id=primary_student.id,
                         meal_id=future_meal.id,
                         delta_paise=-future_meal.guest_price_paise,
                         tx_type="guest_pass_debit",
@@ -533,7 +617,7 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                 meal_date=target_meal_date,
                 meal_type=meal_type,
                 title=title,
-                created_by=demo_manager.id,
+                created_by=manager_user.id,
                 opens_at=pw.opens_at,
                 closes_at=pw.closes_at,
                 status="open",
@@ -579,7 +663,7 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                 poll_notif_created = True
                 db.add(
                     Notification(
-                        user_id=demo_student.id,
+                        user_id=primary_student.id,
                         notif_type="poll_opened",
                         title=f"Tomorrow's Dish Polls ({tomorrow.isoformat()})",
                         message=(
@@ -594,12 +678,12 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                 )
 
         # Seed 2 sample special meal requests:
-        # 1) awaiting_payment for demo_student (₹80.00, covered by demo ₹120.00 balance)
-        # 2) paid for student01 (₹75.00) so manager can test Prepare or Not Prepared + Refund
+        # 1) awaiting_payment for primary_student (₹80.00)
+        # 2) paid for student01 (₹75.00)
         existing_req = db.execute(select(SpecialMealRequest.id).limit(1)).scalar_one_or_none()
         if existing_req is None:
-            sr_demo = SpecialMealRequest(
-                student_id=demo_student.id,
+            sr_primary = SpecialMealRequest(
+                student_id=primary_student.id,
                 dish_name="Masala Cheese Maggi",
                 meal_date=tomorrow,
                 meal_type="snacks",
@@ -611,16 +695,16 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                 decided_at=now - timedelta(hours=1),
                 updated_at=now - timedelta(hours=1),
             )
-            db.add(sr_demo)
+            db.add(sr_primary)
             db.flush()
             db.add(
                 Notification(
-                    user_id=demo_student.id,
+                    user_id=primary_student.id,
                     notif_type="special_request_accepted",
                     title="Approved: Masala Cheese Maggi",
                     message="Manager accepted your request! Please pay ₹80.00 from your wallet so the kitchen starts preparation.",
                     is_read=False,
-                    related_id=sr_demo.id,
+                    related_id=sr_primary.id,
                     created_at=now - timedelta(hours=1),
                 )
             )
@@ -665,7 +749,7 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
             )
             db.add(
                 Notification(
-                    user_id=demo_manager.id,
+                    user_id=manager_user.id,
                     notif_type="special_request_paid",
                     title="Paid: Paneer Tikka Roll",
                     message=f"{other_student.name} paid ₹75.00 for Paneer Tikka Roll. Ready to prepare.",
@@ -680,13 +764,13 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
             db.add(
                 EscalationSettings(
                     id=1,
-                    chief_warden_name="Dr. Rajesh Mohanty (Demo Chief Warden)",
+                    chief_warden_name="Dr. Rajesh Mohanty",
                     chief_warden_phone="+91 90000 00101",
-                    chief_warden_email="chief.warden.demo@platewise.local",
-                    campus_doctor_name="Dr. Ananya Sen (Demo Campus Doctor)",
+                    chief_warden_email="chief.warden@hostel.edu",
+                    campus_doctor_name="Dr. Ananya Sen",
                     campus_doctor_phone="+91 90000 00102",
-                    campus_doctor_email="infirmary.demo@platewise.local",
-                    infirmary_location="Block B Ground Floor · Hostel Infirmary (Demo)",
+                    campus_doctor_email="infirmary@hostel.edu",
+                    infirmary_location="Block B Ground Floor · Hostel Infirmary",
                     portal_name="Food Supplies & Consumer Welfare Department (FS&CW), Government of Odisha",
                     portal_url="https://food.odisha.gov.in",
                     escalation_hours=24,
@@ -700,7 +784,7 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
         # 3) 9 days old, open -> auto-escalates to escalated_overdue and pins to top of queue
         if db.execute(select(Complaint.id).limit(1)).scalar_one_or_none() is None:
             sample_complaint = Complaint(
-                student_id=demo_student.id,
+                student_id=primary_student.id,
                 meal_id=None,
                 category="hygiene",
                 severity="high",
@@ -712,7 +796,7 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                 updated_at=now - timedelta(hours=3),
             )
             open_complaint = Complaint(
-                student_id=demo_student.id,
+                student_id=primary_student.id,
                 meal_id=None,
                 category="quantity",
                 severity="normal",
@@ -737,10 +821,10 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
             db.flush()
             db.add(
                 Notification(
-                    user_id=demo_manager.id,
+                    user_id=manager_user.id,
                     notif_type="complaint_created",
                     title="New High Complaint: Drinking water cooler near dining hall needs cleaning",
-                    message="Demo Student reported a hygiene issue.",
+                    message="Rohit Nayak reported a hygiene issue.",
                     is_read=False,
                     related_id=sample_complaint.id,
                     created_at=now - timedelta(hours=50),
@@ -748,7 +832,7 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
             )
             db.add(
                 Notification(
-                    user_id=demo_student.id,
+                    user_id=primary_student.id,
                     notif_type="complaint_updated",
                     title="Action Taken: Drinking water cooler near dining hall needs cleaning",
                     message="Filtered tank flushed and cooler UV lamp replaced. Please check and confirm resolution.",
@@ -758,10 +842,10 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                 )
             )
 
-        # Seed 1 sample missed-meal care request for demo student.
+        # Seed 1 sample missed-meal care request.
         if db.execute(select(MissedMealCareRequest.id).limit(1)).scalar_one_or_none() is None:
             care = MissedMealCareRequest(
-                student_id=demo_student.id,
+                student_id=primary_student.id,
                 meal_id=None,
                 request_kind="sick_care_meal",
                 reason="Mild fever after evening lab; stayed opted-in and missed counter hours. Requesting plain khichdi and ORS/infirmary check.",
@@ -775,23 +859,23 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
             db.flush()
             db.add(
                 Notification(
-                    user_id=demo_manager.id,
+                    user_id=manager_user.id,
                     notif_type="care_request_created",
-                    title="URGENT Medical/Care: Demo Student",
-                    message="Demo Student submitted a sick care meal request with infirmary referral requested.",
+                    title="URGENT Medical/Care: Rohit Nayak",
+                    message="Rohit Nayak submitted a sick care meal request with infirmary referral requested.",
                     is_read=False,
                     related_id=care.id,
                     created_at=now - timedelta(minutes=30),
                 )
             )
 
-        # Seed 1 sample pending wallet top-up request so managers can review immediately.
+        # Seed 1 sample pending wallet top-up request.
         if db.execute(select(WalletTopupRequest.id).limit(1)).scalar_one_or_none() is None:
             topup = WalletTopupRequest(
                 student_id=students[1].id,
                 amount_paise=25000,
                 payment_method="upi",
-                reference_note="UPI-DEMO-REF-9042",
+                reference_note="UPI-REF-9042",
                 status="pending",
                 created_at=now - timedelta(minutes=20),
             )
@@ -799,10 +883,10 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
             db.flush()
             db.add(
                 Notification(
-                    user_id=demo_manager.id,
+                    user_id=manager_user.id,
                     notif_type="wallet_topup_requested",
                     title="Wallet Top-Up Request: ₹250.00",
-                    message=f"{students[1].name} requested ₹250.00 via UPI (Ref: UPI-DEMO-REF-9042).",
+                    message=f"{students[1].name} requested ₹250.00 via UPI (Ref: UPI-REF-9042).",
                     is_read=False,
                     related_id=topup.id,
                     created_at=now - timedelta(minutes=20),

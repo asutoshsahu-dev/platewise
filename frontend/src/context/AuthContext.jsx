@@ -44,11 +44,6 @@ export function AuthProvider({ children }) {
     [persist],
   );
 
-  const demoLogin = useCallback(
-    async (role) => persist(await api.demoLogin(role)),
-    [persist],
-  );
-
   const updateUser = useCallback((nextUser) => {
     setSession((prev) => {
       if (!prev) return prev;
@@ -87,11 +82,10 @@ export function AuthProvider({ children }) {
       authNotice,
       clearAuthNotice: () => setAuthNotice(''),
       login,
-      demoLogin,
       updateUser,
       logout: () => logout(''),
     }),
-    [session, authNotice, login, demoLogin, updateUser, logout],
+    [session, authNotice, login, updateUser, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

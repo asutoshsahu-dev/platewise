@@ -11,7 +11,6 @@ from ..auth import require_hostel_or_manager, require_manager, require_student
 from ..database import ensure_utc, get_db, get_utc_now
 from ..models import User
 from ..schemas import (
-    WalletDemoTopupRequest,
     WalletTopupCreateRequest,
     WalletTopupOut,
     WalletTopupReviewRequest,
@@ -22,7 +21,6 @@ from ..services.topups import (
     TopupView,
     cancel_topup_request,
     create_topup_request,
-    instant_demo_topup,
     list_topups,
     review_topup_request,
 )
@@ -81,29 +79,6 @@ def request_wallet_topup(
         )
     except NotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from None
-    return _to_out(view)
-
-
-@router.post(
-    "/wallet/topups/demo-instant",
-    response_model=WalletTopupOut,
-    status_code=status.HTTP_201_CREATED,
-)
-def demo_instant_wallet_topup(
-    payload: WalletDemoTopupRequest,
-    current_user: User = Depends(require_student),
-    db: Session = Depends(get_db),
-    now_utc: datetime = Depends(get_utc_now),
-) -> WalletTopupOut:
-    try:
-        view = instant_demo_topup(
-            db,
-            student_id=current_user.id,
-            amount_paise=payload.amount_paise,
-            now_utc=ensure_utc(now_utc),
-        )
-    except ForbiddenError as exc:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from None
     return _to_out(view)
 
 

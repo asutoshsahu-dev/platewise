@@ -1,4 +1,4 @@
-"""Wallet balance top-up service (manager-verified requests + demo-only sandbox top-up)."""
+"""Wallet balance top-up service (manager-verified requests)."""
 
 from __future__ import annotations
 
@@ -72,53 +72,6 @@ def create_topup_request(
         db.commit()
         db.refresh(topup)
         return TopupView(topup=topup, student_name=student.name)
-    except Exception:
-        db.rollback()
-        raise
-
-
-def instant_demo_topup(
-    db: Session,
-    student_id: int,
-    amount_paise: int,
-    now_utc: datetime | None = None,
-) -> TopupView:
-    """Credit a demo sandbox wallet instantly; strictly forbidden for non-demo accounts."""
-    effective_now = ensure_utc(now_utc or datetime.now(timezone.utc))
-    try:
-        student = acquire_user_write_lock(db, student_id)
-        if not student.is_demo:
-            raise ForbiddenError(
-                "Instant top-up is only available for demo accounts. Submit a top-up request for manager verification."
-            )
-
-        topup = WalletTopupRequest(
-            student_id=student_id,
-            amount_paise=amount_paise,
-            payment_method="demo_sandbox",
-            reference_note="Instant demo sandbox credit (no real money)",
-            status="approved",
-            created_at=effective_now,
-            reviewed_at=effective_now,
-        )
-        db.add(topup)
-        db.flush()
-
-        db.add(
-            CreditLedger(
-                user_id=student_id,
-                meal_id=None,
-                delta_paise=amount_paise,
-                tx_type="wallet_topup",
-                note=f"Demo sandbox top-up #{topup.id}",
-                created_at=effective_now,
-            )
-        )
-        db.flush()
-        new_balance = get_user_balance_paise(db, student_id)
-        db.commit()
-        db.refresh(topup)
-        return TopupView(topup=topup, student_name=student.name, balance_paise=new_balance)
     except Exception:
         db.rollback()
         raise

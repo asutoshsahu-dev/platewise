@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { Sparkles, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { formatRupeesFromPaise, rupeesStringToPaise } from '../format';
 import {
   GlassChips,
-  SEMANTIC_AMBER_BTN_CLS,
   SEMANTIC_GREEN_SUBMIT_CLS,
   SEMANTIC_RED_BTN_CLS,
 } from './GlassControls';
@@ -12,11 +11,9 @@ import { ModalShell } from './ModalShell';
 const QUICK_AMOUNTS_RUPEES = [100, 200, 500, 1000];
 
 export function AddBalanceModal({
-  isDemo,
   currentBalancePaise,
   onClose,
   onRequestTopup,
-  onDemoInstantTopup,
 }) {
   const [amountInput, setAmountInput] = useState('200');
   const [paymentMethod, setPaymentMethod] = useState('upi');
@@ -48,25 +45,6 @@ export function AddBalanceModal({
       requestClose();
     } catch (err) {
       setError(err.message || 'Could not submit top-up request.');
-    } finally {
-      setBusy('');
-    }
-  };
-
-  const handleDemoInstant = async (requestClose) => {
-    setError('');
-    const paise = parsedPaise();
-    if (!paise) return;
-    if (paise > 500000) {
-      setError('Instant demo sandbox top-up is capped at ₹5,000.00.');
-      return;
-    }
-    setBusy('demo');
-    try {
-      await onDemoInstantTopup(paise);
-      requestClose();
-    } catch (err) {
-      setError(err.message || 'Could not add demo balance.');
     } finally {
       setBusy('');
     }
@@ -198,25 +176,6 @@ export function AddBalanceModal({
                 ? 'Submitting...'
                 : 'Submit Top-Up Request for Verification'}
             </button>
-
-            {isDemo && (
-              <div className="rounded-2xl border border-amber-500/25 bg-amber-500/10 p-3">
-                <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-800">
-                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                  Demo Sandbox Mode (No Real Money)
-                </p>
-                <button
-                  type="button"
-                  disabled={busy !== ''}
-                  onClick={() => handleDemoInstant(requestClose)}
-                  className={`mt-2 min-h-[42px] w-full px-4 text-xs font-semibold ${SEMANTIC_AMBER_BTN_CLS}`}
-                >
-                  {busy === 'demo'
-                    ? 'Crediting...'
-                    : `Instant Demo Top-Up (₹${amountInput || '0'})`}
-                </button>
-              </div>
-            )}
           </form>
         </>
       )}

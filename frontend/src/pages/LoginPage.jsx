@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Lock, ShieldCheck, Sparkles, UtensilsCrossed } from 'lucide-react';
+import { Lock, ShieldCheck, UtensilsCrossed } from 'lucide-react';
 import {
   GlassSegmented,
   SEMANTIC_GREEN_SUBMIT_CLS,
@@ -28,7 +28,7 @@ const ROLE_SUBTITLES = {
 };
 
 export function LoginPage() {
-  const { login, demoLogin, authNotice, clearAuthNotice } = useAuth();
+  const { login, authNotice, clearAuthNotice } = useAuth();
   const [selectedRole, setSelectedRole] = useState('student');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -66,19 +66,6 @@ export function LoginPage() {
       await login(email.trim(), password, selectedRole);
     } catch (err) {
       setError(err.message || 'Sign in failed.');
-    } finally {
-      setLoading('');
-    }
-  };
-
-  const handleDemo = async (demoRole) => {
-    setError('');
-    setFieldErrors({});
-    setLoading(demoRole);
-    try {
-      await demoLogin(demoRole);
-    } catch (err) {
-      setError(err.message || 'Could not start demo session.');
     } finally {
       setLoading('');
     }
@@ -188,46 +175,7 @@ export function LoginPage() {
             <Lock className="h-3.5 w-3.5 shrink-0 text-stone-400" aria-hidden="true" />
             Accounts are provisioned by your Mess Manager.
           </p>
-        </section>
-
-        <section
-          aria-label="Instant Demo Access"
-          className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-6 backdrop-blur-sm"
-        >
-          <div className="flex items-center gap-2 text-sm font-semibold text-emerald-900">
-            <Sparkles className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-            Instant Demo Access
-          </div>
-          <p className="mt-1.5 text-xs leading-relaxed text-stone-600">
-            Explore any role with live seeded data.
-          </p>
-          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
-            <button
-              type="button"
-              disabled={loading !== ''}
-              onClick={() => handleDemo('student')}
-              className="pw-press min-h-[40px] rounded-full border border-stone-200/80 bg-white/90 px-3 text-xs font-semibold text-stone-700 shadow-xs hover:border-emerald-600 hover:bg-emerald-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {loading === 'student' ? 'Opening...' : 'Demo Hostel Student'}
-            </button>
-            <button
-              type="button"
-              disabled={loading !== ''}
-              onClick={() => handleDemo('day_scholar')}
-              className="pw-press min-h-[40px] rounded-full border border-stone-200/80 bg-white/90 px-3 text-xs font-semibold text-stone-700 shadow-xs hover:border-emerald-600 hover:bg-emerald-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {loading === 'day_scholar' ? 'Opening...' : 'Demo Day Scholar'}
-            </button>
-            <button
-              type="button"
-              disabled={loading !== ''}
-              onClick={() => handleDemo('manager')}
-              className="pw-press min-h-[40px] rounded-full border border-stone-200/80 bg-white/90 px-3 text-xs font-semibold text-stone-700 shadow-xs hover:border-stone-900 hover:bg-stone-900 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {loading === 'manager' ? 'Opening...' : 'Demo Manager'}
-            </button>
-          </div>
-          <p className="mt-3 flex items-center gap-1.5 text-[11px] text-stone-600">
+          <p className="mt-2.5 flex items-center justify-center gap-1.5 text-center text-[11px] text-stone-500">
             <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
             Role-locked access &amp; append-only ledgers.
           </p>

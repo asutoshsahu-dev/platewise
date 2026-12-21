@@ -1,4 +1,4 @@
-"""Authentication and 1-click recruiter demo login routes."""
+"""Authentication and account management routes."""
 
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ from sqlalchemy.orm import Session
 from ..auth import (
     create_access_token,
     get_current_user,
-    get_or_create_demo_user,
     hash_password,
     verify_password,
 )
@@ -20,7 +19,6 @@ from ..models import User
 from ..schemas import (
     AuthResponse,
     ChangePasswordRequest,
-    DemoLoginRequest,
     LoginRequest,
     ProfileUpdateRequest,
     RegisterRequest,
@@ -76,16 +74,6 @@ def login(
     return AuthResponse(access_token=token, user=UserOut.model_validate(user))
 
 
-@router.post("/demo", response_model=AuthResponse)
-def demo_login(
-    payload: DemoLoginRequest,
-    db: Session = Depends(get_db),
-) -> AuthResponse:
-    user = get_or_create_demo_user(db, payload.role)
-    token = create_access_token(user)
-    return AuthResponse(access_token=token, user=UserOut.model_validate(user))
-
-
 @router.get("/me", response_model=UserOut)
 def get_my_profile(current_user: User = Depends(get_current_user)) -> UserOut:
     return UserOut.model_validate(current_user)
@@ -119,11 +107,6 @@ def change_my_password(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, str]:
-    if current_user.is_demo:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Demo accounts cannot change their password.",
-        )
     if not verify_password(payload.current_password, current_user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

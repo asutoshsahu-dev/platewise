@@ -326,7 +326,6 @@ export const TOPUP_METHOD_LABELS = {
   upi: 'UPI',
   cash: 'Cash at Mess Office',
   bank_transfer: 'Bank Transfer',
-  demo_sandbox: 'Demo Sandbox',
 };
 
 export const TOPUP_STATUS_META = {

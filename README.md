@@ -1,6 +1,6 @@
 # PlateWise
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-platewisemess.vercel.app-059669.svg)](https://platewisemess.vercel.app)
+[![Live App](https://img.shields.io/badge/Live%20App-platewisemess.vercel.app-059669.svg)](https://platewisemess.vercel.app)
 [![License: MIT](https://img.shields.io/badge/License-MIT-059669.svg)](./LICENSE)
 [![Vercel](https://img.shields.io/badge/Deployed%20on-Vercel%20Services-000000?logo=vercel)](https://platewisemess.vercel.app)
 
@@ -13,14 +13,14 @@ Built with **FastAPI + SQLAlchemy + Neon PostgreSQL (`psycopg` v3) / SQLite** on
 ## Key Features
 
 ### Core Meal & Wallet Engine
-- **Admin/Manager-Only Provisioning, 3-Role Login & Instant Demo:** Public student self-signup is disabled (`POST /api/auth/register` returns `403`). Managers/Admins provision **Hostel Student** (`student`) and **Day Scholar** (`day_scholar`) accounts from `Users` (`POST /api/manager/users`) with unique `student_id`, initial password, optional phone/block/room/`diet_preference`, and optional opening Canteen Pass balance. The login screen offers 3 role tabs (**Hostel Student**, **Day Scholar**, **Manager**) with server-side `expected_role` verification, plus 1-click **`Demo Hostel Student`**, **`Demo Day Scholar`**, and **`Demo Manager`** buttons. Users can click their profile button in the header to edit details, optional **`diet_preference`** (`veg`, `non_veg`, `eggetarian`, `jain`), and change password (`POST /api/auth/change-password`, disabled for shared demo accounts).
+- **Admin/Manager-Only Provisioning & 3-Role Login:** Public student self-signup is disabled (`POST /api/auth/register` returns `403`), and demo mode is completely removed. Managers/Admins provision **Hostel Student** (`student`) and **Day Scholar** (`day_scholar`) accounts from `Users` (`POST /api/manager/users`) with unique `student_id`, initial password, optional phone/block/room/`diet_preference`, and optional opening Canteen Pass balance. The login screen offers 3 role tabs (**Hostel Student**, **Day Scholar**, **Manager**) with server-side `expected_role` verification. Users can click their profile button in the header to edit details, optional **`diet_preference`** (`veg`, `non_veg`, `eggetarian`, `jain`), and change password (`POST /api/auth/change-password`).
 - **Day Scholar Canteen QR Pass (`day_scholar` role):** Strictly separated from Hostel Mess screens (`Meals`, `Polls`, `Requests`, `Complaints`, `My QR`, `Wallet` return `403` for Day Scholars). Includes a scannable `canteen_qr` JWT pass bound to `canteen_qr_version`, Green (`Active`) / Amber (`Low Balance < ₹50`) / Red (`Frozen` / `Empty`) pass status, instant **Freeze / Unfreeze** and **Rotate QR** (invalidating old screenshots), quick/custom **Add Balance** top-ups, revocable **Share Pass** codes (`CS-...`, spending-capped, time-limited, optional single-use), and an append-only `canteen_transactions` ledger (`before_update`/`before_delete` guards). Managers can redeem owner QRs and `CS-...` codes directly from `Scanner` (`Canteen QR Pass` mode).
 - **Date Windows & Privacy-by-Design Meal Planning:** Student `Meals` (`GET /api/meals/upcoming`) strictly displays **Today + next 3 days (4 days total)** — **`Eating / Skipping` is immediately open for all 4 days** and locks individually at each meal's own `cutoff_at` (e.g., tomorrow's Breakfast locks tonight at `10:00 PM IST`, day-after locks tomorrow night at `10:00 PM IST`). Manager `Prep Board`, `Menu Manager` (`GET /api/manager/meals`), and `Demand Forecast` (`GET /api/manager/forecast?days=7`) default to **7 days (Today + next 6 days)** (`?scope=all` available for past-meal waste logging). By design, PlateWise **does not collect religion or other sensitive personal data** — kitchens only use optional `diet_preference` (`Veg`, `Non-Veg`, `Eggetarian`, `Jain`) and `meals.dietary_options` for meal planning, while existing `day_tag` (`normal`, `exam_week`, `holiday`) handles turnout shifts in the forecaster.
 - **Strict UTC Cutoff Enforcement:** Students toggle `Eating` ↔ `Skipping` before `cutoff_at`. The backend strictly enforces `UTC_NOW < meal.cutoff_at` (`403 Forbidden` at or after cutoff, including exact equality) with timezone-aware UTC storage on both PostgreSQL and SQLite (`UTCDateTime`).
 - **Structured Skip Reasons & Wellbeing Alerts:** Skipping lets students pick a reason (`going_home`, `eating_out`, `unwell_sick`, `fasting`, `exam_study`, `late_class_lab`, `menu_preference`, `other`) plus an optional note. Picking `unwell_sick` triggers a manager wellbeing notification and points the student to sick-care/infirmary support.
 - **Immutable Integer-Paise Credit Ledger:** Append-only `credit_ledger` table storing all money in integer paise (`4500` = `₹45.00`). Balance is always `SUM(delta_paise)` with ORM `before_update`/`before_delete` guards, idempotent no-op repeat toggles, exact net-credit reversals (safe even if `credit_value_paise` changes), post-check-in preference locks, and a non-negative wallet invariant.
 - **Transaction Types:** `opt_out_credit`, `opt_in_reversal`, `guest_pass_debit`, `guest_pass_refund`, `walkin_penalty`, `special_request_debit`, `special_request_refund`, `missed_meal_compensation`, `wallet_topup`.
-- **Add Balance / Wallet Top-Ups (`Wallet` → `Add Balance`):** Real student accounts submit UPI / cash / bank-transfer top-up requests (`₹10.00`–`₹10,000.00`, optional UTR/receipt note) that managers verify before appending `wallet_topup` credits (`Requests` → `Wallet Top-Up Approvals`). Demo accounts (`is_demo=True`) additionally expose a server-gated **Instant Demo Top-Up (Sandbox)** button for instant testing (`403` for non-demo accounts).
+- **Add Balance / Wallet Top-Ups (`Wallet` → `Add Balance`):** Student accounts submit UPI / cash / bank-transfer top-up requests (`₹10.00`–`₹10,000.00`, optional UTR/receipt note) that managers verify before appending `wallet_topup` credits (`Requests` → `Wallet Top-Up Approvals`).
 - **Concurrency Safety:** Uses `SELECT ... FOR UPDATE` on PostgreSQL and `BEGIN IMMEDIATE` + WAL mode + `PRAGMA foreign_keys=ON` on SQLite so concurrent double-skip, double-spend, and double-scan races are serialized.
 
 ### Kitchen, Guests & Analytics
@@ -99,7 +99,7 @@ platewise/
 │   │   ├── models.py                  # 22 SQLAlchemy ORM tables + immutability guards
 │   │   ├── schedules.py               # Canonical IST hostel meal & poll windows
 │   │   ├── schemas.py                 # Pydantic v2 schemas & paise formatting helpers
-│   │   ├── auth.py                    # bcrypt hashing, typed JWTs, demo provisioning
+│   │   ├── auth.py                    # bcrypt hashing, typed JWTs, role guards
 │   │   ├── services/
 │   │   │   ├── ledger.py              # ACID opt-out, skip reasons, guest passes
 │   │   │   ├── confirmations.py       # Today live headcounts, nudges, quick mark
@@ -111,7 +111,7 @@ platewise/
 │   │   │   ├── complaints.py          # Student-owned resolution, 7-day SLA, escalation logs
 │   │   │   ├── canteen.py             # Day Scholar QR Pass, top-ups, revocable share codes
 │   │   │   ├── pdf_reports.py         # Pure-Python PDF 1.4 A4 report exporter
-│   │   │   ├── topups.py              # Wallet top-up requests & demo sandbox top-up
+│   │   │   ├── topups.py              # Manager-verified wallet top-up requests
 │   │   │   ├── rescue.py              # Meal transfers, surplus alerts, no-show stats
 │   │   │   └── welfare.py             # Strict charter, care requests & compensation
 │   │   └── routers/
@@ -192,10 +192,10 @@ platewise/
 
 | Group | Endpoints |
 | :--- | :--- |
-| **Auth & Provisioning** | `POST /api/auth/login`, `POST /api/auth/demo` (`student` / `day_scholar` / `manager`), `GET/PATCH /api/auth/me`, `POST /api/auth/change-password`, `GET/POST /api/manager/users` (`POST /api/auth/register` disabled `403`) |
+| **Auth & Provisioning** | `POST /api/auth/login`, `GET/PATCH /api/auth/me`, `POST /api/auth/change-password`, `GET/POST /api/manager/users` (`POST /api/auth/register` disabled `403`) |
 | **Day Scholar Canteen Pass** | `GET /api/canteen/pass`, `POST /api/canteen/topup`, `POST /api/canteen/freeze`, `POST /api/canteen/rotate-qr`, `POST /api/canteen/shares`, `POST /api/canteen/shares/{id}/revoke`, `GET /api/canteen/transactions`, `POST /api/manager/canteen/redeem`, `GET /api/manager/canteen/ledger` |
 | **Meals & Wallet** | `GET /api/meals/upcoming`, `POST /api/meals/{id}/preference`, `GET /api/wallet`, `GET /api/guest-passes`, `POST /api/guest-passes`, `POST /api/guest-passes/{id}/cancel` |
-| **Wallet Top-Ups** | `GET/POST /api/wallet/topups`, `POST /api/wallet/topups/demo-instant` (demo only), `POST /api/wallet/topups/{id}/cancel`, `POST /api/manager/wallet/topups/{id}/review` |
+| **Wallet Top-Ups** | `GET/POST /api/wallet/topups`, `POST /api/wallet/topups/{id}/cancel`, `POST /api/manager/wallet/topups/{id}/review` |
 | **Manager Kitchen & PDF** | `GET/POST /api/manager/meals`, `PATCH /api/manager/meals/{id}`, `GET /api/manager/today-prep`, `GET /api/manager/meals/{id}/unresponsive`, `POST /api/manager/meals/{id}/nudge`, `POST /api/manager/meals/{id}/mark-response`, `GET /api/manager/prep-summary`, `POST /api/manager/checkin/verify`, `POST /api/manager/checkin/emergency-walkin`, `GET /api/manager/forecast`, `POST /api/manager/waste`, `GET /api/manager/analytics`, `GET /api/manager/reports/export-pdf` |
 | **Polls & Schedules** | `GET /api/time`, `GET /api/schedules/standard`, `GET /api/polls?scope=today\|all`, `POST /api/manager/polls`, `POST /api/polls/{id}/vote`, `POST /api/manager/polls/{id}/close` |
 | **Special Requests** | `GET/POST /api/special-requests`, `POST /api/special-requests/{id}/cancel`, `POST /api/special-requests/{id}/pay`, `POST /api/manager/special-requests/{id}/decision`, `POST /api/manager/special-requests/{id}/fulfill` |
@@ -261,7 +261,7 @@ Open `http://127.0.0.1:5173/` (Vite proxies `/api` requests to `http://127.0.0.1
 # account management, optional diet_preference, 4/7-day meal windows, IST schedules,
 # meal transfers, surplus alerts, smart no-show buffer, gentle no-show nudge,
 # poll auto-approval, real-time /api/time sync, today live headcounts & nudges,
-# SDE-4 RBAC/IDOR/QR-forgery/demo-guard/DB-index/UTC audit proofs, manager-only
+# SDE-4 RBAC/IDOR/QR-forgery/DB-index/UTC audit proofs, manager-only
 # provisioning, Day Scholar Canteen QR Pass & shared-pass guards, student-only
 # complaint resolution, 7-day SLA auto-escalation, and PDF report export)
 pytest backend/tests/test_platewise.py
@@ -290,7 +290,7 @@ PlateWise is deployed live as a single unified project using **Vercel Services**
   - `frontend` (`root: "frontend"`, Vite build `dist/`) serves `/(.*)` with SPA fallback to `/index.html`.
 - **Database:** **Neon Postgres** (`sin1`, free plan) connected via pooled `DATABASE_URL`. [`backend/app/database.py`](./backend/app/database.py) normalizes `postgres://` / `postgresql://` URLs to `postgresql+psycopg://`, passes `prepare_threshold=None` for PgBouncer transaction pooling, and applies conservative serverless pool limits (`pool_size=3, max_overflow=2`) when `VERCEL` is set.
 - **Production Environment Variables:** `DATABASE_URL` (connected from Neon), `PLATEWISE_SECRET_KEY` (Secret — persistent across cold starts), and `ALLOW_MANAGER_REGISTRATION=false`.
-- **Database Seeding:** Run `python backend/seed.py` once with `DATABASE_URL` pointing to your Neon Postgres instance (idempotent — safe to re-run).
+- **Database Seeding:** Run `python backend/seed.py` once with `DATABASE_URL` (and optionally `PLATEWISE_ADMIN_EMAIL` / `PLATEWISE_ADMIN_PASSWORD`) pointing to your Neon Postgres instance (idempotent — safe to re-run).
 
 ---
 

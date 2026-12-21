@@ -443,14 +443,7 @@ export function ManagerUsersPage({ token }) {
                     {u.student_id || `USR-${u.id}`}
                   </td>
                   <td className="px-4 py-3">
-                    <p className="font-semibold text-stone-900">
-                      {u.name}
-                      {u.is_demo && (
-                        <span className="ml-1.5 rounded-full border border-stone-200 bg-stone-100 px-2 py-0.5 text-[10px] font-semibold text-stone-600">
-                          Demo
-                        </span>
-                      )}
-                    </p>
+                    <p className="font-semibold text-stone-900">{u.name}</p>
                     <p className="text-xs text-stone-500">{u.email}</p>
                   </td>
                   <td className="px-4 py-3">

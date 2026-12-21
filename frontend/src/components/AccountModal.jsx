@@ -255,12 +255,7 @@ export function AccountModal({ token, user, onUserUpdated, onClose }) {
 
           <div className="mt-6 border-t border-stone-200 pt-5">
             <h3 className="text-sm font-semibold text-stone-900">Change Password</h3>
-            {user.is_demo ? (
-              <p className="mt-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs text-stone-600">
-                Password changes are disabled for shared recruiter demo accounts.
-              </p>
-            ) : (
-              <form onSubmit={handleChangePassword} noValidate className="mt-3 space-y-3">
+            <form onSubmit={handleChangePassword} noValidate className="mt-3 space-y-3">
                 <PasswordInput
                   id="acc-cur-pwd"
                   label="Current Password"
@@ -306,7 +301,6 @@ export function AccountModal({ token, user, onUserUpdated, onClose }) {
                   {savingPwd ? 'Updating...' : 'Update Password'}
                 </button>
               </form>
-            )}
           </div>
         </>
       )}

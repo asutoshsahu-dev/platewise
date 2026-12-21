@@ -159,7 +159,6 @@ def provision_student_account(
         canteen_balance_paise=starter_paise,
         canteen_frozen=False,
         canteen_qr_version=1,
-        is_demo=False,
         created_at=effective_now,
     )
     db.add(user)

@@ -39,7 +39,7 @@ VALID_TX_TYPES = (
     "missed_meal_compensation",
     "wallet_topup",
 )
-VALID_TOPUP_METHODS = ("upi", "cash", "bank_transfer", "demo_sandbox")
+VALID_TOPUP_METHODS = ("upi", "cash", "bank_transfer")
 VALID_TOPUP_STATUSES = ("pending", "approved", "rejected", "cancelled")
 VALID_SKIP_REASONS = (
     "going_home",
@@ -127,7 +127,6 @@ class User(Base):
     canteen_balance_paise: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     canteen_frozen: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     canteen_qr_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
-    is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
 
     preferences: Mapped[list[MealPreference]] = relationship(
@@ -635,7 +634,7 @@ class WalletTopupRequest(Base):
     __table_args__ = (
         CheckConstraint("amount_paise > 0", name="ck_wallet_topups_amount_positive"),
         CheckConstraint(
-            "payment_method IN ('upi', 'cash', 'bank_transfer', 'demo_sandbox')",
+            "payment_method IN ('upi', 'cash', 'bank_transfer')",
             name="ck_wallet_topups_method",
         ),
         CheckConstraint(
