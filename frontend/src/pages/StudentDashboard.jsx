@@ -17,8 +17,20 @@ import {
   formatIstTime,
   formatMealType,
   formatRupeesFromPaise,
+  formatRupeesWhole,
+  getIstDateStr,
   groupMealsByDate,
 } from '../format';
+
+function computeMonthlySaved(wallet, nowMs) {
+  const monthPrefix = getIstDateStr(0, nowMs).slice(0, 7);
+  const net = (wallet?.transactions || []).reduce((sum, tx) => {
+    if (tx.tx_type !== 'opt_out_credit' && tx.tx_type !== 'opt_in_reversal') return sum;
+    const txMonth = getIstDateStr(0, new Date(tx.created_at).getTime()).slice(0, 7);
+    return txMonth === monthPrefix ? sum + Number(tx.delta_paise || 0) : sum;
+  }, 0);
+  return Math.max(0, net);
+}
 
 export function StudentDashboard({
   token,
@@ -27,10 +39,11 @@ export function StudentDashboard({
   onNavigateWallet,
   onNotificationsChange,
   mealRefreshKey = 0,
-  balancePaise = null,
 }) {
   const { showToast } = useToast();
   const [meals, setMeals] = useState([]);
+  const [monthlySavedPaise, setMonthlySavedPaise] = useState(0);
+  const [monthlySkippedCount, setMonthlySkippedCount] = useState(0);
   const [selectedDate, setSelectedDate] = useState('all');
   const [transferMeal, setTransferMeal] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -49,14 +62,18 @@ export function StudentDashboard({
         api.getWallet(token),
         api.getServerTime().catch(() => null),
       ]);
+      let effectiveNowMs = Date.now() + clockOffsetRef.current;
       if (timeData?.now_utc) {
         const serverMs = new Date(timeData.now_utc).getTime();
         if (!Number.isNaN(serverMs)) {
           clockOffsetRef.current = serverMs - Date.now();
+          effectiveNowMs = serverMs;
           setNowMs(serverMs);
         }
       }
       setMeals(upcoming);
+      setMonthlySavedPaise(computeMonthlySaved(wallet, effectiveNowMs));
+      setMonthlySkippedCount(Number(wallet.skipped_meals_this_month || 0));
       onBalanceChange?.(wallet.balance_paise);
     } catch (err) {
       setError(err.message || 'Failed to load upcoming meals.');
@@ -120,6 +137,12 @@ export function StudentDashboard({
         ),
       );
       onBalanceChange?.(res.balance_paise);
+      if (res.changed) {
+        setMonthlySavedPaise((prev) => Math.max(0, prev + Number(res.delta_paise || 0)));
+        setMonthlySkippedCount((prev) =>
+          Math.max(0, prev + (res.delta_paise > 0 ? 1 : -1)),
+        );
+      }
       onNotificationsChange?.();
       if (res.changed) {
         const voteNote = res.removed_poll_votes > 0 ? ' Open dish poll vote removed.' : '';
@@ -161,7 +184,12 @@ export function StudentDashboard({
   const nextOpenMeal = meals.find((m) => !m.is_locked && nowMs < new Date(m.cutoff_at).getTime()) ?? null;
   const nextCountdown = nextOpenMeal ? formatCountdown(nextOpenMeal.cutoff_at, nowMs) : null;
   const eatingCount = meals.filter((m) => m.status === 'eating').length;
-  const skippedCount = meals.filter((m) => m.status === 'skipped').length;
+  const skippedMeals = meals.filter((m) => m.status === 'skipped');
+  const skippedCount = skippedMeals.length;
+  const skippedRebatePaise = skippedMeals.reduce(
+    (sum, m) => sum + Number(m.credit_value_paise || 0),
+    0,
+  );
   const pendingNudgeMeals = meals.filter((m) => m.pending_nudge);
   const dateGroups = groupMealsByDate(meals, nowMs);
   const visibleGroups =
@@ -222,45 +250,52 @@ export function StudentDashboard({
           <button
             type="button"
             onClick={() => onNavigateWallet?.()}
-            className="pw-press rounded-2xl border border-stone-200 bg-white p-4 text-left shadow-xs hover:border-emerald-300 hover:bg-emerald-50/40"
+            className="pw-press flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-4 text-left shadow-xs hover:border-emerald-300 hover:bg-emerald-50/40"
           >
             <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-              Wallet Balance
+              Monthly Saved
             </p>
             <p className="pw-heading mt-1 text-xl font-extrabold tabular-nums text-emerald-700 sm:text-2xl">
-              {balancePaise != null ? formatRupeesFromPaise(balancePaise) : '—'}
+              {formatRupeesFromPaise(monthlySavedPaise)}
+            </p>
+            <p className="mt-0.5 truncate text-[11px] tabular-nums text-stone-500">
+              {monthlySkippedCount} {monthlySkippedCount === 1 ? 'skip' : 'skips'} this month
             </p>
           </button>
-          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
+          <div className="flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
               Upcoming Eating
             </p>
             <p className="pw-heading mt-1 text-xl font-extrabold tabular-nums text-stone-900 sm:text-2xl">
               {eatingCount}
             </p>
+            <p className="mt-0.5 truncate text-[11px] text-stone-500">
+              {dateGroups.length === 1 ? 'Today' : `Next ${dateGroups.length} days`}
+            </p>
           </div>
-          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
+          <div className="flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
               Skipped
             </p>
             <p className="pw-heading mt-1 text-xl font-extrabold tabular-nums text-stone-900 sm:text-2xl">
               {skippedCount}
             </p>
+            <p className="mt-0.5 truncate text-[11px] tabular-nums text-stone-500">
+              {formatRupeesWhole(skippedRebatePaise)} rebated
+            </p>
           </div>
-          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
+          <div className="flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
               Next Cutoff
             </p>
-            <p className="pw-heading mt-1 truncate text-base font-bold tabular-nums text-amber-700 sm:text-lg">
+            <p className="pw-heading mt-1 whitespace-nowrap text-[15px] font-extrabold tabular-nums text-amber-700 sm:text-lg xl:text-2xl">
               {nextOpenMeal
                 ? nextCountdown?.label.replace(/^Locks in /, '')
                 : 'All closed'}
             </p>
-            {nextOpenMeal && (
-              <p className="truncate text-[11px] text-stone-500">
-                {formatMealType(nextOpenMeal.meal_type)}
-              </p>
-            )}
+            <p className="mt-0.5 truncate text-[11px] text-stone-500">
+              {nextOpenMeal ? formatMealType(nextOpenMeal.meal_type) : 'Check back soon'}
+            </p>
           </div>
         </section>
       )}

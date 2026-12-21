@@ -145,7 +145,7 @@ export function DesktopSidebar({
             onClick={onLogout}
             aria-label="Sign out"
             title="Sign out"
-            className="pw-press inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-stone-500 hover:bg-rose-50 hover:text-rose-700"
+            className="pw-press inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-stone-400 transition-colors hover:bg-rose-500/12 hover:text-rose-700 hover:ring-1 hover:ring-inset hover:ring-rose-500/20"
           >
             <LogOut className="h-4 w-4" aria-hidden="true" />
           </button>

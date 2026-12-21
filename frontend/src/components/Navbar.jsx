@@ -76,7 +76,7 @@ export function Navbar({
             <button
               type="button"
               onClick={() => onNavigate?.('qr')}
-              className={`hidden min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap px-3.5 text-xs font-semibold lg:inline-flex ${SEMANTIC_GREEN_SUBMIT_CLS}`}
+              className="pw-press hidden min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-3.5 text-xs font-semibold text-emerald-800 backdrop-blur-sm hover:border-emerald-500/40 hover:bg-emerald-500/25 lg:inline-flex"
             >
               <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
               My Meal QR

@@ -392,7 +392,7 @@ export default function App() {
     return {
       all: [meals, polls, requests, complaints, qr, wallet],
       groups: [
-        { label: 'Daily Mess', items: [meals, qr, wallet] },
+        { label: 'Daily Mess', items: [meals, wallet] },
         { label: 'Community & Care', items: [polls, requests, complaints] },
       ],
       mobilePrimary: [meals, polls, qr, wallet],
@@ -461,7 +461,6 @@ export default function App() {
                       onNavigateWallet={() => navigate('wallet')}
                       onNotificationsChange={loadNotifications}
                       mealRefreshKey={mealRefreshKey}
-                      balancePaise={liveBalancePaise}
                     />
                   )}
                   {activeTab === 'polls' && (

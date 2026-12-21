@@ -90,7 +90,7 @@ function MealStatusToggle({ mealType, isEating, locked, isUpdating, onEat, onSki
           locked
             ? 'border-stone-200/80 bg-stone-900/[0.07]'
             : isEating
-              ? 'border-emerald-600 bg-emerald-600'
+              ? 'border-emerald-500/25 bg-emerald-500/15 backdrop-blur-sm'
               : 'border-rose-200 bg-rose-50'
         } ${
           pill.ready
@@ -115,7 +115,7 @@ function MealStatusToggle({ mealType, isEating, locked, isUpdating, onEat, onSki
               ? 'cursor-not-allowed text-stone-500'
               : 'cursor-not-allowed text-stone-400'
             : isEating
-              ? 'text-white hover:bg-emerald-700/90'
+              ? 'text-emerald-800 hover:bg-emerald-500/10'
               : 'text-stone-600 hover:bg-emerald-500/12 hover:text-emerald-800'
         } ${isUpdating ? 'cursor-not-allowed opacity-60' : ''}`}
       >
@@ -352,7 +352,7 @@ export function MealCard({
               <button
                 type="button"
                 onClick={() => onTransfer(meal)}
-                className={`inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap px-3.5 text-xs font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
+                className="pw-press inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-3.5 text-xs font-semibold text-emerald-800 backdrop-blur-sm hover:border-emerald-500/40 hover:bg-emerald-500/25"
               >
                 <Send className="h-3.5 w-3.5" aria-hidden="true" />
                 Transfer
