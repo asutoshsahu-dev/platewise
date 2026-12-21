@@ -17,6 +17,7 @@ from ..models import (
     GuestPass,
     Meal,
     MealCheckin,
+    MealPoll,
     MealPreference,
     MealTransfer,
     User,
@@ -33,6 +34,7 @@ from ..schemas import (
     MarkStudentResponseRequest,
     MealCreateRequest,
     MealForecastItem,
+    ManagerMealOut,
     MealNudgeDispatchOut,
     MealNudgeRequest,
     MealNudgeResponse,
@@ -75,13 +77,13 @@ ESTIMATED_KG_PER_SKIPPED_MEAL = 0.35
 router = APIRouter(prefix="/api/manager", tags=["manager"])
 
 
-@router.get("/meals", response_model=list[MealOut])
+@router.get("/meals", response_model=list[ManagerMealOut])
 def list_meals(
     scope: Literal["upcoming_7", "all"] = Query(default="upcoming_7"),
     _manager: User = Depends(require_manager),
     db: Session = Depends(get_db),
     now_utc: datetime = Depends(get_utc_now),
-) -> list[MealOut]:
+) -> list[ManagerMealOut]:
     effective_now = ensure_utc(now_utc)
     auto_finalize_expired_polls(db, now_utc=effective_now)
     if scope == "all":
@@ -96,7 +98,102 @@ def list_meals(
             .order_by(Meal.meal_date.asc(), Meal.starts_at.asc(), Meal.id.asc())
         )
     meals = db.execute(stmt).scalars().all()
-    return [MealOut.model_validate(meal) for meal in meals]
+    if not meals:
+        return []
+
+    meal_ids = [meal.id for meal in meals]
+    meal_dates = {meal.meal_date for meal in meals}
+    total_students = int(
+        db.execute(select(func.count(User.id)).where(User.role == "student")).scalar_one()
+    )
+    student_ids_subq = select(User.id).where(User.role == "student")
+
+    pref_rows = db.execute(
+        select(MealPreference.meal_id, MealPreference.status, func.count(MealPreference.id))
+        .where(
+            MealPreference.meal_id.in_(meal_ids),
+            MealPreference.user_id.in_(student_ids_subq),
+        )
+        .group_by(MealPreference.meal_id, MealPreference.status)
+    ).all()
+    eating_by_meal: dict[int, int] = {}
+    skipped_by_meal: dict[int, int] = {}
+    for mid, pref_status, cnt in pref_rows:
+        if pref_status == "eating":
+            eating_by_meal[int(mid)] = int(cnt)
+        elif pref_status == "skipped":
+            skipped_by_meal[int(mid)] = int(cnt)
+
+    guest_rows = db.execute(
+        select(GuestPass.meal_id, GuestPass.status, func.count(GuestPass.id))
+        .where(
+            GuestPass.meal_id.in_(meal_ids),
+            GuestPass.status.in_(("active", "used")),
+        )
+        .group_by(GuestPass.meal_id, GuestPass.status)
+    ).all()
+    active_guests_by_meal: dict[int, int] = {}
+    used_guests_by_meal: dict[int, int] = {}
+    for mid, g_status, cnt in guest_rows:
+        if g_status == "active":
+            active_guests_by_meal[int(mid)] = int(cnt)
+        elif g_status == "used":
+            used_guests_by_meal[int(mid)] = int(cnt)
+
+    checkin_rows = db.execute(
+        select(MealCheckin.meal_id, func.count(MealCheckin.id))
+        .where(MealCheckin.meal_id.in_(meal_ids))
+        .group_by(MealCheckin.meal_id)
+    ).all()
+    checkins_by_meal = {int(mid): int(cnt) for mid, cnt in checkin_rows}
+
+    poll_rows = db.execute(
+        select(MealPoll.meal_date, MealPoll.meal_type, MealPoll.status, MealPoll.opens_at, MealPoll.closes_at)
+        .where(MealPoll.meal_date.in_(meal_dates))
+    ).all()
+    poll_status_map: dict[tuple[date, str], str] = {}
+    for p_date, p_type, p_status, p_opens, p_closes in poll_rows:
+        if p_status == "closed":
+            derived = "closed"
+        elif effective_now < ensure_utc(p_opens):
+            derived = "upcoming"
+        elif effective_now < ensure_utc(p_closes):
+            derived = "open"
+        else:
+            derived = "closed"
+        poll_status_map[(p_date, p_type)] = derived
+
+    results: list[ManagerMealOut] = []
+    for meal in meals:
+        confirmed_eating = eating_by_meal.get(meal.id, 0)
+        confirmed_skipped = skipped_by_meal.get(meal.id, 0)
+        active_guests = active_guests_by_meal.get(meal.id, 0)
+        used_guests = used_guests_by_meal.get(meal.id, 0)
+        results.append(
+            ManagerMealOut(
+                id=meal.id,
+                meal_date=meal.meal_date,
+                meal_type=meal.meal_type,
+                menu_items=meal.menu_items,
+                starts_at=meal.starts_at,
+                ends_at=meal.ends_at,
+                cutoff_at=meal.cutoff_at,
+                credit_value_paise=meal.credit_value_paise,
+                guest_price_paise=meal.guest_price_paise,
+                day_tag=meal.day_tag,
+                dietary_options=meal.dietary_options,
+                is_locked=not (effective_now < ensure_utc(meal.cutoff_at)),
+                is_ended=effective_now >= ensure_utc(meal.ends_at),
+                confirmed_eating_count=confirmed_eating,
+                confirmed_skipped_count=confirmed_skipped,
+                not_responded_count=max(0, total_students - confirmed_eating - confirmed_skipped),
+                active_guest_passes_count=active_guests,
+                plates_to_prepare=confirmed_eating + active_guests + used_guests,
+                checked_in_count=checkins_by_meal.get(meal.id, 0),
+                poll_status=poll_status_map.get((meal.meal_date, meal.meal_type)),
+            )
+        )
+    return results
 
 
 @router.post("/meals", response_model=MealOut, status_code=status.HTTP_201_CREATED)
@@ -204,6 +301,7 @@ def list_unresponsive_students_route(
     return [
         UnresponsiveStudentOut(
             id=row.id,
+            student_id=row.student_id,
             name=row.name,
             hostel_block=row.hostel_block,
             room_no=row.room_no,

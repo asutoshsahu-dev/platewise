@@ -4,17 +4,20 @@ import {
   CalendarDays,
   Check,
   ChevronDown,
+  Clock,
   Copy,
   ExternalLink,
   FileDown,
+  HeartHandshake,
   Megaphone,
   MessageSquare,
   Phone,
-  QrCode,
   RefreshCw,
+  Search,
   Send,
   Users,
   Utensils,
+  X,
 } from 'lucide-react';
 import { api } from '../api';
 import {
@@ -25,9 +28,9 @@ import {
   SEMANTIC_EXPIRED_CLS,
   SEMANTIC_EXPIRED_CONTAINER_CLS,
   SEMANTIC_GREEN_BTN_CLS,
-  SEMANTIC_GREEN_SUBMIT_CLS,
 } from '../components/GlassControls';
 import { Collapsible } from '../components/Collapsible';
+import { DonateFoodModal } from '../components/DonateFoodModal';
 import { ExportPdfModal } from '../components/ExportPdfModal';
 import { MealSlotBadge } from '../components/MealCard';
 import { PrepBoardSkeleton } from '../components/Skeletons';
@@ -43,7 +46,7 @@ import {
 } from '../format';
 import { useValueChangeFlash } from '../hooks/useValueChangeFlash';
 
-export function ManagerPrepBoard({ token, onOpenScanner }) {
+export function ManagerPrepBoard({ token }) {
   const { showToast } = useToast();
   const [meals, setMeals] = useState([]);
   const [todaySlots, setTodaySlots] = useState([]);
@@ -66,7 +69,10 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
   const [copiedMsgKey, setCopiedMsgKey] = useState(null);
   const [loading, setLoading] = useState(true);
   const [closedNoResponseOpen, setClosedNoResponseOpen] = useState(false);
+  const [pendingSearch, setPendingSearch] = useState('');
+  const [showAllPending, setShowAllPending] = useState(false);
   const [showExportPdf, setShowExportPdf] = useState(false);
+  const [showDonateModal, setShowDonateModal] = useState(false);
   const [error, setError] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
   const surplusSectionRef = useRef(null);
@@ -128,7 +134,9 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
       ]);
       setSummary(prep);
       setSurplusAlerts(alerts);
-      setAlertPlates((prev) => prev || String(Math.max(1, prep.unclaimed_plates || 1)));
+      const prepared = prep.confirmed_plates_to_prepare ?? prep.plates_to_cook ?? 0;
+      const unclaimedPreparedCount = Math.max(0, prepared - (prep.checked_in_count || 0));
+      setAlertPlates((prev) => prev || String(Math.max(1, unclaimedPreparedCount || 1)));
     } catch (err) {
       setError(err.message || 'Failed to load kitchen prep summary.');
     }
@@ -171,6 +179,8 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
     setSelectedTodayMealId(mealId);
     setSelectedMealId(mealId);
     setAlertPlates('');
+    setPendingSearch('');
+    setShowAllPending(false);
     setNudgeDispatchCard(null);
     setClosedNoResponseOpen(false);
   };
@@ -255,7 +265,9 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
   const handleSendSurplus = async (event) => {
     event.preventDefault();
     if (!selectedMealId) return;
-    const count = Number(alertPlates || summary?.unclaimed_plates || 0);
+    const prepared = summary?.confirmed_plates_to_prepare ?? activeTodaySlot?.plates_to_prepare ?? 0;
+    const defaultUnclaimed = Math.max(0, prepared - (summary?.checked_in_count || 0));
+    const count = Number(alertPlates || defaultUnclaimed || 0);
     if (!Number.isInteger(count) || count <= 0) {
       showToast({ tone: 'rose', text: 'Enter a positive whole number of surplus plates.' });
       return;
@@ -312,19 +324,37 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
     todaySlots.find((s) => s.meal_id === selectedTodayMealId) ?? todaySlots[0] ?? null;
   const platesFlash = useValueChangeFlash(activeTodaySlot?.plates_to_prepare);
   const readyStudents = unresponsive.filter((s) => !s.cooldown_active);
+  const normalizedPendingQuery = pendingSearch.trim().toLowerCase();
+  const filteredUnresponsive = normalizedPendingQuery
+    ? unresponsive.filter((stu) => {
+        const hay = `${stu.name || ''} ${stu.student_id || ''} ${stu.hostel_block || ''} ${stu.room_no || ''} ${stu.phone || ''}`.toLowerCase();
+        return hay.includes(normalizedPendingQuery);
+      })
+    : unresponsive;
+  const visibleUnresponsive = showAllPending
+    ? filteredUnresponsive
+    : filteredUnresponsive.slice(0, 5);
+  const hiddenPendingCount = Math.max(0, filteredUnresponsive.length - visibleUnresponsive.length);
+
   const selectedMeal = meals.find((m) => m.id === selectedMealId) ?? null;
   const upcomingMeals = meals
-    .filter((m) => new Date(m.ends_at).getTime() >= Date.now())
+    .filter((m) => new Date(m.ends_at).getTime() >= nowMs)
     .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
-  const groupedSchedule = groupMealsByDate(upcomingMeals);
+  const groupedSchedule = groupMealsByDate(upcomingMeals, nowMs);
 
   const totalGuestsForSlot = activeTodaySlot
     ? activeTodaySlot.active_guest_passes + activeTodaySlot.used_guest_passes
     : 0;
+
+  // Single unified prepared-plate count shared by Prepare banner & Surplus Pool.
+  const preparedPlates =
+    summary?.confirmed_plates_to_prepare ?? activeTodaySlot?.plates_to_prepare ?? 0;
+  const scannedCount = summary?.checked_in_count ?? 0;
+  const unclaimedPrepared = Math.max(0, preparedPlates - scannedCount);
   const servedPct =
-    summary && summary.plates_to_cook > 0
-      ? Math.min(100, Math.round((summary.checked_in_count / summary.plates_to_cook) * 100))
-      : 0;
+    preparedPlates > 0 ? Math.min(100, Math.round((scannedCount / preparedPlates) * 100)) : 0;
+  const isBeforeServing =
+    selectedMeal ? nowMs < new Date(selectedMeal.starts_at).getTime() : false;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
@@ -341,6 +371,14 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => setShowDonateModal(true)}
+            className="pw-press inline-flex min-h-[42px] items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-4 text-sm font-semibold text-emerald-800 backdrop-blur-md hover:border-emerald-500/40 hover:bg-emerald-500/25"
+          >
+            <HeartHandshake className="h-4 w-4" aria-hidden="true" />
+            Donate Food
+          </button>
+          <button
+            type="button"
             onClick={() => setShowExportPdf(true)}
             className={`inline-flex min-h-[42px] items-center gap-1.5 px-4 text-sm font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
           >
@@ -354,14 +392,6 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
             className={`inline-flex min-h-[42px] min-w-[42px] items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenScanner(selectedMealId)}
-            className={`inline-flex min-h-[42px] items-center gap-2 whitespace-nowrap px-4 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
-          >
-            <QrCode className="h-4 w-4" aria-hidden="true" />
-            QR Scanner
           </button>
         </div>
       </div>
@@ -773,8 +803,47 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                   Everyone has responded for {formatMealType(activeTodaySlot.meal_type)}.
                 </div>
               ) : (
-                <ul className="mt-4 space-y-2.5">
-                  {unresponsive.map((stu) => {
+                <>
+                  <div className="relative mt-4">
+                    <Search
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="text"
+                      value={pendingSearch}
+                      onChange={(e) => {
+                        setPendingSearch(e.target.value);
+                        setShowAllPending(false);
+                      }}
+                      placeholder="Search by name, Student ID, or room..."
+                      aria-label="Search awaiting response students"
+                      className="min-h-[40px] w-full rounded-xl border border-stone-200 bg-stone-50/70 pl-9 pr-9 text-xs text-stone-900 placeholder:text-stone-400 focus:border-emerald-500/50 focus:bg-white focus:outline-none"
+                    />
+                    {pendingSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setPendingSearch('')}
+                        aria-label="Clear search"
+                        className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-stone-400 hover:bg-stone-200/70 hover:text-stone-700"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+
+                  {filteredUnresponsive.length === 0 ? (
+                    <p className="mt-3 rounded-xl border border-dashed border-stone-200 bg-stone-50/60 px-4 py-5 text-center text-xs text-stone-500">
+                      No pending students match &ldquo;{pendingSearch.trim()}&rdquo;.
+                    </p>
+                  ) : (
+                    <>
+                      <ul
+                        className={`mt-3 space-y-2.5 ${
+                          showAllPending ? 'max-h-[420px] overflow-y-auto pr-1' : ''
+                        }`}
+                      >
+                        {visibleUnresponsive.map((stu) => {
                     const lastLabel = stu.last_nudged_at
                       ? `${stu.last_nudge_channel === 'call' ? 'Called' : 'Messaged'} ${formatRelativeTimeAgo(stu.last_nudged_at, nowMs)}`
                       : 'Not contacted';
@@ -789,6 +858,11 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="text-sm font-semibold text-stone-900">{stu.name}</p>
+                            {stu.student_id && (
+                              <span className="rounded-md bg-stone-200/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-stone-700">
+                                {stu.student_id}
+                              </span>
+                            )}
                             <span
                               className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold tabular-nums backdrop-blur-sm ${
                                 stu.cooldown_active
@@ -886,7 +960,24 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                       </li>
                     );
                   })}
-                </ul>
+                      </ul>
+
+                      {filteredUnresponsive.length > 5 && (
+                        <div className="mt-3 flex justify-center">
+                          <button
+                            type="button"
+                            onClick={() => setShowAllPending((v) => !v)}
+                            className={`inline-flex min-h-[36px] items-center gap-1.5 px-4 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
+                          >
+                            {showAllPending
+                              ? 'Show first 5'
+                              : `Show all (${hiddenPendingCount} more)`}
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </>
               )}
             </section>
             ))}
@@ -924,16 +1015,12 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                     {selectedMeal
                       ? `${formatShortDate(selectedMeal.meal_date)} · ${formatMealType(selectedMeal.meal_type)} — `
                       : ''}
-                    Total booked includes unresponded students (
-                    <strong className="tabular-nums text-stone-800">
-                      {summary.confirmed_plates_to_prepare ?? activeTodaySlot?.plates_to_prepare ?? summary.plates_to_cook}
-                    </strong>{' '}
-                    confirmed +{' '}
-                    <strong className="tabular-nums text-stone-800">
-                      {summary.not_responded_count ?? Math.max(0, summary.plates_to_cook - (activeTodaySlot?.plates_to_prepare ?? summary.plates_to_cook))}
-                    </strong>{' '}
-                    unconfirmed ={' '}
-                    <strong className="tabular-nums text-stone-900">{summary.plates_to_cook}</strong>
+                    Uses the exact same confirmed plate count as the prep banner (
+                    <strong className="tabular-nums text-stone-900">{preparedPlates}</strong>{' '}
+                    prepared
+                    {summary.not_responded_count > 0
+                      ? `; ${summary.not_responded_count} awaiting response, max ${summary.plates_to_cook} if all arrive`
+                      : ''}
                     ).
                   </p>
                 </div>
@@ -947,7 +1034,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                   {summary.in_last_30_mins && (
                     <AlertTriangle className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
                   )}
-                  Unclaimed: {summary.unclaimed_plates} of {summary.plates_to_cook} booked
+                  Unclaimed: {unclaimedPrepared} of {preparedPlates} prepared
                 </span>
               </div>
 
@@ -966,13 +1053,28 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                   />
                 </div>
                 <span className="text-xs font-semibold tabular-nums text-stone-600">
-                  {summary.checked_in_count} / {summary.plates_to_cook} scanned
+                  {scannedCount} / {preparedPlates} scanned
                   {summary.active_transfers_count > 0 || summary.used_transfers_count > 0
                     ? ` · ${summary.active_transfers_count} active / ${summary.used_transfers_count} used transfers`
                     : ''}
                 </span>
               </div>
 
+              {isBeforeServing && selectedMeal ? (
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-200/80 bg-stone-50/80 px-4 py-3 text-xs text-stone-600">
+                  <span className="inline-flex items-center gap-2 font-medium">
+                    <Clock className="h-4 w-4 text-amber-600" aria-hidden="true" />
+                    Surplus rescue opens at{' '}
+                    <strong className="text-stone-900">
+                      {formatIstTime(selectedMeal.starts_at)}
+                    </strong>{' '}
+                    when serving begins.
+                  </span>
+                  <span className="rounded-full border border-stone-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-stone-500">
+                    Locked early
+                  </span>
+                </div>
+              ) : (
               <form
                 onSubmit={handleSendSurplus}
                 className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6"
@@ -1060,6 +1162,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                   />
                 </div>
               </form>
+              )}
 
               {surplusAlerts.length > 0 && (
                 <div className="mt-4 space-y-2 border-t border-stone-100 pt-3">
@@ -1126,19 +1229,38 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
           {groupedSchedule.length > 0 && (
             <section className="mt-8 space-y-6">
               <h2 className="text-lg font-semibold text-stone-900">7-Day Schedule</h2>
-              {groupedSchedule.map((group) => (
+              {groupedSchedule.map((group) => {
+                const dayTag =
+                  group.meals.find((m) => m.day_tag === 'exam_week')?.day_tag ??
+                  group.meals.find((m) => m.day_tag && m.day_tag !== 'normal')?.day_tag ??
+                  null;
+                return (
                 <div key={group.date} className="space-y-3">
-                  <div className="flex items-center justify-between border-b border-stone-200 pb-1.5">
-                    <h3 className="flex items-center gap-2 text-sm font-bold text-stone-900">
-                      <CalendarDays className="h-4 w-4 text-stone-500" aria-hidden="true" />
-                      {group.heading}
-                    </h3>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 pb-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="flex items-center gap-2 text-sm font-bold text-stone-900">
+                        <CalendarDays className="h-4 w-4 text-stone-500" aria-hidden="true" />
+                        {group.heading}
+                      </h3>
+                      {dayTag && <DayTagBadge tag={dayTag} />}
+                    </div>
                     <span className="text-xs font-medium tabular-nums text-stone-500">
                       {group.meals.length} {group.meals.length === 1 ? 'meal' : 'meals'}
                     </span>
                   </div>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                    {group.meals.map((m) => (
+                    {group.meals.map((m) => {
+                      const confirmedCount = m.plates_to_prepare ?? m.confirmed_eating_count ?? 0;
+                      const pendingCount = m.not_responded_count ?? 0;
+                      const pollLabel =
+                        m.poll_status === 'open'
+                          ? 'Poll open'
+                          : m.poll_status === 'upcoming'
+                            ? 'Poll scheduled'
+                            : m.poll_status === 'closed'
+                              ? 'Poll closed'
+                              : null;
+                      return (
                       <button
                         key={m.id}
                         type="button"
@@ -1153,7 +1275,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                             block: 'nearest',
                           });
                         }}
-                        className={`pw-press rounded-2xl border p-4 text-left backdrop-blur-sm ${
+                        className={`pw-press flex h-full flex-col justify-between rounded-2xl border p-4 text-left backdrop-blur-sm ${
                           m.id === selectedMealId
                             ? 'border-emerald-500/60 bg-white ring-2 ring-emerald-500/60 shadow-xs'
                             : m.is_locked
@@ -1161,37 +1283,76 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                               : 'border-stone-200/80 bg-white/80 hover:border-stone-300 hover:bg-white'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <MealSlotBadge
-                            mealType={m.meal_type}
-                            compact
-                            muted={m.is_locked && m.id !== selectedMealId}
-                          />
-                          {m.is_locked ? (
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <MealSlotBadge
+                              mealType={m.meal_type}
+                              compact
+                              muted={m.is_locked && m.id !== selectedMealId}
+                            />
+                            {m.is_locked ? (
+                              <span
+                                className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold ${SEMANTIC_EXPIRED_CLS}`}
+                              >
+                                {m.is_ended ? 'Expired' : 'Closed'}
+                              </span>
+                            ) : (
+                              <span className="shrink-0 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/12 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                                Open
+                              </span>
+                            )}
+                          </div>
+                          <p
+                            className={`mt-1.5 line-clamp-2 text-xs ${
+                              m.is_locked ? 'text-stone-400' : 'text-stone-600'
+                            }`}
+                          >
+                            {m.menu_items}
+                          </p>
+                        </div>
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-1.5 border-t border-stone-200/60 pt-2 text-[11px] tabular-nums">
+                          <span className={m.is_locked ? 'text-stone-400' : 'font-medium text-stone-600'}>
+                            {confirmedCount} {confirmedCount === 1 ? 'plate' : 'plates'}
+                            {m.checked_in_count > 0
+                              ? ` · ${m.checked_in_count} served`
+                              : pendingCount > 0 && !m.is_locked
+                                ? ` · ${pendingCount} pending`
+                                : ''}
+                          </span>
+                          {pollLabel && (
                             <span
-                              className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold ${SEMANTIC_EXPIRED_CLS}`}
+                              className={`font-semibold ${
+                                m.poll_status === 'open'
+                                  ? 'text-emerald-700'
+                                  : m.poll_status === 'upcoming'
+                                    ? 'text-amber-700'
+                                    : 'text-stone-400'
+                              }`}
                             >
-                              {m.is_ended ? 'Expired' : 'Closed'}
+                              {pollLabel}
                             </span>
-                          ) : (
-                            <DayTagBadge tag={m.day_tag} />
                           )}
                         </div>
-                        <p
-                          className={`mt-1.5 line-clamp-2 text-xs ${
-                            m.is_locked ? 'text-stone-400' : 'text-stone-600'
-                          }`}
-                        >
-                          {m.menu_items}
-                        </p>
                       </button>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </section>
           )}
         </>
+      )}
+      {showDonateModal && (
+        <DonateFoodModal
+          token={token}
+          meals={upcomingMeals.length > 0 ? upcomingMeals : meals}
+          defaultMealId={selectedMealId ?? activeTodaySlot?.meal_id ?? null}
+          defaultPlates={Math.max(1, unclaimedPrepared || preparedPlates || 1)}
+          onCreated={() => void loadSummary()}
+          onClose={() => setShowDonateModal(false)}
+        />
       )}
       {showExportPdf && (
         <ExportPdfModal

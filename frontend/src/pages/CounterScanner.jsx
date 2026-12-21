@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
+import {
+  Html5Qrcode,
+  Html5QrcodeScannerState,
+  Html5QrcodeSupportedFormats,
+} from 'html5-qrcode';
 import {
   AlertTriangle,
   Camera,
@@ -42,6 +46,28 @@ function cleanScanMessage(msg) {
 
 const FALLBACK_REGION_ID = 'platewise-qr-fallback-reader';
 const FILE_DECODE_ID = 'platewise-qr-file-decoder';
+const DUPLICATE_COOLDOWN_MS = 3000;
+
+async function safeStopHtml5Instance(instance) {
+  if (!instance) return;
+  try {
+    const state = typeof instance.getState === 'function' ? instance.getState() : null;
+    const isActive =
+      state === Html5QrcodeScannerState.SCANNING ||
+      state === Html5QrcodeScannerState.PAUSED ||
+      (state == null && Boolean(instance.isScanning));
+    if (isActive) {
+      await instance.stop();
+    }
+  } catch {
+    // Ignore transition/stop errors during rapid toggle or React StrictMode cleanup.
+  }
+  try {
+    instance.clear();
+  } catch {
+    // Ignore clear errors if DOM container already unmounted.
+  }
+}
 
 function playScanFeedback(kind, soundEnabled) {
   try {
@@ -152,6 +178,7 @@ export function CounterScanner({ token, initialMealId }) {
   const [zoomLevel, setZoomLevel] = useState(1);
   const [autoZoomEnabled, setAutoZoomEnabled] = useState(true);
   const [scanFlash, setScanFlash] = useState(''); // '' | 'ok' | 'warn' | 'err'
+  const [scanOverlay, setScanOverlay] = useState(null); // { tone, title, subtitle }
 
   const [photoBusy, setPhotoBusy] = useState(false);
   const [verifying, setVerifying] = useState(false);
@@ -159,6 +186,10 @@ export function CounterScanner({ token, initialMealId }) {
   const [scanSeq, setScanSeq] = useState(0);
   const [walkinBusy, setWalkinBusy] = useState(false);
 
+  const mountedRef = useRef(true);
+  const transitionLockRef = useRef(false);
+  const startGenRef = useRef(0);
+  const overlayTimerRef = useRef(null);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const trackRef = useRef(null);
@@ -231,7 +262,32 @@ export function CounterScanner({ token, initialMealId }) {
     }
   }, []);
 
-  const stopCamera = useCallback(async () => {
+  const clearOverlayTimer = useCallback(() => {
+    if (overlayTimerRef.current) {
+      window.clearTimeout(overlayTimerRef.current);
+      overlayTimerRef.current = null;
+    }
+  }, []);
+
+  const showTimedOverlay = useCallback(
+    (tone, title, subtitle = '') => {
+      clearOverlayTimer();
+      setScanFlash(tone);
+      setScanOverlay({ tone, title, subtitle });
+      const delayMs = tone === 'ok' ? 1900 : 2500;
+      overlayTimerRef.current = window.setTimeout(() => {
+        if (!mountedRef.current) return;
+        setScanFlash('');
+        setScanOverlay(null);
+      }, delayMs);
+    },
+    [clearOverlayTimer],
+  );
+
+  const stopCamera = useCallback(async ({ internal = false } = {}) => {
+    if (!internal) {
+      startGenRef.current += 1;
+    }
     if (detectTimerRef.current) {
       window.clearInterval(detectTimerRef.current);
       detectTimerRef.current = null;
@@ -241,12 +297,7 @@ export function CounterScanner({ token, initialMealId }) {
     const instance = html5QrRef.current;
     html5QrRef.current = null;
     if (instance) {
-      try {
-        if (instance.isScanning) await instance.stop();
-        instance.clear();
-      } catch {
-        // Ignore cleanup errors.
-      }
+      await safeStopHtml5Instance(instance);
     }
 
     if (streamRef.current) {
@@ -257,32 +308,36 @@ export function CounterScanner({ token, initialMealId }) {
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
-    setTorchOn(false);
-    setTorchSupported(false);
-    setZoomLevel(1);
-    zoomLevelRef.current = 1;
-    setZoomRange({ min: 1, max: 3, step: 0.1, native: false });
-    setCameraEngine('');
-    setCameraActive(false);
+    if (mountedRef.current) {
+      setTorchOn(false);
+      setTorchSupported(false);
+      setZoomLevel(1);
+      zoomLevelRef.current = 1;
+      setZoomRange({ min: 1, max: 3, step: 0.1, native: false });
+      setCameraEngine('');
+      setCameraActive(false);
+    }
   }, []);
 
-  useEffect(() => () => void stopCamera(), [stopCamera]);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      clearOverlayTimer();
+      void stopCamera();
+    };
+  }, [stopCamera, clearOverlayTimer]);
 
   const verifyPayload = useCallback(
-    async (payload) => {
+    async (payload, { fromManual = false } = {}) => {
       const cleaned = String(payload || '').trim();
       if (!cleaned) return;
-
-      const flash = (tone) => {
-        setScanFlash(tone);
-        window.setTimeout(() => setScanFlash(''), 900);
-      };
 
       if (modeRef.current === 'canteen') {
         const paise = rupeesStringToPaise(amountRef.current);
         if (!paise || paise < 100 || paise > 500000) {
           playScanFeedback('err', soundRef.current);
-          flash('err');
+          showTimedOverlay('err', 'Invalid Amount', 'Enter ₹1 to ₹5,000');
           setResult({
             outcome: 'INVALID_QR',
             allowed: false,
@@ -299,7 +354,11 @@ export function CounterScanner({ token, initialMealId }) {
             note: noteRef.current.trim() || null,
           });
           playScanFeedback('ok', soundRef.current);
-          flash('ok');
+          showTimedOverlay(
+            'ok',
+            res.owner_name || 'Approved',
+            `Paid · Bal ${formatRupeesFromPaise(res.balance_after_paise)}`,
+          );
           setResult({
             outcome: 'VERIFIED',
             allowed: true,
@@ -312,7 +371,7 @@ export function CounterScanner({ token, initialMealId }) {
           await loadCanteenLedger();
         } catch (err) {
           playScanFeedback('err', soundRef.current);
-          flash('err');
+          showTimedOverlay('err', 'Blocked', cleanScanMessage(err.message || 'Redemption failed'));
           setResult({
             outcome: 'INVALID_QR',
             allowed: false,
@@ -321,6 +380,9 @@ export function CounterScanner({ token, initialMealId }) {
           setScanSeq((s) => s + 1);
         } finally {
           setVerifying(false);
+          if (fromManual) {
+            window.setTimeout(() => manualInputRef.current?.focus(), 0);
+          }
         }
         return;
       }
@@ -331,19 +393,23 @@ export function CounterScanner({ token, initialMealId }) {
         const res = await api.verifyCheckin(token, Number(mealIdRef.current), cleaned);
         if (res.outcome === 'VERIFIED') {
           playScanFeedback('ok', soundRef.current);
-          flash('ok');
+          showTimedOverlay('ok', res.subject_name || 'Approved', 'Plate Approved · Next');
         } else if (res.outcome === 'DUPLICATE_SCAN') {
           playScanFeedback('warn', soundRef.current);
-          flash('warn');
+          showTimedOverlay('warn', 'Already Scanned', res.subject_name || 'Duplicate check-in');
         } else {
           playScanFeedback('err', soundRef.current);
-          flash('err');
+          showTimedOverlay(
+            'err',
+            res.outcome === 'OPTED_OUT_BLOCK' ? 'Opted Out — Blocked' : 'Not Verified',
+            res.subject_name || cleanScanMessage(res.message),
+          );
         }
         setResult(res);
         setScanSeq((s) => s + 1);
       } catch (err) {
         playScanFeedback('err', soundRef.current);
-        flash('err');
+        showTimedOverlay('err', 'Not Verified', cleanScanMessage(err.message || 'Invalid QR'));
         setResult({
           outcome: 'INVALID_QR',
           allowed: false,
@@ -352,20 +418,24 @@ export function CounterScanner({ token, initialMealId }) {
         setScanSeq((s) => s + 1);
       } finally {
         setVerifying(false);
+        if (fromManual) {
+          window.setTimeout(() => manualInputRef.current?.focus(), 0);
+        }
       }
     },
-    [token, loadCanteenLedger],
+    [token, loadCanteenLedger, showTimedOverlay],
   );
 
   const handleDecodedValue = useCallback(
     (rawValue) => {
       const cleaned = String(rawValue || '').trim();
       if (!cleaned) return;
+      const key = cleaned.toUpperCase();
       const now = Date.now();
-      if (cleaned === lastScanRef.current.code && now - lastScanRef.current.ts < 3000) {
+      if (key === lastScanRef.current.code && now - lastScanRef.current.ts < DUPLICATE_COOLDOWN_MS) {
         return;
       }
-      lastScanRef.current = { code: cleaned, ts: now };
+      lastScanRef.current = { code: key, ts: now };
       void verifyPayload(cleaned);
     },
     [verifyPayload],
@@ -401,7 +471,7 @@ export function CounterScanner({ token, initialMealId }) {
 
   const startCamera = useCallback(
     async (requestedFacing = facingMode) => {
-      if (cameraStarting) return;
+      if (transitionLockRef.current) return;
       setCameraError('');
       if (typeof window !== 'undefined' && !window.isSecureContext) {
         setCameraError('Camera requires HTTPS. Use Upload Image or enter the Pass Number below.');
@@ -412,11 +482,16 @@ export function CounterScanner({ token, initialMealId }) {
         return;
       }
 
+      transitionLockRef.current = true;
+      const myGen = ++startGenRef.current;
       setCameraStarting(true);
-      await stopCamera();
+      await stopCamera({ internal: true });
+
+      const isStale = () => !mountedRef.current || myGen !== startGenRef.current;
 
       try {
         const nativeOk = await hasNativeQrDetector();
+        if (isStale()) return;
 
         if (nativeOk) {
           let stream;
@@ -432,6 +507,10 @@ export function CounterScanner({ token, initialMealId }) {
           } catch (firstErr) {
             if (firstErr?.name === 'NotAllowedError') throw firstErr;
             stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+          }
+          if (isStale()) {
+            stream.getTracks().forEach((t) => t.stop());
+            return;
           }
           streamRef.current = stream;
           const track = stream.getVideoTracks()[0];
@@ -491,7 +570,6 @@ export function CounterScanner({ token, initialMealId }) {
           setCameraEngine('native');
           setCameraActive(true);
         } else {
-          // Universal fallback for Safari / Firefox via html5-qrcode (no tiny restrictive qrbox!)
           const instance = new Html5Qrcode(FALLBACK_REGION_ID, {
             experimentalFeatures: { useBarCodeDetectorIfSupported: true },
             formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
@@ -502,28 +580,63 @@ export function CounterScanner({ token, initialMealId }) {
           const config = {
             fps: 15,
             qrbox: (w, h) => {
-              const size = Math.max(180, Math.floor(Math.min(w, h) * 0.82));
+              const size = Math.min(240, Math.max(150, Math.min(w, h) - 20));
               return { width: size, height: size };
+            },
+            videoConstraints: {
+              facingMode: { ideal: requestedFacing },
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
             },
             disableFlip: false,
           };
 
+          if (
+            typeof instance.getState === 'function' &&
+            instance.getState() !== Html5QrcodeScannerState.NOT_STARTED
+          ) {
+            await safeStopHtml5Instance(instance);
+          }
+
           try {
             await instance.start(
-              { facingMode: { ideal: requestedFacing }, width: { ideal: 1280 }, height: { ideal: 720 } },
+              { facingMode: requestedFacing },
               config,
               (text) => handleDecodedValue(text),
               () => {},
             );
           } catch (firstErr) {
             if (firstErr?.name === 'NotAllowedError') throw firstErr;
+            if (isStale()) {
+              await safeStopHtml5Instance(instance);
+              return;
+            }
             const cams = await Html5Qrcode.getCameras().catch(() => []);
             if (!cams.length) throw firstErr;
             const target =
               requestedFacing === 'user'
                 ? cams.find((c) => /front|user/i.test(c.label || '')) || cams[0]
                 : cams.find((c) => /back|rear|environment/i.test(c.label || '')) || cams[cams.length - 1];
-            await instance.start(target.id, config, (text) => handleDecodedValue(text), () => {});
+            await safeStopHtml5Instance(instance);
+            const fallbackInstance = new Html5Qrcode(FALLBACK_REGION_ID, {
+              experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+              formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+              verbose: false,
+            });
+            html5QrRef.current = fallbackInstance;
+            await fallbackInstance.start(
+              target.id,
+              { fps: config.fps, qrbox: config.qrbox, disableFlip: false },
+              (text) => handleDecodedValue(text),
+              () => {},
+            );
+          }
+
+          if (isStale()) {
+            const staleInstance = html5QrRef.current;
+            html5QrRef.current = null;
+            await safeStopHtml5Instance(staleInstance);
+            return;
           }
 
           const container = document.getElementById(FALLBACK_REGION_ID);
@@ -541,10 +654,13 @@ export function CounterScanner({ token, initialMealId }) {
         }
 
         const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
-        const videoInputs = devices.filter((d) => d.kind === 'videoinput');
-        setHasMultipleCameras(videoInputs.length > 1);
+        if (!isStale()) {
+          const videoInputs = devices.filter((d) => d.kind === 'videoinput');
+          setHasMultipleCameras(videoInputs.length > 1);
+        }
       } catch (err) {
-        await stopCamera();
+        await stopCamera({ internal: true });
+        if (isStale()) return;
         const errName = err?.name || '';
         const errText = String(err?.message || err || '');
         if (errName === 'NotAllowedError' || /permission|denied/i.test(errText)) {
@@ -559,10 +675,13 @@ export function CounterScanner({ token, initialMealId }) {
           setCameraError(errText || 'Could not start camera. Upload a photo or enter the Pass Number below.');
         }
       } finally {
-        setCameraStarting(false);
+        transitionLockRef.current = false;
+        if (mountedRef.current) {
+          setCameraStarting(false);
+        }
       }
     },
-    [facingMode, cameraStarting, stopCamera, configureTrackCapabilities, applyZoom, handleDecodedValue],
+    [facingMode, stopCamera, configureTrackCapabilities, applyZoom, handleDecodedValue],
   );
 
   const toggleTorch = async () => {
@@ -652,8 +771,13 @@ export function CounterScanner({ token, initialMealId }) {
 
   const handleManualSubmit = async (event) => {
     event.preventDefault();
-    await verifyPayload(manualCode);
+    const value = manualCode.trim().toUpperCase();
+    if (!value) {
+      manualInputRef.current?.focus();
+      return;
+    }
     setManualCode('');
+    await verifyPayload(value, { fromManual: true });
   };
 
   const handleEmergencyWalkin = async () => {
@@ -873,12 +997,14 @@ export function CounterScanner({ token, initialMealId }) {
                 <>
                   <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                     <div
-                      className={`relative h-[66%] max-h-[250px] aspect-square rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.42)] transition-colors duration-200 ${
+                      className={`relative h-[240px] w-[240px] max-h-[82%] max-w-[82%] rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.42)] transition-colors duration-200 ${
                         scanFlash === 'ok'
-                          ? 'ring-2 ring-emerald-400/70'
-                          : scanFlash === 'err'
-                            ? 'ring-2 ring-rose-400/70'
-                            : ''
+                          ? 'ring-2 ring-emerald-400/80'
+                          : scanFlash === 'warn'
+                            ? 'ring-2 ring-amber-400/80'
+                            : scanFlash === 'err'
+                              ? 'ring-2 ring-rose-400/80'
+                              : ''
                       }`}
                     >
                       <span className={`absolute left-0 top-0 h-8 w-8 rounded-tl-2xl border-l-4 border-t-4 ${frameColor}`} />
@@ -890,6 +1016,38 @@ export function CounterScanner({ token, initialMealId }) {
                       </div>
                     </div>
                   </div>
+
+                  {/* Instant Continuous Queue Status Overlay (auto-resets for next student) */}
+                  {scanOverlay && (
+                    <div
+                      role={scanOverlay.tone === 'ok' ? 'status' : 'alert'}
+                      className={`pointer-events-none absolute inset-0 flex items-center justify-center p-4 backdrop-blur-[2px] transition-opacity duration-200 ${
+                        scanOverlay.tone === 'ok'
+                          ? 'bg-emerald-950/65'
+                          : scanOverlay.tone === 'warn'
+                            ? 'bg-amber-950/70'
+                            : 'bg-rose-950/70'
+                      }`}
+                    >
+                      <div className="animate-fade-in-up flex max-w-xs flex-col items-center rounded-3xl border border-white/20 bg-black/50 px-6 py-4 text-center text-white shadow-xl">
+                        {scanOverlay.tone === 'ok' ? (
+                          <CheckCircle2 className="h-12 w-12 text-emerald-400" aria-hidden="true" />
+                        ) : scanOverlay.tone === 'warn' ? (
+                          <AlertTriangle className="h-12 w-12 text-amber-400" aria-hidden="true" />
+                        ) : (
+                          <XOctagon className="h-12 w-12 text-rose-400" aria-hidden="true" />
+                        )}
+                        <p className="pw-heading mt-2 text-lg font-bold leading-tight">
+                          {scanOverlay.title}
+                        </p>
+                        {scanOverlay.subtitle && (
+                          <p className="mt-1 text-xs font-medium text-white/85">
+                            {scanOverlay.subtitle}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Top floating HUD */}
                   <div
@@ -1063,13 +1221,13 @@ export function CounterScanner({ token, initialMealId }) {
                 autoCapitalize="characters"
                 spellCheck={false}
                 value={manualCode}
-                onChange={(e) => setManualCode(e.target.value)}
+                onChange={(e) => setManualCode(e.target.value.toUpperCase())}
                 placeholder={
                   scanMode === 'canteen'
                     ? 'e.g. CP-3-8N2R5X or CS-...'
                     : 'e.g. PM-4-K7R9M2 or HS-2026-001'
                 }
-                className="min-h-[48px] flex-1 rounded-xl border border-stone-300 bg-stone-50/60 px-3.5 font-mono text-sm font-semibold tracking-wide text-stone-900 placeholder:font-sans placeholder:font-normal placeholder:tracking-normal placeholder:text-stone-400 focus:bg-white"
+                className="min-h-[48px] flex-1 rounded-xl border border-stone-300 bg-stone-50/60 px-3.5 font-mono text-sm font-semibold uppercase tracking-wide text-stone-900 placeholder:font-sans placeholder:font-normal placeholder:normal-case placeholder:tracking-normal placeholder:text-stone-400 focus:bg-white"
               />
               <button
                 type="submit"

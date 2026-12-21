@@ -62,6 +62,7 @@ class TodayPrepSlot:
 @dataclass(frozen=True)
 class UnresponsiveStudentRow:
     id: int
+    student_id: str | None
     name: str
     hostel_block: str | None
     room_no: str | None
@@ -295,6 +296,7 @@ def get_unresponsive_students(
         result.append(
             UnresponsiveStudentRow(
                 id=stu.id,
+                student_id=stu.student_id,
                 name=stu.name,
                 hostel_block=stu.hostel_block,
                 room_no=stu.room_no,

@@ -46,7 +46,7 @@ export function MealSlotBadge({ mealType, muted = false, compact = false }) {
         }`}
         aria-hidden="true"
       />
-      {formatMealType(mealType)}
+      {compact && mealType === 'snacks' ? 'Snacks' : formatMealType(mealType)}
     </span>
   );
 }

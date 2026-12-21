@@ -50,7 +50,6 @@ export default function App() {
       sessionReady,
       onBlockedRedirect: handleBlockedRedirect,
     });
-  const [scannerMealId, setScannerMealId] = useState(null);
   const [qrModalMeal, setQrModalMeal] = useState(null);
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [mealRefreshKey, setMealRefreshKey] = useState(0);
@@ -104,7 +103,6 @@ export default function App() {
   const handleLogout = useCallback(() => {
     setShowAccountModal(false);
     setQrModalMeal(null);
-    setScannerMealId(null);
     window.history.replaceState(null, '', '/login');
     logout();
   }, [logout]);
@@ -130,14 +128,6 @@ export default function App() {
       // Ignore transient failure.
     }
   }, [token, loadNotifications, showToast]);
-
-  const handleOpenScanner = useCallback(
-    (mealId) => {
-      setScannerMealId(mealId ?? null);
-      navigate('scanner');
-    },
-    [navigate],
-  );
 
   const handleConfirmMealFromBell = useCallback(
     async (mealId, nextStatus, notifId) => {
@@ -524,7 +514,7 @@ export default function App() {
                       onNotificationsChange={loadNotifications}
                     />
                   )}
-                  {activeTab === 'qr' && <StudentMyQrView token={token} />}
+                  {activeTab === 'qr' && <StudentMyQrView token={token} user={user} />}
                   {activeTab === 'wallet' && (
                     <WalletPage
                       token={token}
@@ -536,12 +526,8 @@ export default function App() {
                 </>
               ) : (
                 <>
-                  {activeTab === 'prep' && (
-                    <ManagerPrepBoard token={token} onOpenScanner={handleOpenScanner} />
-                  )}
-                  {activeTab === 'scanner' && (
-                    <CounterScanner token={token} initialMealId={scannerMealId} />
-                  )}
+                  {activeTab === 'prep' && <ManagerPrepBoard token={token} />}
+                  {activeTab === 'scanner' && <CounterScanner token={token} />}
                   {activeTab === 'polls' && (
                     <PollsPage
                       token={token}
@@ -587,7 +573,9 @@ export default function App() {
         user={user}
       />
 
-      {qrModalMeal && <MealQrModal meal={qrModalMeal} onClose={() => setQrModalMeal(null)} />}
+      {qrModalMeal && (
+        <MealQrModal meal={qrModalMeal} user={user} onClose={() => setQrModalMeal(null)} />
+      )}
       {showAccountModal && (
         <AccountModal
           token={token}

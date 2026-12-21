@@ -13,7 +13,25 @@ import { QrCardSkeleton } from '../components/Skeletons';
 import { useToast } from '../context/ToastContext';
 import { formatMealType, formatShortDate, formatTimeWindow } from '../format';
 
-export function StudentMyQrView({ token }) {
+function pickDefaultMealId(meals) {
+  if (!meals.length) return null;
+  const now = Date.now();
+  const servingNow = meals.filter(
+    (m) => !m.is_ended && new Date(m.starts_at).getTime() <= now && new Date(m.ends_at).getTime() > now,
+  );
+  const activeEating = servingNow.find((m) => m.status === 'eating' && !m.active_transfer_code);
+  if (activeEating) return activeEating.id;
+  if (servingNow[0]) return servingNow[0].id;
+
+  const upcoming = meals.filter(
+    (m) => !m.is_ended && new Date(m.ends_at).getTime() > now,
+  );
+  const nextEating = upcoming.find((m) => m.status === 'eating' && !m.active_transfer_code);
+  if (nextEating) return nextEating.id;
+  return upcoming[0]?.id ?? meals[0].id;
+}
+
+export function StudentMyQrView({ token, user }) {
   const { showToast } = useToast();
   const [meals, setMeals] = useState([]);
   const [transfers, setTransfers] = useState({ sent: [], received: [] });
@@ -31,7 +49,9 @@ export function StudentMyQrView({ token }) {
       ]);
       setMeals(upcoming);
       setTransfers(trData);
-      setSelectedId((prev) => prev ?? upcoming[0]?.id ?? null);
+      setSelectedId((prev) =>
+        prev && upcoming.some((m) => m.id === prev) ? prev : pickDefaultMealId(upcoming),
+      );
     } catch (err) {
       setError(err.message || 'Failed to load meal QR codes.');
     } finally {
@@ -75,8 +95,8 @@ export function StudentMyQrView({ token }) {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">My Meal QR</h1>
           <p className="mt-1 text-sm text-stone-600">
             Show at the mess counter or scan a friend&apos;s transferred meal pass.
@@ -86,7 +106,7 @@ export function StudentMyQrView({ token }) {
           type="button"
           onClick={loadAll}
           aria-label="Refresh QR codes"
-          className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
+          className={`inline-flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
         >
           <RefreshCw className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -145,6 +165,18 @@ export function StudentMyQrView({ token }) {
             key={selected.id}
             className="animate-fade-in-up mt-6 flex flex-col items-center rounded-2xl border border-stone-200 bg-stone-50 p-6"
           >
+            {user && (
+              <div className="mb-4 flex w-full items-center justify-between gap-2 rounded-xl border border-stone-200/80 bg-white px-3.5 py-2.5 text-left">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-stone-900">{user.name}</p>
+                  <p className="text-[11px] text-stone-500">Hostel Mess Pass</p>
+                </div>
+                <span className="shrink-0 rounded-full border border-emerald-500/25 bg-emerald-500/12 px-2.5 py-0.5 font-mono text-[11px] font-bold text-emerald-800">
+                  {user.student_id || `ID-${user.id}`}
+                </span>
+              </div>
+            )}
+
             <div
               className={`rounded-xl bg-white p-2 shadow-xs transition-opacity duration-200 ${
                 selected.is_ended ? 'opacity-50 grayscale' : ''

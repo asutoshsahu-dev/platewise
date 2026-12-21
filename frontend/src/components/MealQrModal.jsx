@@ -5,7 +5,7 @@ import { SEMANTIC_RED_BTN_CLS } from './GlassControls';
 import { ModalShell } from './ModalShell';
 import { PassCodeBadge } from './PassCodeBadge';
 
-export function MealQrModal({ meal, onClose }) {
+export function MealQrModal({ meal, user, onClose }) {
   if (!meal) return null;
   const qrValue = meal.pass_code || meal.qr_token;
 
@@ -42,6 +42,17 @@ export function MealQrModal({ meal, onClose }) {
           </div>
 
           <div className="mt-5 flex flex-col items-center rounded-2xl border border-stone-200 bg-stone-50 p-5">
+            {user && (
+              <div className="mb-4 flex w-full items-center justify-between gap-2 rounded-xl border border-stone-200/80 bg-white px-3 py-2 text-left">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-stone-900">{user.name}</p>
+                  <p className="text-[11px] text-stone-500">Hostel Mess Pass</p>
+                </div>
+                <span className="shrink-0 rounded-full border border-emerald-500/25 bg-emerald-500/12 px-2.5 py-0.5 font-mono text-[11px] font-bold text-emerald-800">
+                  {user.student_id || `ID-${user.id}`}
+                </span>
+              </div>
+            )}
             <div className="rounded-xl bg-white p-2 shadow-xs">
               <QRCodeSVG
                 value={qrValue}

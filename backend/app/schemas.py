@@ -234,6 +234,18 @@ class MealOut(BaseModel):
     dietary_options: str | None = None
 
 
+class ManagerMealOut(MealOut):
+    is_locked: bool = False
+    is_ended: bool = False
+    confirmed_eating_count: int = 0
+    confirmed_skipped_count: int = 0
+    not_responded_count: int = 0
+    active_guest_passes_count: int = 0
+    plates_to_prepare: int = 0
+    checked_in_count: int = 0
+    poll_status: str | None = None
+
+
 class MealUpdateRequest(BaseModel):
     menu_items: str | None = Field(default=None, min_length=1, max_length=1000)
     credit_value_paise: int | None = Field(default=None, gt=0)
@@ -1151,6 +1163,7 @@ class TodayPrepSlotOut(BaseModel):
 
 class UnresponsiveStudentOut(BaseModel):
     id: int
+    student_id: str | None = None
     name: str
     hostel_block: str | None
     room_no: str | None
