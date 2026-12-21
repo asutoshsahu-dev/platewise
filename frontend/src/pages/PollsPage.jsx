@@ -71,6 +71,7 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
   });
   const [creating, setCreating] = useState(false);
   const [howItWorksOpen, setHowItWorksOpen] = useState(false);
+  const [appliedPollIds, setAppliedPollIds] = useState(() => new Set());
 
   const loadPolls = useCallback(async () => {
     try {
@@ -197,10 +198,24 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
       const picked = tieChoices[poll.id] ? Number(tieChoices[poll.id]) : null;
       const updated = await api.closePoll(token, poll.id, picked);
       setPolls((prev) => prev.map((p) => (p.id === poll.id ? updated : p)));
+      setAppliedPollIds((prev) => new Set(prev).add(poll.id));
       showToast({ tone: 'emerald', text: `Winner applied: ${updated.winning_label}.` });
       onNotificationsChange?.();
     } catch (err) {
       showToast({ tone: 'rose', text: err.message || 'Could not close poll.' });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleApplyWinner = async (poll) => {
+    setBusyId(poll.id);
+    try {
+      const res = await api.applyPollWinner(token, poll.id);
+      setAppliedPollIds((prev) => new Set(prev).add(poll.id));
+      showToast({ tone: 'emerald', text: res.message || 'Winner applied to Menu Schedule.' });
+    } catch (err) {
+      showToast({ tone: 'rose', text: err.message || 'Could not apply winner to menu.' });
     } finally {
       setBusyId(null);
     }
@@ -743,6 +758,26 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                       className={`min-h-[42px] w-full px-4 text-sm font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
                     >
                       {busyId === poll.id ? 'Applying...' : 'Close & Apply Winner'}
+                    </button>
+                  </div>
+                )}
+
+                {isManager && isFinalized && winningOption && (
+                  <div className="mt-4 border-t border-stone-200/70 pt-3">
+                    <button
+                      type="button"
+                      disabled={busyId === poll.id}
+                      onClick={() => handleApplyWinner(poll)}
+                      className={`inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 px-4 text-xs font-semibold ${
+                        appliedPollIds.has(poll.id) ? SEMANTIC_GREEN_BTN_CLS : SEMANTIC_GREEN_SUBMIT_CLS
+                      }`}
+                    >
+                      <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
+                      {busyId === poll.id
+                        ? 'Applying...'
+                        : appliedPollIds.has(poll.id)
+                          ? 'Applied to Menu · Re-apply'
+                          : 'Apply Winner to Menu'}
                     </button>
                   </div>
                 )}

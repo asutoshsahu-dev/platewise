@@ -732,7 +732,11 @@ export function DayScholarDashboard({
                           )}
                         </p>
                         <p className="text-[11px] tabular-nums text-stone-400">
-                          {formatTimestamp(tx.created_at)} · Bal {formatRupeesFromPaise(tx.balance_after_paise)}
+                          {formatTimestamp(tx.created_at)}
+                          {tx.actor_label ? ` · ${tx.actor_label}` : ''} ·{' '}
+                          {tx.previous_balance_paise != null
+                            ? `${formatRupeesFromPaise(tx.previous_balance_paise)} → ${formatRupeesFromPaise(tx.balance_after_paise)}`
+                            : `Bal ${formatRupeesFromPaise(tx.balance_after_paise)}`}
                         </p>
                       </div>
                       <span
@@ -788,6 +792,11 @@ export function DayScholarDashboard({
                                 ({tx.share_code})
                               </span>
                             )}
+                            {tx.actor_label && (
+                              <span className="block text-[11px] text-stone-400">
+                                By {tx.actor_label}
+                              </span>
+                            )}
                           </td>
                           <td
                             className={`px-4 py-3 text-right text-sm font-semibold tabular-nums ${
@@ -797,7 +806,9 @@ export function DayScholarDashboard({
                             {formatRupeesFromPaise(tx.delta_paise, { showSign: true })}
                           </td>
                           <td className="px-4 py-3 text-right text-xs font-medium tabular-nums text-stone-700">
-                            {formatRupeesFromPaise(tx.balance_after_paise)}
+                            {tx.previous_balance_paise != null
+                              ? `${formatRupeesFromPaise(tx.previous_balance_paise)} → ${formatRupeesFromPaise(tx.balance_after_paise)}`
+                              : formatRupeesFromPaise(tx.balance_after_paise)}
                           </td>
                         </tr>
                       );

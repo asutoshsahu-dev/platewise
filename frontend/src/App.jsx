@@ -34,6 +34,7 @@ import { ManagerUsersPage } from './pages/ManagerUsersPage';
 import { MenuManagerPage } from './pages/MenuManagerPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { PollsPage } from './pages/PollsPage';
+import { SetNewPasswordPage } from './pages/SetNewPasswordPage';
 import { SpecialRequestsPage } from './pages/SpecialRequestsPage';
 import { StudentDashboard } from './pages/StudentDashboard';
 import { StudentMyQrView } from './pages/StudentMyQrView';
@@ -328,9 +329,9 @@ export default function App() {
     const meals = {
       id: 'meals',
       label: 'Meals',
-      navLabel: 'Meals',
-      shortLabel: 'Meals',
-      title: "Today's Meals",
+      navLabel: 'My Meals',
+      shortLabel: 'My Meals',
+      title: 'My Meals',
       subtitle: 'Toggle Eating or Skipping before cutoff to earn credits',
       icon: CalendarDays,
       badge: unreadMealCount,
@@ -416,6 +417,17 @@ export default function App() {
       <div key="auth-view" className="animate-fade-in-up">
         <LoginPage />
       </div>
+    );
+  }
+
+  if (user.must_change_password) {
+    return (
+      <SetNewPasswordPage
+        token={token}
+        user={user}
+        onPasswordUpdated={(freshUser) => updateUser(freshUser)}
+        onLogout={handleLogout}
+      />
     );
   }
 

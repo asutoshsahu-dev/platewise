@@ -21,6 +21,8 @@ from .ledger import (
     InvalidStateError,
     NotFoundError,
     acquire_user_write_lock,
+    append_credit_ledger,
+    format_actor_label,
 )
 from .notifications import notify_role, notify_user
 
@@ -318,15 +320,15 @@ def resolve_care_request(
 
             req.status = "compensated"
             req.compensation_paise = amount
-            db.add(
-                CreditLedger(
-                    user_id=req.student_id,
-                    meal_id=req.meal_id,
-                    delta_paise=amount,
-                    tx_type="missed_meal_compensation",
-                    note=f"Missed-meal compensation (care request #{req.id})",
-                    created_at=effective_now,
-                )
+            append_credit_ledger(
+                db,
+                user_id=req.student_id,
+                meal_id=req.meal_id,
+                delta_paise=amount,
+                tx_type="missed_meal_compensation",
+                note=f"Missed-meal compensation (care request #{req.id})",
+                actor_label="Manager",
+                created_at=effective_now,
             )
             title = "Missed-Meal Compensation Credited"
             message = (

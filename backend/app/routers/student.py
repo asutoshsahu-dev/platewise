@@ -22,6 +22,8 @@ from ..models import (
 )
 from ..schedules import ist_today
 from ..schemas import (
+    BulkSkipRequest,
+    BulkSkipResponse,
     GuestPassCreateRequest,
     GuestPassOut,
     GuestPassResponse,
@@ -38,6 +40,7 @@ from ..services.ledger import (
     InsufficientCreditsError,
     InvalidStateError,
     NotFoundError,
+    bulk_skip_meals,
     cancel_guest_pass,
     create_guest_pass,
     get_skipped_meals_count_for_month,
@@ -208,6 +211,40 @@ def update_meal_preference(
         balance_rupees=format_paise_rupees(res.balance_paise),
         removed_poll_votes=res.removed_poll_votes,
         updated_at=res.updated_at,
+    )
+
+
+@router.post("/meals/bulk-skip", response_model=BulkSkipResponse)
+def bulk_skip_upcoming_meals(
+    payload: BulkSkipRequest,
+    current_user: User = Depends(require_student),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> BulkSkipResponse:
+    try:
+        res = bulk_skip_meals(
+            db=db,
+            user_id=current_user.id,
+            meal_ids=payload.meal_ids,
+            skip_reason=payload.skip_reason,
+            skip_note=payload.skip_note,
+            now_utc=ensure_utc(now_utc),
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from None
+    except CutoffExpiredError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from None
+    except InvalidStateError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+
+    return BulkSkipResponse(
+        skipped_count=res.skipped_count,
+        already_skipped_count=res.already_skipped_count,
+        locked_count=res.locked_count,
+        total_credited_paise=res.total_credited_paise,
+        balance_paise=res.balance_paise,
+        balance_rupees=format_paise_rupees(res.balance_paise),
+        skipped_meal_ids=res.skipped_meal_ids,
     )
 
 

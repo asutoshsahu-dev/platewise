@@ -179,6 +179,9 @@ export function CounterScanner({ token, initialMealId }) {
   const [autoZoomEnabled, setAutoZoomEnabled] = useState(true);
   const [scanFlash, setScanFlash] = useState(''); // '' | 'ok' | 'warn' | 'err'
   const [scanOverlay, setScanOverlay] = useState(null); // { tone, title, subtitle }
+  const [isReconnecting, setIsReconnecting] = useState(() =>
+    typeof navigator !== 'undefined' ? !navigator.onLine : false,
+  );
 
   const [photoBusy, setPhotoBusy] = useState(false);
   const [verifying, setVerifying] = useState(false);
@@ -226,6 +229,17 @@ export function CounterScanner({ token, initialMealId }) {
       // Keep scanner usable even if ledger preview momentarily fails.
     }
   }, [token]);
+
+  useEffect(() => {
+    const onOnline = () => setIsReconnecting(false);
+    const onOffline = () => setIsReconnecting(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
 
   useEffect(() => {
     if (initialMealId) setMealId(initialMealId);
@@ -354,15 +368,17 @@ export function CounterScanner({ token, initialMealId }) {
             note: noteRef.current.trim() || null,
           });
           playScanFeedback('ok', soundRef.current);
+          setIsReconnecting(false);
           showTimedOverlay(
             'ok',
-            res.owner_name || 'Approved',
+            `${res.owner_name || 'Approved'}${res.owner_student_id ? ` · ${res.owner_student_id}` : ''}`,
             `Paid · Bal ${formatRupeesFromPaise(res.balance_after_paise)}`,
           );
           setResult({
             outcome: 'VERIFIED',
             allowed: true,
-            subject_name: `${res.owner_name} (${res.owner_student_id || 'Day Scholar'})`,
+            subject_name: res.owner_name || 'Day Scholar',
+            subject_student_id: res.owner_student_id || null,
             message: `${res.message} Remaining balance: ${formatRupeesFromPaise(res.balance_after_paise)}.`,
             checked_in_at: res.created_at,
           });
@@ -370,12 +386,20 @@ export function CounterScanner({ token, initialMealId }) {
           setCanteenNote('');
           await loadCanteenLedger();
         } catch (err) {
+          const isNetErr = err?.name === 'TypeError' || /failed to fetch|network/i.test(String(err?.message || ''));
+          if (isNetErr) setIsReconnecting(true);
           playScanFeedback('err', soundRef.current);
-          showTimedOverlay('err', 'Blocked', cleanScanMessage(err.message || 'Redemption failed'));
+          showTimedOverlay(
+            'err',
+            isNetErr ? 'Reconnecting…' : 'Blocked',
+            isNetErr ? 'Check Wi-Fi — pass not charged' : cleanScanMessage(err.message || 'Redemption failed'),
+          );
           setResult({
             outcome: 'INVALID_QR',
             allowed: false,
-            message: err.message || 'Canteen pass redemption failed.',
+            message: isNetErr
+              ? 'Network dropped — reconnecting. Please verify again before handing items.'
+              : err.message || 'Canteen pass redemption failed.',
           });
           setScanSeq((s) => s + 1);
         } finally {
@@ -391,29 +415,39 @@ export function CounterScanner({ token, initialMealId }) {
       setVerifying(true);
       try {
         const res = await api.verifyCheckin(token, Number(mealIdRef.current), cleaned);
+        setIsReconnecting(false);
+        const identity = `${res.subject_name || 'Student'}${res.subject_student_id ? ` · ${res.subject_student_id}` : ''}`;
         if (res.outcome === 'VERIFIED') {
           playScanFeedback('ok', soundRef.current);
-          showTimedOverlay('ok', res.subject_name || 'Approved', 'Plate Approved · Next');
+          showTimedOverlay('ok', identity, 'Plate Approved · Next');
         } else if (res.outcome === 'DUPLICATE_SCAN') {
-          playScanFeedback('warn', soundRef.current);
-          showTimedOverlay('warn', 'Already Scanned', res.subject_name || 'Duplicate check-in');
+          playScanFeedback('err', soundRef.current);
+          showTimedOverlay('err', 'Already Scanned', identity);
         } else {
           playScanFeedback('err', soundRef.current);
           showTimedOverlay(
             'err',
             res.outcome === 'OPTED_OUT_BLOCK' ? 'Opted Out — Blocked' : 'Not Verified',
-            res.subject_name || cleanScanMessage(res.message),
+            identity,
           );
         }
         setResult(res);
         setScanSeq((s) => s + 1);
       } catch (err) {
+        const isNetErr = err?.name === 'TypeError' || /failed to fetch|network/i.test(String(err?.message || ''));
+        if (isNetErr) setIsReconnecting(true);
         playScanFeedback('err', soundRef.current);
-        showTimedOverlay('err', 'Not Verified', cleanScanMessage(err.message || 'Invalid QR'));
+        showTimedOverlay(
+          'err',
+          isNetErr ? 'Reconnecting…' : 'Not Verified',
+          isNetErr ? 'Check Wi-Fi — scan did not finish' : cleanScanMessage(err.message || 'Invalid QR'),
+        );
         setResult({
           outcome: 'INVALID_QR',
           allowed: false,
-          message: err.message || 'Invalid QR code or pass number.',
+          message: isNetErr
+            ? 'Network dropped — reconnecting. Wait a moment and scan again.'
+            : err.message || 'Invalid QR code or pass number.',
         });
         setScanSeq((s) => s + 1);
       } finally {
@@ -860,6 +894,16 @@ export function CounterScanner({ token, initialMealId }) {
       </div>
 
       <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-12">
+        {isReconnecting && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="animate-fade-in-up flex items-center gap-2 rounded-2xl border border-amber-500/35 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-900 lg:col-span-12"
+          >
+            <span className="h-2 w-2 animate-pulse rounded-full bg-amber-600" aria-hidden="true" />
+            Reconnecting… Weak Wi-Fi or offline. Avoid rejecting passes until connection returns.
+          </div>
+        )}
         {/* Left: Compact Session Bar + Traditional Viewfinder + Pass Number Fallback */}
         <div className="space-y-4 lg:col-span-7">
           {scanMode === 'hostel' ? (
@@ -884,35 +928,62 @@ export function CounterScanner({ token, initialMealId }) {
               />
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-3 rounded-2xl border border-stone-200 bg-white p-3.5 shadow-xs">
-              <div>
-                <label htmlFor="canteen-amt" className="block text-xs font-semibold uppercase tracking-wider text-stone-500">
-                  Charge (₹)
-                </label>
-                <input
-                  id="canteen-amt"
-                  type="number"
-                  min="1"
-                  max="5000"
-                  step="1"
-                  value={canteenAmount}
-                  onChange={(e) => setCanteenAmount(e.target.value)}
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm font-semibold tabular-nums text-stone-900"
-                />
+            <div className="space-y-3 rounded-2xl border border-stone-200 bg-white p-3.5 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+                  Quick Deduct (Day Scholar)
+                </p>
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Quick deduct presets">
+                  {['20', '40', '60', '100'].map((amt) => {
+                    const active = String(canteenAmount) === amt;
+                    return (
+                      <button
+                        key={amt}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setCanteenAmount(amt)}
+                        className={`pw-press min-h-[34px] rounded-full border px-3 text-xs font-bold tabular-nums ${
+                          active
+                            ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
+                            : 'border-stone-200 bg-stone-50 text-stone-700 hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-800'
+                        }`}
+                      >
+                        ₹{amt}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-              <div>
-                <label htmlFor="canteen-note" className="block text-xs font-semibold uppercase tracking-wider text-stone-500">
-                  Order Note
-                </label>
-                <input
-                  id="canteen-note"
-                  type="text"
-                  maxLength={120}
-                  value={canteenNote}
-                  onChange={(e) => setCanteenNote(e.target.value)}
-                  placeholder="Optional item"
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="canteen-amt" className="block text-xs font-semibold uppercase tracking-wider text-stone-500">
+                    Custom (₹)
+                  </label>
+                  <input
+                    id="canteen-amt"
+                    type="number"
+                    min="1"
+                    max="5000"
+                    step="1"
+                    value={canteenAmount}
+                    onChange={(e) => setCanteenAmount(e.target.value)}
+                    className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm font-semibold tabular-nums text-stone-900"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="canteen-note" className="block text-xs font-semibold uppercase tracking-wider text-stone-500">
+                    Order Note
+                  </label>
+                  <input
+                    id="canteen-note"
+                    type="text"
+                    maxLength={120}
+                    value={canteenNote}
+                    onChange={(e) => setCanteenNote(e.target.value)}
+                    placeholder="Optional item"
+                    className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900"
+                  />
+                </div>
               </div>
             </div>
           )}
@@ -1253,16 +1324,12 @@ export function CounterScanner({ token, initialMealId }) {
               className={`rounded-2xl border p-5 shadow-xs ${
                 result.outcome === 'VERIFIED'
                   ? 'pw-scan-verified border-emerald-300 bg-emerald-50 text-emerald-900'
-                  : result.outcome === 'DUPLICATE_SCAN'
-                    ? 'pw-scan-duplicate border-amber-300 bg-amber-50 text-amber-900'
-                    : 'pw-scan-blocked border-rose-300 bg-rose-50 text-rose-800'
+                  : 'pw-scan-blocked border-rose-300 bg-rose-50 text-rose-800'
               }`}
             >
               <div className="flex items-start gap-3.5">
                 {result.outcome === 'VERIFIED' ? (
                   <CheckCircle2 className="mt-0.5 h-8 w-8 shrink-0 text-emerald-600" aria-hidden="true" />
-                ) : result.outcome === 'DUPLICATE_SCAN' ? (
-                  <AlertTriangle className="mt-0.5 h-8 w-8 shrink-0 text-amber-600" aria-hidden="true" />
                 ) : (
                   <XOctagon className="mt-0.5 h-8 w-8 shrink-0 text-rose-600" aria-hidden="true" />
                 )}
@@ -1277,11 +1344,23 @@ export function CounterScanner({ token, initialMealId }) {
                           ? 'Already Scanned'
                           : 'Not Verified'}
                   </p>
+                  {(result.subject_name || result.subject_student_id) && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      {result.subject_name && (
+                        <span className="text-xs font-bold text-stone-900">{result.subject_name}</span>
+                      )}
+                      {result.subject_student_id && (
+                        <span className="rounded-full border border-stone-300/80 bg-white px-2.5 py-0.5 font-mono text-xs font-bold text-stone-800">
+                          {result.subject_student_id}
+                        </span>
+                      )}
+                    </div>
+                  )}
                   <p className="mt-1 text-sm">
                     {result.outcome === 'OPTED_OUT_BLOCK' && result.opted_out_at
                       ? `Opted out at ${formatTimestamp(result.opted_out_at)} — cannot check in.`
                       : result.outcome === 'DUPLICATE_SCAN' && result.checked_in_at
-                        ? `Already checked in at ${formatTimestamp(result.checked_in_at)}.`
+                        ? `Already scanned at ${new Date(result.checked_in_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false })} (${formatTimestamp(result.checked_in_at)}).`
                         : cleanScanMessage(result.message)}
                   </p>
 

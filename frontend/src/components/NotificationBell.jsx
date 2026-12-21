@@ -46,7 +46,7 @@ export function NotificationBell({
 
   const handleItemClick = (item) => {
     if (!item.is_read) onMarkRead?.(item.id);
-    if (item.notif_type === 'meal_confirmation_nudge') {
+    if (item.notif_type === 'meal_confirmation_nudge' || item.notif_type === 'cutoff_reminder_30m') {
       onNavigate?.('meals');
     } else if (
       item.notif_type === 'meal_transfer_received' ||
@@ -167,7 +167,8 @@ export function NotificationBell({
                         {formatTimestamp(item.created_at)}
                       </p>
                     </button>
-                    {item.notif_type === 'meal_confirmation_nudge' &&
+                    {(item.notif_type === 'meal_confirmation_nudge' ||
+                      item.notif_type === 'cutoff_reminder_30m') &&
                       !item.is_read &&
                       item.related_id &&
                       onConfirmMeal && (

@@ -46,7 +46,11 @@ export function PasswordInput({
         <button
           type="button"
           onClick={() => setVisible((prev) => !prev)}
-          aria-label={visible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
+          aria-label={
+            visible
+              ? `Hide ${(label || 'password').toLowerCase()}`
+              : `Show ${(label || 'password').toLowerCase()}`
+          }
           aria-pressed={visible}
           className="pw-press absolute inset-y-0 right-0 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-r-xl text-stone-500 hover:text-stone-900"
         >

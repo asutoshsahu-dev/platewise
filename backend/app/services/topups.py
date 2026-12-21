@@ -15,6 +15,8 @@ from .ledger import (
     InvalidStateError,
     NotFoundError,
     acquire_user_write_lock,
+    append_credit_ledger,
+    format_actor_label,
     get_user_balance_paise,
 )
 from .notifications import notify_role, notify_user
@@ -143,18 +145,19 @@ def review_topup_request(
         topup.reviewed_at = effective_now
         if decision == "approve":
             topup.status = "approved"
-            db.add(
-                CreditLedger(
-                    user_id=topup.student_id,
-                    meal_id=None,
-                    delta_paise=topup.amount_paise,
-                    tx_type="wallet_topup",
-                    note=(
-                        f"Wallet top-up #{topup.id} "
-                        f"({topup.payment_method.replace('_', ' ').upper()})"
-                    ),
-                    created_at=effective_now,
-                )
+            manager = db.get(User, manager_id)
+            append_credit_ledger(
+                db,
+                user_id=topup.student_id,
+                meal_id=None,
+                delta_paise=topup.amount_paise,
+                tx_type="wallet_topup",
+                note=(
+                    f"Wallet top-up #{topup.id} "
+                    f"({topup.payment_method.replace('_', ' ').upper()})"
+                ),
+                actor_label=format_actor_label(manager, fallback="Manager"),
+                created_at=effective_now,
             )
             notify_user(
                 db,

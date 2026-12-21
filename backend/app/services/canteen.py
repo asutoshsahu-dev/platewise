@@ -26,6 +26,7 @@ from .ledger import (
     InvalidStateError,
     NotFoundError,
     acquire_user_write_lock,
+    format_actor_label,
 )
 from .notifications import notify_user
 
@@ -145,15 +146,18 @@ def topup_canteen_balance(
         if user.role != "day_scholar":
             raise ForbiddenError("Canteen wallet top-ups are restricted to Day Scholars.")
 
+        prev_bal = user.canteen_balance_paise
         user.canteen_balance_paise += amount_paise
         cleaned_note = (note or "").strip() or "Canteen QR Pass top-up"
         db.add(
             CanteenTransaction(
                 user_id=user.id,
                 delta_paise=amount_paise,
+                previous_balance_paise=prev_bal,
                 balance_after_paise=user.canteen_balance_paise,
                 tx_type="topup",
                 note=cleaned_note,
+                actor_label=format_actor_label(user),
                 performed_by=user.id,
                 created_at=effective_now,
             )
@@ -361,21 +365,25 @@ def _redeem_shared_pass(
         if owner.canteen_balance_paise < amount_paise:
             raise InsufficientCreditsError("Owner has insufficient Canteen Pass balance.")
 
+        prev_bal = owner.canteen_balance_paise
         owner.canteen_balance_paise -= amount_paise
         sp.spent_paise += amount_paise
         if sp.single_use or sp.spent_paise >= sp.max_amount_paise:
             sp.status = "used"
             sp.used_at = effective_now
 
+        manager = db.get(User, manager_id)
         label = sp.recipient_label or "shared user"
         tx_note = (note or "").strip() or f"Shared pass scan ({label})"
         tx = CanteenTransaction(
             user_id=owner.id,
             shared_pass_id=sp.id,
             delta_paise=-amount_paise,
+            previous_balance_paise=prev_bal,
             balance_after_paise=owner.canteen_balance_paise,
             tx_type="shared_scan",
             note=tx_note,
+            actor_label=format_actor_label(manager, fallback="Manager"),
             performed_by=manager_id,
             created_at=effective_now,
         )
@@ -391,6 +399,16 @@ def _redeem_shared_pass(
             related_id=sp.id,
             now_utc=effective_now,
         )
+        if owner.canteen_balance_paise < LOW_BALANCE_THRESHOLD_PAISE:
+            notify_user(
+                db,
+                user_id=owner.id,
+                notif_type="canteen_low_balance",
+                title="Low Canteen Balance",
+                message=f"Only ₹{owner.canteen_balance_paise // 100}.{owner.canteen_balance_paise % 100:02d} left — top up soon.",
+                related_id=tx.id,
+                now_utc=effective_now,
+            )
         db.commit()
         db.refresh(tx)
         db.refresh(sp)
@@ -420,13 +438,17 @@ def _charge_owner_canteen(
     if owner.canteen_balance_paise < amount_paise:
         raise InsufficientCreditsError("Insufficient Canteen Pass balance.")
 
+    prev_bal = owner.canteen_balance_paise
     owner.canteen_balance_paise -= amount_paise
+    manager = db.get(User, manager_id)
     tx = CanteenTransaction(
         user_id=owner.id,
         delta_paise=-amount_paise,
+        previous_balance_paise=prev_bal,
         balance_after_paise=owner.canteen_balance_paise,
         tx_type="canteen_scan",
         note=(note or "").strip() or "Canteen counter scan",
+        actor_label=format_actor_label(manager, fallback="Manager"),
         performed_by=manager_id,
         created_at=effective_now,
     )
@@ -442,6 +464,16 @@ def _charge_owner_canteen(
         related_id=tx.id,
         now_utc=effective_now,
     )
+    if owner.canteen_balance_paise < LOW_BALANCE_THRESHOLD_PAISE:
+        notify_user(
+            db,
+            user_id=owner.id,
+            notif_type="canteen_low_balance",
+            title="Low Canteen Balance",
+            message=f"Only ₹{owner.canteen_balance_paise // 100}.{owner.canteen_balance_paise % 100:02d} left — top up soon.",
+            related_id=tx.id,
+            now_utc=effective_now,
+        )
     db.commit()
     db.refresh(tx)
     return CanteenRedeemView(

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 from datetime import datetime
 from typing import Literal
 
@@ -22,6 +24,9 @@ from ..schemas import (
     CanteenSharedPassOut,
     CanteenTopupRequest,
     CanteenTransactionOut,
+    CsvImportRequest,
+    CsvImportResponse,
+    CsvImportSkippedRow,
     DeleteUserResponse,
     ManagerResetPasswordRequest,
     ManagerUpdateUserRequest,
@@ -47,6 +52,7 @@ from ..services.ledger import (
     InsufficientCreditsError,
     InvalidStateError,
     NotFoundError,
+    format_actor_label,
 )
 
 router = APIRouter(prefix="/api", tags=["canteen-and-provisioning"])
@@ -85,10 +91,12 @@ def _tx_out(
         share_code=share_code,
         delta_paise=tx.delta_paise,
         delta_rupees=format_paise_rupees(tx.delta_paise),
+        previous_balance_paise=tx.previous_balance_paise,
         balance_after_paise=tx.balance_after_paise,
         balance_after_rupees=format_paise_rupees(tx.balance_after_paise),
         tx_type=tx.tx_type,
         note=tx.note,
+        actor_label=tx.actor_label,
         created_at=ensure_utc(tx.created_at),
     )
 
@@ -163,6 +171,7 @@ def provision_student_account(
         canteen_balance_paise=starter_paise,
         canteen_frozen=False,
         canteen_qr_version=1,
+        must_change_password=True,
         created_at=effective_now,
     )
     db.add(user)
@@ -173,9 +182,11 @@ def provision_student_account(
                 CanteenTransaction(
                     user_id=user.id,
                     delta_paise=starter_paise,
+                    previous_balance_paise=0,
                     balance_after_paise=starter_paise,
                     tx_type="topup",
                     note=f"Opening balance provisioned by {manager.name}",
+                    actor_label=format_actor_label(manager),
                     performed_by=manager.id,
                     created_at=effective_now,
                 )
@@ -289,6 +300,7 @@ def reset_managed_user_password(
 
     effective_now = ensure_utc(now_utc)
     target.password_hash = hash_password(payload.new_password)
+    target.must_change_password = True
     db.add(
         Notification(
             user_id=target.id,
@@ -341,6 +353,133 @@ def delete_managed_user(
         email=deleted_email,
         name=deleted_name,
         message=f"Deleted account for {deleted_name} ({deleted_email}).",
+    )
+
+
+def _normalize_csv_role(raw: str) -> str | None:
+    cleaned = (raw or "").strip().lower().replace("-", "_").replace(" ", "_")
+    if cleaned in ("student", "hostel", "hostel_student", "resident"):
+        return "student"
+    if cleaned in ("day_scholar", "dayscholar", "day"):
+        return "day_scholar"
+    return None
+
+
+@router.post("/manager/users/import-csv", response_model=CsvImportResponse)
+def import_users_csv(
+    payload: CsvImportRequest,
+    manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> CsvImportResponse:
+    """Bulk-provision Hostel Student & Day Scholar accounts from CSV text with row-level validation."""
+    effective_now = ensure_utc(now_utc)
+    reader = csv.DictReader(io.StringIO(payload.csv_text.lstrip("\ufeff").strip()))
+    if not reader.fieldnames:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="CSV header row is required (student_id,name,role,phone,initial_password).",
+        )
+
+    existing_emails = {
+        str(e).lower() for e in db.execute(select(User.email)).scalars().all() if e
+    }
+    existing_sids = {
+        str(s).upper() for s in db.execute(select(User.student_id)).scalars().all() if s
+    }
+
+    created_users: list[User] = []
+    skipped_rows: list[CsvImportSkippedRow] = []
+
+    for idx, raw_row in enumerate(reader, start=2):
+        row = {str(k).strip().lower(): (str(v).strip() if v is not None else "") for k, v in raw_row.items() if k}
+        sid = row.get("student_id", "").upper()
+        name = row.get("name", "")
+        role = _normalize_csv_role(row.get("role", ""))
+        phone = row.get("phone", "") or None
+        initial_pw = row.get("initial_password", "") or row.get("password", "")
+        email = (row.get("email", "") or (f"{sid.lower()}@platewise.edu" if sid else "")).lower()
+        hostel_block = row.get("hostel_block", "") or None
+        room_no = row.get("room_no", "") or None
+        diet = row.get("diet_preference", "").lower() or None
+        if diet not in (None, "veg", "non_veg", "eggetarian", "jain"):
+            diet = None
+
+        if len(sid) < 2:
+            skipped_rows.append(CsvImportSkippedRow(row=idx, student_id=sid, reason="Missing or short student_id."))
+            continue
+        if not name:
+            skipped_rows.append(CsvImportSkippedRow(row=idx, student_id=sid, reason="Missing name."))
+            continue
+        if role is None:
+            skipped_rows.append(CsvImportSkippedRow(row=idx, student_id=sid, reason="Role must be student or day_scholar."))
+            continue
+        if len(initial_pw) < 6 or len(initial_pw.encode("utf-8")) > 72:
+            skipped_rows.append(CsvImportSkippedRow(row=idx, student_id=sid, reason="Password must be 6-72 characters."))
+            continue
+        if "@" not in email:
+            skipped_rows.append(CsvImportSkippedRow(row=idx, student_id=sid, reason="Invalid email address."))
+            continue
+        if sid in existing_sids:
+            skipped_rows.append(CsvImportSkippedRow(row=idx, student_id=sid, reason="Duplicate student_id."))
+            continue
+        if email in existing_emails:
+            skipped_rows.append(CsvImportSkippedRow(row=idx, student_id=sid, reason=f"Duplicate email ({email})."))
+            continue
+
+        opening_paise = 0
+        raw_bal = row.get("initial_balance", "")
+        if role == "day_scholar" and raw_bal:
+            try:
+                opening_paise = max(0, min(500000, int(round(float(raw_bal) * 100))))
+            except ValueError:
+                opening_paise = 0
+
+        user = User(
+            student_id=sid,
+            name=name[:100],
+            email=email[:150],
+            password_hash=hash_password(initial_pw),
+            role=role,
+            hostel_block=hostel_block if role == "student" else None,
+            room_no=room_no if role == "student" else None,
+            phone=phone[:30] if phone else None,
+            diet_preference=diet,
+            canteen_balance_paise=opening_paise,
+            canteen_frozen=False,
+            canteen_qr_version=1,
+            must_change_password=True,
+            created_at=effective_now,
+        )
+        db.add(user)
+        db.flush()
+        if opening_paise > 0:
+            db.add(
+                CanteenTransaction(
+                    user_id=user.id,
+                    delta_paise=opening_paise,
+                    previous_balance_paise=0,
+                    balance_after_paise=opening_paise,
+                    tx_type="topup",
+                    note=f"Opening balance (CSV import by {manager.name})",
+                    actor_label=format_actor_label(manager),
+                    performed_by=manager.id,
+                    created_at=effective_now,
+                )
+            )
+        existing_sids.add(sid)
+        existing_emails.add(email)
+        created_users.append(user)
+
+    db.commit()
+    for u in created_users:
+        db.refresh(u)
+
+    return CsvImportResponse(
+        created_count=len(created_users),
+        skipped_count=len(skipped_rows),
+        created=[UserOut.model_validate(u) for u in created_users],
+        skipped=skipped_rows,
     )
 
 

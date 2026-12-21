@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BellRing, CalendarDays, ChevronDown, Info, QrCode, RefreshCw } from 'lucide-react';
+import { BellRing, CalendarDays, CalendarOff, ChevronDown, Info, QrCode, RefreshCw } from 'lucide-react';
 import { api } from '../api';
+import { BulkSkipModal } from '../components/BulkSkipModal';
 import { Collapsible } from '../components/Collapsible';
 import {
   GLASS_NEUTRAL_BTN_CLS,
@@ -10,6 +11,7 @@ import {
 } from '../components/GlassControls';
 import { MealCard } from '../components/MealCard';
 import { MealCardsSkeleton } from '../components/Skeletons';
+import { DayTagBadge } from '../components/StatusPill';
 import { TransferMealModal } from '../components/TransferMealModal';
 import { useToast } from '../context/ToastContext';
 import {
@@ -43,10 +45,12 @@ export function StudentDashboard({
 }) {
   const { showToast } = useToast();
   const [meals, setMeals] = useState([]);
+  const [walletBalancePaise, setWalletBalancePaise] = useState(0);
   const [monthlySavedPaise, setMonthlySavedPaise] = useState(0);
   const [monthlySkippedCount, setMonthlySkippedCount] = useState(0);
-  const [selectedDate, setSelectedDate] = useState('all');
+  const [selectedDate, setSelectedDate] = useState(null);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [showBulkSkip, setShowBulkSkip] = useState(false);
   const [transferMeal, setTransferMeal] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -74,9 +78,16 @@ export function StudentDashboard({
         }
       }
       setMeals(upcoming);
+      setWalletBalancePaise(Number(wallet.balance_paise || 0));
       setMonthlySavedPaise(computeMonthlySaved(wallet, effectiveNowMs));
       setMonthlySkippedCount(Number(wallet.skipped_meals_this_month || 0));
       onBalanceChange?.(wallet.balance_paise);
+      setSelectedDate((prev) => {
+        if (prev) return prev;
+        const todayStr = getIstDateStr(0, effectiveNowMs);
+        const hasToday = upcoming.some((m) => m.meal_date === todayStr);
+        return hasToday ? todayStr : 'all';
+      });
     } catch (err) {
       setError(err.message || 'Failed to load upcoming meals.');
     } finally {
@@ -139,6 +150,7 @@ export function StudentDashboard({
         ),
       );
       onBalanceChange?.(res.balance_paise);
+      setWalletBalancePaise(Number(res.balance_paise || 0));
       if (res.changed) {
         setMonthlySavedPaise((prev) => Math.max(0, prev + Number(res.delta_paise || 0)));
         setMonthlySkippedCount((prev) =>
@@ -194,35 +206,49 @@ export function StudentDashboard({
   );
   const pendingNudgeMeals = meals.filter((m) => m.pending_nudge);
   const dateGroups = groupMealsByDate(meals, nowMs);
+  const effectiveSelectedDate = selectedDate || dateGroups[0]?.date || 'all';
   const visibleGroups =
-    selectedDate === 'all' ? dateGroups : dateGroups.filter((g) => g.date === selectedDate);
+    effectiveSelectedDate === 'all'
+      ? dateGroups
+      : dateGroups.filter((g) => g.date === effectiveSelectedDate);
 
   const dayTabs = [
-    {
-      value: 'all',
-      label: `All ${dateGroups.length} ${dateGroups.length === 1 ? 'Day' : 'Days'}`,
-      mobileLabel: 'All',
-    },
     ...dateGroups.map((g) => ({
       value: g.date,
-      label: g.heading,
+      label: formatCompactDayLabel(g.date, nowMs),
       mobileLabel: formatCompactDayLabel(g.date, nowMs),
     })),
+    {
+      value: 'all',
+      label: `All ${dateGroups.length} Days`,
+      mobileLabel: 'All',
+    },
   ];
+  const openMealsCount = meals.filter((m) => !m.is_locked && nowMs < new Date(m.cutoff_at).getTime()).length;
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
-            Today&apos;s Meals
+            My Meals
           </h1>
           <p className="mt-1 text-sm text-stone-600">
-            Toggle Eating or Skipping before each cutoff to earn automatic wallet credits.
+            Confirm Eating or Skipping up to 4 days ahead before each cutoff.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {openMealsCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowBulkSkip(true)}
+              className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap px-3.5 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
+            >
+              <CalendarOff className="h-3.5 w-3.5 text-amber-700" aria-hidden="true" />
+              Bulk Skip
+            </button>
+          )}
           <button
             type="button"
             onClick={loadMeals}
@@ -255,13 +281,14 @@ export function StudentDashboard({
             className="pw-press flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-4 text-left shadow-xs hover:border-emerald-300 hover:bg-emerald-50/40"
           >
             <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-              Monthly Saved
+              Wallet Balance
             </p>
             <p className="pw-heading mt-1 text-xl font-extrabold tabular-nums text-emerald-700 sm:text-2xl">
-              {formatRupeesFromPaise(monthlySavedPaise)}
+              {formatRupeesFromPaise(walletBalancePaise)}
             </p>
             <p className="mt-0.5 truncate text-[11px] tabular-nums text-stone-500">
-              {monthlySkippedCount} {monthlySkippedCount === 1 ? 'skip' : 'skips'} this month
+              {formatRupeesWhole(monthlySavedPaise)} saved · {monthlySkippedCount}{' '}
+              {monthlySkippedCount === 1 ? 'skip' : 'skips'}
             </p>
           </button>
           <div className="flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
@@ -311,7 +338,7 @@ export function StudentDashboard({
         >
           <span className="flex items-center gap-2">
             <Info className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
-            How it works — booking, transfers, voting &amp; complaints
+            How Meals &amp; Credits Work
           </span>
           <ChevronDown
             className={`h-4 w-4 text-stone-400 transition-transform duration-200 ${guideOpen ? 'rotate-180' : ''}`}
@@ -319,18 +346,15 @@ export function StudentDashboard({
           />
         </button>
         <Collapsible open={guideOpen}>
-          <div className="grid grid-cols-1 gap-2 border-t border-stone-100 px-4 py-3 text-xs text-stone-600 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 border-t border-stone-100 px-4 py-3.5 text-xs text-stone-600 sm:grid-cols-3">
             <p>
-              <strong className="text-stone-800">Skip &amp; Earn:</strong> Opt out before cutoff to get instant wallet credit.
+              <strong className="text-stone-900">1. Choose before cutoff</strong> — Mark Eating or Skipping up to 4 days ahead.
             </p>
             <p>
-              <strong className="text-stone-800">Transfer Pass:</strong> Missed cutoff? Tap Transfer on closed Eating cards to pass your plate.
+              <strong className="text-stone-900">2. Earn credits on skips</strong> — Skipped meals add instant credit to your wallet.
             </p>
             <p>
-              <strong className="text-stone-800">Dish Polls:</strong> Vote nightly 6–10 PM IST (only Eating students count).
-            </p>
-            <p>
-              <strong className="text-stone-800">Issues:</strong> Only you can mark a complaint Resolved once fixed.
+              <strong className="text-stone-900">3. Transfer if locked</strong> — Missed the cutoff? Transfer your meal pass to a friend before serving ends.
             </p>
           </div>
         </Collapsible>
@@ -405,7 +429,7 @@ export function StudentDashboard({
               <GlassSegmented
                 ariaLabel="Filter meals by date"
                 options={dayTabs}
-                value={selectedDate}
+                value={effectiveSelectedDate}
                 onChange={setSelectedDate}
                 size="sm"
                 nowrap
@@ -413,14 +437,22 @@ export function StudentDashboard({
             </div>
           )}
 
-          <div key={selectedDate} className="animate-fade-in-up space-y-8">
-            {visibleGroups.map((group) => (
+          <div key={effectiveSelectedDate} className="animate-fade-in-up space-y-8">
+            {visibleGroups.map((group) => {
+              const dayTag =
+                group.meals.find((m) => m.day_tag === 'exam_week')?.day_tag ??
+                group.meals.find((m) => m.day_tag && m.day_tag !== 'normal')?.day_tag ??
+                null;
+              return (
               <section key={group.date} className="space-y-4">
-                <div className="flex items-center justify-between border-b border-stone-200/80 pb-2.5">
-                  <h2 className="pw-heading flex items-center gap-2 text-base font-bold text-stone-900">
-                    <CalendarDays className="h-4 w-4 text-stone-500" aria-hidden="true" />
-                    {group.heading}
-                  </h2>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200/80 pb-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="pw-heading flex items-center gap-2 text-base font-bold text-stone-900">
+                      <CalendarDays className="h-4 w-4 text-stone-500" aria-hidden="true" />
+                      {group.heading}
+                    </h2>
+                    {dayTag && <DayTagBadge tag={dayTag} />}
+                  </div>
                   <span className="rounded-full border border-stone-200/70 bg-stone-900/[0.04] px-2.5 py-0.5 text-xs font-medium tabular-nums text-stone-600">
                     {group.meals.length} {group.meals.length === 1 ? 'meal' : 'meals'}
                   </span>
@@ -442,9 +474,27 @@ export function StudentDashboard({
                   ))}
                 </div>
               </section>
-            ))}
+              );
+            })}
           </div>
         </div>
+      )}
+
+      {showBulkSkip && (
+        <BulkSkipModal
+          token={token}
+          meals={meals}
+          nowMs={nowMs}
+          onCompleted={(res) => {
+            showToast({
+              tone: res.skipped_count > 0 ? 'emerald' : 'stone',
+              text: `Skipped ${res.skipped_count} ${res.skipped_count === 1 ? 'meal' : 'meals'} · +${formatRupeesFromPaise(res.total_credited_paise)} credited.`,
+            });
+            loadMeals();
+            onNotificationsChange?.();
+          }}
+          onClose={() => setShowBulkSkip(false)}
+        />
       )}
 
       {transferMeal && (

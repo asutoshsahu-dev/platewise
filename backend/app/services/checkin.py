@@ -22,11 +22,14 @@ from ..models import (
     MealTransfer,
     User,
 )
+from ..schedules import format_ist_time
 from .ledger import (
     InsufficientCreditsError,
     InvalidStateError,
     NotFoundError,
     acquire_user_write_lock,
+    append_credit_ledger,
+    format_actor_label,
     get_net_meal_opt_out_credit_paise,
     get_user_balance_paise,
 )
@@ -47,6 +50,7 @@ class CheckinResult:
     message: str
     checkin_type: str | None = None
     subject_name: str | None = None
+    subject_student_id: str | None = None
     user_id: int | None = None
     guest_pass_id: int | None = None
     checked_in_at: datetime | None = None
@@ -88,12 +92,14 @@ def _verify_guest_pass_scan(
 
     if guest_pass.status == "used":
         used_at = ensure_utc(guest_pass.used_at) if guest_pass.used_at else None
+        at_str = format_ist_time(used_at) if used_at else "earlier"
         return CheckinResult(
             outcome="DUPLICATE_SCAN",
             allowed=False,
-            message="Guest pass was already scanned.",
+            message=f"Already scanned at {at_str}.",
             checkin_type="guest",
             subject_name=guest_pass.guest_name,
+            subject_student_id=guest_pass.pass_code,
             guest_pass_id=guest_pass.id,
             checked_in_at=used_at,
         )
@@ -173,12 +179,14 @@ def _verify_transfer_scan(
 
     if transfer.status == "used":
         used_at = ensure_utc(transfer.used_at) if transfer.used_at else None
+        at_str = format_ist_time(used_at) if used_at else "earlier"
         return CheckinResult(
             outcome="DUPLICATE_SCAN",
             allowed=False,
-            message="Transferred meal pass was already scanned.",
+            message=f"Already scanned at {at_str}.",
             checkin_type="transfer",
             subject_name=display_name,
+            subject_student_id=recipient.student_id if recipient else None,
             user_id=transfer.to_user_id,
             checked_in_at=used_at,
         )
@@ -236,6 +244,7 @@ def _verify_transfer_scan(
         message=f"Transferred meal verified for {display_name}.",
         checkin_type="transfer",
         subject_name=display_name,
+        subject_student_id=recipient.student_id if recipient else None,
         user_id=transfer.to_user_id,
         checked_in_at=effective_now,
     )
@@ -313,9 +322,10 @@ def verify_checkin_qr(
         return CheckinResult(
             outcome="DUPLICATE_SCAN",
             allowed=False,
-            message=f"Already checked in at {checked_at.isoformat()}.",
+            message=f"Already scanned at {format_ist_time(checked_at)}.",
             checkin_type=existing_checkin.checkin_type,
             subject_name=user.name,
+            subject_student_id=user.student_id,
             user_id=token_user_id,
             checked_in_at=checked_at,
         )
@@ -332,8 +342,9 @@ def verify_checkin_qr(
         return CheckinResult(
             outcome="OPTED_OUT_BLOCK",
             allowed=False,
-            message=f"Opted out at {opted_out_at.isoformat()} — cannot check in.",
+            message=f"Opted out at {format_ist_time(opted_out_at)} — cannot check in.",
             subject_name=user.name,
+            subject_student_id=user.student_id,
             user_id=token_user_id,
             opted_out_at=opted_out_at,
         )
@@ -357,6 +368,7 @@ def verify_checkin_qr(
                 "scan the transfer pass instead."
             ),
             subject_name=user.name,
+            subject_student_id=user.student_id,
             user_id=token_user_id,
             opted_out_at=ensure_utc(outgoing_transfer.created_at),
         )
@@ -385,6 +397,7 @@ def verify_checkin_qr(
             message="Already checked in for this meal.",
             checkin_type=existing.checkin_type if existing else "student",
             subject_name=user.name,
+            subject_student_id=user.student_id,
             user_id=token_user_id,
             checked_in_at=ensure_utc(existing.checked_in_at) if existing else None,
         )
@@ -395,6 +408,7 @@ def verify_checkin_qr(
         message=f"Check-in verified for {user.name}.",
         checkin_type="student",
         subject_name=user.name,
+        subject_student_id=user.student_id,
         user_id=token_user_id,
         checked_in_at=effective_now,
     )
@@ -442,15 +456,15 @@ def allow_emergency_walkin(
         if balance < penalty_paise:
             raise InsufficientCreditsError("Insufficient Credits")
 
-        db.add(
-            CreditLedger(
-                user_id=user_id,
-                meal_id=meal_id,
-                delta_paise=-penalty_paise,
-                tx_type="walkin_penalty",
-                note=f"Emergency walk-in for {meal.meal_date} {meal.meal_type}",
-                created_at=effective_now,
-            )
+        append_credit_ledger(
+            db,
+            user_id=user_id,
+            meal_id=meal_id,
+            delta_paise=-penalty_paise,
+            tx_type="walkin_penalty",
+            note=f"Emergency walk-in for {meal.meal_date} {meal.meal_type}",
+            actor_label=format_actor_label(user),
+            created_at=effective_now,
         )
         checkin = MealCheckin(
             meal_id=meal_id,

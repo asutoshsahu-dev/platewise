@@ -18,7 +18,6 @@ import {
   SEMANTIC_GREEN_BTN_CLS,
   SEMANTIC_RED_BTN_CLS,
 } from './GlassControls';
-import { DayTagBadge } from './StatusPill';
 
 export function MealSlotBadge({ mealType, muted = false, compact = false }) {
   const icons = {
@@ -51,7 +50,7 @@ export function MealSlotBadge({ mealType, muted = false, compact = false }) {
   );
 }
 
-function MealStatusToggle({ mealType, isEating, locked, isUpdating, onEat, onSkip }) {
+function MealStatusToggle({ mealType, isEating, isUnconfirmed, locked, isUpdating, onEat, onSkip }) {
   const trackRef = useRef(null);
   const eatRef = useRef(null);
   const skipRef = useRef(null);
@@ -72,14 +71,14 @@ function MealStatusToggle({ mealType, isEating, locked, isUpdating, onEat, onSki
         mountedRef.current = true;
       });
     }
-  }, [isEating, locked]);
+  }, [isEating, isUnconfirmed, locked]);
 
   return (
     <div
       ref={trackRef}
       role="group"
       aria-label={`Meal status for ${formatMealType(mealType)}`}
-      title={locked ? (isEating ? 'Closed' : 'Closed') : undefined}
+      title={locked ? 'Closed' : undefined}
       className={`relative inline-flex items-center gap-1 p-1 ${
         locked ? SEMANTIC_EXPIRED_CONTAINER_CLS : GLASS_CONTAINER_CLS
       }`}
@@ -90,7 +89,9 @@ function MealStatusToggle({ mealType, isEating, locked, isUpdating, onEat, onSki
           locked
             ? 'border-stone-200/80 bg-stone-900/[0.07]'
             : isEating
-              ? 'border-emerald-500/25 bg-emerald-500/15 backdrop-blur-sm'
+              ? isUnconfirmed
+                ? 'border-amber-500/35 bg-amber-500/15 backdrop-blur-sm'
+                : 'border-emerald-600 bg-emerald-600'
               : 'border-rose-200 bg-rose-50'
         } ${
           pill.ready
@@ -107,7 +108,7 @@ function MealStatusToggle({ mealType, isEating, locked, isUpdating, onEat, onSki
         ref={eatRef}
         type="button"
         disabled={locked || isUpdating}
-        aria-pressed={isEating}
+        aria-pressed={isEating && !isUnconfirmed}
         onClick={onEat}
         className={`pw-press relative z-10 min-h-[38px] rounded-full border border-transparent px-3.5 text-xs font-semibold sm:min-h-[34px] ${
           locked
@@ -115,11 +116,13 @@ function MealStatusToggle({ mealType, isEating, locked, isUpdating, onEat, onSki
               ? 'cursor-not-allowed text-stone-500'
               : 'cursor-not-allowed text-stone-400'
             : isEating
-              ? 'text-emerald-800 hover:bg-emerald-500/10'
+              ? isUnconfirmed
+                ? 'text-amber-900 hover:bg-amber-500/10'
+                : 'text-white hover:bg-emerald-700/90'
               : 'text-stone-600 hover:bg-emerald-500/12 hover:text-emerald-800'
         } ${isUpdating ? 'cursor-not-allowed opacity-60' : ''}`}
       >
-        Eating
+        {isEating && isUnconfirmed && !locked ? 'Eating?' : 'Eating'}
       </button>
       <button
         ref={skipRef}
@@ -168,6 +171,10 @@ export function MealCard({
       : `Starts in ${minsUntilStart}m`;
   const lockedLabel = expired ? 'Ended' : servingNow ? 'Serving Now' : 'Closed';
   const isEating = meal.status === 'eating';
+  const isUnconfirmed = isEating && !meal.has_explicit_response;
+  const isConfirmedEating = isEating && Boolean(meal.has_explicit_response);
+  const cutoffMs = new Date(meal.cutoff_at).getTime();
+  const showLiveCountdown = !locked && cutoffMs - nowMs > 0 && cutoffMs - nowMs <= 2 * 3600 * 1000;
   const [showSkipForm, setShowSkipForm] = useState(false);
   const [reason, setReason] = useState(meal.skip_reason || 'going_home');
   const [note, setNote] = useState(meal.skip_note || '');
@@ -188,11 +195,23 @@ export function MealCard({
             : 'border-rose-200 bg-rose-50/20'
       }`}
     >
-      {/* Single pinned header row so badges never wrap or shift card heights */}
+      {/* Single pinned header row — day tag moved up to day header */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
           <MealSlotBadge mealType={meal.meal_type} muted={locked} />
-          <DayTagBadge tag={meal.day_tag} muted={locked} />
+          {!isEating ? (
+            <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full border border-rose-500/25 bg-rose-500/12 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-rose-700">
+              Skipped (+{formatRupeesWhole(meal.credit_value_paise)})
+            </span>
+          ) : isUnconfirmed && !locked ? (
+            <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full border border-amber-500/30 bg-amber-500/12 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+              Tap to confirm
+            </span>
+          ) : isConfirmedEating && !locked ? (
+            <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white">
+              Confirmed
+            </span>
+          ) : null}
         </div>
 
         {servingNow ? (
@@ -211,11 +230,11 @@ export function MealCard({
             <Lock className="h-3 w-3" aria-hidden="true" />
             {lockedLabel}
           </span>
-        ) : (
+        ) : isEating ? (
           <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-emerald-800 backdrop-blur-sm">
             Skip to earn {formatRupeesWhole(meal.credit_value_paise)}
           </span>
-        )}
+        ) : null}
       </div>
 
       <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
@@ -350,14 +369,18 @@ export function MealCard({
           locked ? 'xl:justify-end' : 'xl:justify-between'
         }`}
       >
-        {!locked && (
+        {!locked && showLiveCountdown ? (
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/25 bg-amber-500/[0.09] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider tabular-nums text-amber-800 backdrop-blur-sm">
               <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
               {countdown.label}
             </span>
           </div>
-        )}
+        ) : !locked ? (
+          <span className="text-xs font-medium tabular-nums text-stone-500">
+            Cutoff: {formatIstTime(meal.cutoff_at)} IST
+          </span>
+        ) : null}
 
         <div className="flex flex-wrap items-center justify-between gap-2 xl:justify-end">
           <button
@@ -365,12 +388,13 @@ export function MealCard({
             disabled={expired}
             onClick={() => !expired && onShowQr(meal)}
             aria-label={`Show QR code for ${formatMealType(meal.meal_type)}`}
-            title={expired ? 'Meal ended' : undefined}
-            className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center px-2.5 ${
+            title={expired ? 'Meal ended' : 'My Meal QR'}
+            className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap px-3 text-xs font-semibold ${
               expired ? SEMANTIC_EXPIRED_BTN_CLS : SEMANTIC_GREEN_BTN_CLS
             }`}
           >
-            <QrCode className="h-4 w-4" aria-hidden="true" />
+            <QrCode className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {isConfirmedEating && !expired && <span className="hidden sm:inline">My Meal QR</span>}
           </button>
 
           {locked &&
@@ -392,11 +416,12 @@ export function MealCard({
           <MealStatusToggle
             mealType={meal.meal_type}
             isEating={isEating}
+            isUnconfirmed={isUnconfirmed}
             locked={locked}
             isUpdating={isUpdating}
             onEat={() => {
               setShowSkipForm(false);
-              if (!isEating) onToggle(meal.id, 'eating', null, null);
+              if (!isEating || isUnconfirmed) onToggle(meal.id, 'eating', null, null);
             }}
             onSkip={() => {
               if (isEating) {

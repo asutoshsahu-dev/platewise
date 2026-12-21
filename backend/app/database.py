@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import Depends
-from sqlalchemy import DateTime, Engine, create_engine, event, func, select
+from sqlalchemy import DateTime, Engine, create_engine, event, func, inspect, select, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from sqlalchemy.types import TypeDecorator
 
@@ -127,12 +127,38 @@ engine = create_db_engine(DATABASE_URL)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
 
+def _ensure_compat_columns(target_engine: Engine) -> None:
+    """Idempotently add new nullable/defaulted columns on existing SQLite or Postgres DBs."""
+    is_sqlite = target_engine.dialect.name == "sqlite"
+    bool_false = "0" if is_sqlite else "FALSE"
+    compat_specs = (
+        ("users", "must_change_password", f"BOOLEAN NOT NULL DEFAULT {bool_false}"),
+        ("credit_ledger", "actor_label", "VARCHAR(60)"),
+        ("credit_ledger", "previous_balance_paise", "INTEGER"),
+        ("credit_ledger", "new_balance_paise", "INTEGER"),
+        ("canteen_transactions", "previous_balance_paise", "INTEGER"),
+        ("canteen_transactions", "actor_label", "VARCHAR(60)"),
+    )
+    with target_engine.begin() as conn:
+        insp = inspect(conn)
+        table_names = set(insp.get_table_names())
+        for table, column, ddl in compat_specs:
+            if table not in table_names:
+                continue
+            existing_cols = {c["name"] for c in insp.get_columns(table)}
+            if column in existing_cols:
+                continue
+            conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"))
+
+
 def init_db(target_engine: Engine | None = None) -> None:
-    """Create all tables defined on Base metadata."""
+    """Create all tables defined on Base metadata and add compatible new columns."""
     # Import models so metadata is populated before create_all.
     from . import models  # noqa: F401
 
-    Base.metadata.create_all(bind=target_engine or engine)
+    eng = target_engine or engine
+    Base.metadata.create_all(bind=eng)
+    _ensure_compat_columns(eng)
 
 
 def get_db() -> Generator[Session, None, None]:

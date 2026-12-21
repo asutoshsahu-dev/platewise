@@ -98,6 +98,43 @@ def ensure_before_cutoff(meal: Meal, now_utc: datetime) -> None:
         )
 
 
+def format_actor_label(user: User | None, fallback: str = "System") -> str:
+    if user is None:
+        return fallback
+    code = user.student_id or f"#{user.id}"
+    prefix = "Manager" if user.role == "manager" else "Day Scholar" if user.role == "day_scholar" else "Student"
+    return f"{prefix} {code}"
+
+
+def append_credit_ledger(
+    db: Session,
+    *,
+    user_id: int,
+    meal_id: int | None,
+    delta_paise: int,
+    tx_type: str,
+    note: str | None,
+    actor_label: str = "System",
+    created_at: datetime,
+) -> CreditLedger:
+    """Append an immutable CreditLedger entry with previous and new balance snapshots."""
+    prev_balance = get_user_balance_paise(db, user_id)
+    new_balance = prev_balance + delta_paise
+    entry = CreditLedger(
+        user_id=user_id,
+        meal_id=meal_id,
+        delta_paise=delta_paise,
+        tx_type=tx_type,
+        note=note,
+        actor_label=actor_label,
+        previous_balance_paise=prev_balance,
+        new_balance_paise=new_balance,
+        created_at=created_at,
+    )
+    db.add(entry)
+    return entry
+
+
 def get_user_balance_paise(db: Session, user_id: int) -> int:
     """Compute exact wallet balance strictly as SUM(delta_paise) from credit_ledger."""
     total = db.execute(
@@ -217,7 +254,7 @@ def set_meal_preference(
                 update(Notification)
                 .where(
                     Notification.user_id == user_id,
-                    Notification.notif_type == "meal_confirmation_nudge",
+                    Notification.notif_type.in_(("meal_confirmation_nudge", "cutoff_reminder_30m")),
                     Notification.related_id == meal_id,
                     Notification.is_read.is_(False),
                 )
@@ -289,15 +326,16 @@ def set_meal_preference(
             pref.skip_note = applied_note
             pref.updated_at = effective_now
 
-        db.add(
-            CreditLedger(
-                user_id=user_id,
-                meal_id=meal_id,
-                delta_paise=delta_paise,
-                tx_type=tx_type,
-                note=note,
-                created_at=effective_now,
-            )
+        student_actor = db.get(User, user_id)
+        append_credit_ledger(
+            db,
+            user_id=user_id,
+            meal_id=meal_id,
+            delta_paise=delta_paise,
+            tx_type=tx_type,
+            note=note,
+            actor_label=format_actor_label(student_actor),
+            created_at=effective_now,
         )
         if new_status == "skipped" and applied_reason == "unwell_sick":
             student = db.get(User, user_id)
@@ -342,7 +380,7 @@ def set_meal_preference(
             update(Notification)
             .where(
                 Notification.user_id == user_id,
-                Notification.notif_type == "meal_confirmation_nudge",
+                Notification.notif_type.in_(("meal_confirmation_nudge", "cutoff_reminder_30m")),
                 Notification.related_id == meal_id,
                 Notification.is_read.is_(False),
             )
@@ -406,15 +444,16 @@ def create_guest_pass(
         db.add(guest_pass)
         db.flush()
 
-        db.add(
-            CreditLedger(
-                user_id=host_user_id,
-                meal_id=meal_id,
-                delta_paise=-meal.guest_price_paise,
-                tx_type="guest_pass_debit",
-                note=f"Guest pass #{guest_pass.id} for {cleaned_name}",
-                created_at=effective_now,
-            )
+        host_user = db.get(User, host_user_id)
+        append_credit_ledger(
+            db,
+            user_id=host_user_id,
+            meal_id=meal_id,
+            delta_paise=-meal.guest_price_paise,
+            tx_type="guest_pass_debit",
+            note=f"Guest pass #{guest_pass.id} for {cleaned_name}",
+            actor_label=format_actor_label(host_user),
+            created_at=effective_now,
         )
         db.flush()
         new_balance = get_user_balance_paise(db, host_user_id)
@@ -474,15 +513,16 @@ def cancel_guest_pass(
         refund_paise = -debit_entry.delta_paise if debit_entry is not None else meal.guest_price_paise
 
         guest_pass.status = "cancelled"
-        db.add(
-            CreditLedger(
-                user_id=host_user_id,
-                meal_id=guest_pass.meal_id,
-                delta_paise=refund_paise,
-                tx_type="guest_pass_refund",
-                note=f"Refund guest pass #{guest_pass.id}",
-                created_at=effective_now,
-            )
+        host_user = db.get(User, host_user_id)
+        append_credit_ledger(
+            db,
+            user_id=host_user_id,
+            meal_id=guest_pass.meal_id,
+            delta_paise=refund_paise,
+            tx_type="guest_pass_refund",
+            note=f"Refund guest pass #{guest_pass.id}",
+            actor_label=format_actor_label(host_user),
+            created_at=effective_now,
         )
         db.flush()
         new_balance = get_user_balance_paise(db, host_user_id)
@@ -493,6 +533,169 @@ def cancel_guest_pass(
             charged_paise=0,
             refunded_paise=refund_paise,
             balance_paise=new_balance,
+        )
+    except Exception:
+        db.rollback()
+        raise
+
+
+@dataclass(frozen=True)
+class BulkSkipResult:
+    skipped_count: int
+    already_skipped_count: int
+    locked_count: int
+    total_credited_paise: int
+    balance_paise: int
+    skipped_meal_ids: list[int]
+
+
+def bulk_skip_meals(
+    db: Session,
+    user_id: int,
+    meal_ids: list[int],
+    skip_reason: str = "going_home",
+    skip_note: str | None = None,
+    now_utc: datetime | None = None,
+) -> BulkSkipResult:
+    """Atomically skip multiple open meals within server-enforced cutoff bounds."""
+    effective_now = ensure_utc(now_utc) if now_utc is not None else get_db_utc_now(db)
+    unique_ids = list(dict.fromkeys(meal_ids))
+    cleaned_note = skip_note.strip() or None if skip_note else None
+
+    try:
+        user = acquire_user_write_lock(db, user_id)
+        actor = format_actor_label(user)
+
+        meals = (
+            db.execute(
+                select(Meal)
+                .where(Meal.id.in_(unique_ids))
+                .order_by(Meal.meal_date.asc(), Meal.starts_at.asc(), Meal.id.asc())
+            )
+            .scalars()
+            .all()
+        )
+        if not meals:
+            raise NotFoundError("No matching meals found.")
+
+        prefs = {
+            p.meal_id: p
+            for p in db.execute(
+                select(MealPreference).where(
+                    MealPreference.user_id == user_id,
+                    MealPreference.meal_id.in_(unique_ids),
+                )
+            )
+            .scalars()
+            .all()
+        }
+        checked_in_ids = set(
+            db.execute(
+                select(MealCheckin.meal_id).where(
+                    MealCheckin.user_id == user_id,
+                    MealCheckin.meal_id.in_(unique_ids),
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+        skipped_meal_ids: list[int] = []
+        already_skipped = 0
+        locked_count = 0
+        total_credited = 0
+        running_balance = get_user_balance_paise(db, user_id)
+
+        for meal in meals:
+            cutoff_aware = ensure_utc(meal.cutoff_at)
+            if not (effective_now < cutoff_aware):
+                locked_count += 1
+                continue
+            if meal.id in checked_in_ids:
+                locked_count += 1
+                continue
+            pref = prefs.get(meal.id)
+            if pref is not None and pref.status == "skipped":
+                already_skipped += 1
+                continue
+
+            if pref is None:
+                db.add(
+                    MealPreference(
+                        user_id=user_id,
+                        meal_id=meal.id,
+                        status="skipped",
+                        skip_reason=skip_reason,
+                        skip_note=cleaned_note,
+                        updated_at=effective_now,
+                    )
+                )
+            else:
+                pref.status = "skipped"
+                pref.skip_reason = skip_reason
+                pref.skip_note = cleaned_note
+                pref.updated_at = effective_now
+
+            prev_bal = running_balance
+            running_balance = prev_bal + meal.credit_value_paise
+            db.add(
+                CreditLedger(
+                    user_id=user_id,
+                    meal_id=meal.id,
+                    delta_paise=meal.credit_value_paise,
+                    tx_type="opt_out_credit",
+                    note=f"Bulk skip ({skip_reason.replace('_', ' ')}) for {meal.meal_date} {meal.meal_type}",
+                    actor_label=actor,
+                    previous_balance_paise=prev_bal,
+                    new_balance_paise=running_balance,
+                    created_at=effective_now,
+                )
+            )
+
+            open_poll_ids = (
+                db.execute(
+                    select(MealPoll.id).where(
+                        MealPoll.meal_date == meal.meal_date,
+                        MealPoll.meal_type == meal.meal_type,
+                        MealPoll.status == "open",
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            if open_poll_ids:
+                db.execute(
+                    delete(MealPollVote).where(
+                        MealPollVote.user_id == user_id,
+                        MealPollVote.poll_id.in_(open_poll_ids),
+                    )
+                )
+
+            db.execute(
+                update(Notification)
+                .where(
+                    Notification.user_id == user_id,
+                    Notification.notif_type.in_(("meal_confirmation_nudge", "cutoff_reminder_30m")),
+                    Notification.related_id == meal.id,
+                    Notification.is_read.is_(False),
+                )
+                .values(is_read=True)
+            )
+
+            skipped_meal_ids.append(meal.id)
+            total_credited += meal.credit_value_paise
+
+        if not skipped_meal_ids and locked_count > 0 and already_skipped == 0:
+            raise CutoffExpiredError("Selected meals have already passed their cutoff time.")
+
+        db.commit()
+        return BulkSkipResult(
+            skipped_count=len(skipped_meal_ids),
+            already_skipped_count=already_skipped,
+            locked_count=locked_count,
+            total_credited_paise=total_credited,
+            balance_paise=running_balance,
+            skipped_meal_ids=skipped_meal_ids,
         )
     except Exception:
         db.rollback()

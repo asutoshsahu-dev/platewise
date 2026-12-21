@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Copy,
+  FileSpreadsheet,
   KeyRound,
   Lock,
   Pencil,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { Collapsible } from '../components/Collapsible';
+import { ImportCsvModal } from '../components/ImportCsvModal';
 import {
   GLASS_NEUTRAL_BTN_CLS,
   GlassChips,
@@ -82,6 +84,7 @@ export function ManagerUsersPage({ token }) {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [showCsvImport, setShowCsvImport] = useState(false);
   const [roleFilter, setRoleFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [form, setForm] = useState(INITIAL_FORM);
@@ -228,8 +231,16 @@ export function ManagerUsersPage({ token }) {
           </button>
           <button
             type="button"
+            onClick={() => setShowCsvImport(true)}
+            className={`inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap px-3.5 text-sm font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
+          >
+            <FileSpreadsheet className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+            Import CSV
+          </button>
+          <button
+            type="button"
             onClick={() => setShowCreateForm((v) => !v)}
-            className={`inline-flex min-h-[40px] items-center gap-1.5 px-4 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
+            className={`inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap px-4 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
           >
             <UserPlus className="h-4 w-4" aria-hidden="true" />
             {showCreateForm ? 'Hide Form' : 'Create Account'}
@@ -713,6 +724,13 @@ export function ManagerUsersPage({ token }) {
       )}
       </div>
 
+      {showCsvImport && (
+        <ImportCsvModal
+          token={token}
+          onImported={() => void loadUsers()}
+          onClose={() => setShowCsvImport(false)}
+        />
+      )}
       {editingUser && (
         <EditUserModal
           user={editingUser}

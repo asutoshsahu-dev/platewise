@@ -109,6 +109,7 @@ class UserOut(BaseModel):
     diet_preference: DietPreference | None = None
     canteen_balance_paise: int = 0
     canteen_frozen: bool = False
+    must_change_password: bool = False
     created_at: datetime
 
 
@@ -347,7 +348,35 @@ class LedgerEntryOut(BaseModel):
     delta_paise: int
     tx_type: str
     note: str | None
+    actor_label: str | None = None
+    previous_balance_paise: int | None = None
+    new_balance_paise: int | None = None
     created_at: datetime
+
+
+class BulkSkipRequest(BaseModel):
+    meal_ids: list[int] = Field(min_length=1, max_length=16)
+    skip_reason: SkipReason = "going_home"
+    skip_note: str | None = Field(default=None, max_length=300)
+
+
+class BulkSkipResponse(BaseModel):
+    skipped_count: int
+    already_skipped_count: int
+    locked_count: int
+    total_credited_paise: int
+    balance_paise: int
+    balance_rupees: str
+    skipped_meal_ids: list[int]
+
+
+class PollApplyWinnerResponse(BaseModel):
+    poll_id: int
+    meal_id: int | None = None
+    meal_date: date
+    meal_type: MealType
+    menu_items: str
+    message: str
 
 
 class WalletResponse(BaseModel):
@@ -431,6 +460,7 @@ class CheckinVerifyResponse(BaseModel):
     message: str
     checkin_type: str | None = None
     subject_name: str | None = None
+    subject_student_id: str | None = None
     user_id: int | None = None
     guest_pass_id: int | None = None
     checked_in_at: datetime | None = None
@@ -1346,6 +1376,25 @@ class ManagerResetPasswordRequest(BaseModel):
         return self
 
 
+class CsvImportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    csv_text: str = Field(min_length=5, max_length=200000)
+
+
+class CsvImportSkippedRow(BaseModel):
+    row: int
+    student_id: str = ""
+    reason: str
+
+
+class CsvImportResponse(BaseModel):
+    created_count: int
+    skipped_count: int
+    created: list[UserOut]
+    skipped: list[CsvImportSkippedRow]
+
+
 class DeleteUserResponse(BaseModel):
     deleted_user_id: int
     email: str
@@ -1369,10 +1418,12 @@ class CanteenTransactionOut(BaseModel):
     share_code: str | None = None
     delta_paise: int
     delta_rupees: str
+    previous_balance_paise: int | None = None
     balance_after_paise: int
     balance_after_rupees: str
     tx_type: CanteenTxType
     note: str | None
+    actor_label: str | None = None
     created_at: datetime
 
 

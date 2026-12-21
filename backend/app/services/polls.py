@@ -585,3 +585,58 @@ def close_poll_and_apply_winner(
         select(MealPoll).options(selectinload(MealPoll.options)).where(MealPoll.id == poll_id)
     ).scalar_one()
     return _build_poll_view(db, loaded, manager_id, effective_now)
+
+
+def reapply_poll_winner_to_menu(
+    db: Session,
+    poll_id: int,
+    now_utc: datetime | None = None,
+) -> tuple[MealPoll, Meal, str]:
+    """Explicitly apply a closed poll's winning dish to its matching Menu Schedule meal slot."""
+    effective_now = ensure_utc(now_utc or datetime.now(timezone.utc))
+    poll = (
+        db.execute(
+            select(MealPoll)
+            .options(selectinload(MealPoll.options))
+            .where(MealPoll.id == poll_id)
+        )
+        .scalar_one_or_none()
+    )
+    if poll is None:
+        raise NotFoundError("Poll not found.")
+    if poll.status != "closed" or poll.winning_option_id is None:
+        raise InvalidStateError("Close the poll and select a winner before applying to menu.")
+    winner = next((o for o in poll.options if o.id == poll.winning_option_id), None)
+    if winner is None:
+        raise NotFoundError("Winning poll option not found.")
+
+    meal = (
+        db.execute(
+            select(Meal).where(
+                Meal.meal_date == poll.meal_date,
+                Meal.meal_type == poll.meal_type,
+            )
+        )
+        .scalar_one_or_none()
+    )
+    if meal is not None:
+        meal.menu_items = winner.label
+    else:
+        mw = get_meal_window_utc(poll.meal_date, poll.meal_type)
+        meal = Meal(
+            meal_date=poll.meal_date,
+            meal_type=poll.meal_type,
+            menu_items=winner.label,
+            starts_at=mw.starts_at,
+            ends_at=mw.ends_at,
+            cutoff_at=mw.cutoff_at,
+            credit_value_paise=MEAL_SLOT_SPECS[poll.meal_type].credit_value_paise,
+            guest_price_paise=MEAL_SLOT_SPECS[poll.meal_type].guest_price_paise,
+            day_tag="normal",
+        )
+        db.add(meal)
+        db.flush()
+
+    db.commit()
+    db.refresh(meal)
+    return poll, meal, winner.label

@@ -377,7 +377,14 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                             )}
                             <p className="text-[11px] tabular-nums text-stone-400">
                               {formatTimestamp(tx.created_at)}
+                              {tx.actor_label ? ` · ${tx.actor_label}` : ''}
                             </p>
+                            {tx.previous_balance_paise != null && tx.new_balance_paise != null && (
+                              <p className="text-[11px] tabular-nums text-stone-500">
+                                Bal: {formatRupeesFromPaise(tx.previous_balance_paise)} →{' '}
+                                {formatRupeesFromPaise(tx.new_balance_paise)}
+                              </p>
+                            )}
                           </div>
                           <span
                             className={`shrink-0 whitespace-nowrap text-sm font-bold tabular-nums ${
@@ -413,6 +420,14 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                                 <LedgerPill txType={tx.tx_type} meta={meta} />
                                 {tx.note && (
                                   <p className="mt-1 text-xs text-stone-500">{tx.note}</p>
+                                )}
+                                {(tx.actor_label || (tx.previous_balance_paise != null && tx.new_balance_paise != null)) && (
+                                  <p className="mt-0.5 text-[11px] tabular-nums text-stone-400">
+                                    {tx.actor_label || 'System'}
+                                    {tx.previous_balance_paise != null && tx.new_balance_paise != null
+                                      ? ` · ${formatRupeesFromPaise(tx.previous_balance_paise)} → ${formatRupeesFromPaise(tx.new_balance_paise)}`
+                                      : ''}
+                                  </p>
                                 )}
                               </td>
                               <td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-stone-600">

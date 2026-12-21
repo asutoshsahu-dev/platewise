@@ -2771,11 +2771,15 @@ def test_today_prep_unresponsive_nudges_and_mark_response(env: dict[str, object]
     assert mark_eat.json()["prep_slot"]["confirmed_eating"] == 2
     assert mark_eat.json()["prep_slot"]["not_responded_count"] == 1
     assert mark_eat.json()["prep_slot"]["plates_to_prepare"] == 3  # 2 eating + 1 active guest pass
-    assert client.get("/api/notifications", headers=_auth_header(s3_token)).json()["unread_count"] == 0
+    s3_after = client.get("/api/notifications", headers=_auth_header(s3_token)).json()["items"]
+    assert not any(
+        n["notif_type"] == "meal_confirmation_nudge" and not n["is_read"] for n in s3_after
+    )
     assert client.get("/api/wallet", headers=_auth_header(s3_token)).json()["transactions"] == []
 
     # Student 4 also received call follow-up notification; mark-response clears it.
-    assert client.get("/api/notifications", headers=_auth_header(s4_token)).json()["unread_count"] == 1
+    s4_after = client.get("/api/notifications", headers=_auth_header(s4_token)).json()["items"]
+    assert sum(1 for n in s4_after if n["notif_type"] == "meal_confirmation_nudge" and not n["is_read"]) == 1
 
     # Manager marks s4 as 'skipped' before cutoff -> credits ₹45.00 to s4's ledger & empties pending!
     mark_skip = client.post(
@@ -2789,7 +2793,10 @@ def test_today_prep_unresponsive_nudges_and_mark_response(env: dict[str, object]
     assert mark_skip.json()["prep_slot"]["not_responded_count"] == 0
     assert mark_skip.json()["prep_slot"]["plates_to_prepare"] == 3
     assert client.get("/api/wallet", headers=_auth_header(s4_token)).json()["balance_paise"] == 4500
-    assert client.get("/api/notifications", headers=_auth_header(s4_token)).json()["unread_count"] == 0
+    s4_final = client.get("/api/notifications", headers=_auth_header(s4_token)).json()["items"]
+    assert not any(
+        n["notif_type"] == "meal_confirmation_nudge" and not n["is_read"] for n in s4_final
+    )
     assert (
         client.get(f"/api/manager/meals/{dinner_id}/unresponsive", headers=_auth_header(mgr_token)).json()
         == []

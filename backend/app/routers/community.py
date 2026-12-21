@@ -16,11 +16,12 @@ from ..auth import (
     require_student,
 )
 from ..database import ensure_utc, get_db, get_utc_now
-from ..models import Notification, User
-from ..schedules import format_ist_datetime, get_standard_schedule_reference, ist_today
+from ..models import Meal, MealPreference, Notification, User
+from ..schedules import format_ist_datetime, format_ist_time, get_standard_schedule_reference, ist_today
 from ..schemas import (
     NotificationListResponse,
     NotificationOut,
+    PollApplyWinnerResponse,
     PollCloseRequest,
     PollCreateRequest,
     PollOptionOut,
@@ -48,6 +49,7 @@ from ..services.polls import (
     close_poll_and_apply_winner,
     create_poll,
     list_polls,
+    reapply_poll_winner_to_menu,
 )
 from ..services.special_requests import (
     SpecialRequestView,
@@ -129,11 +131,74 @@ def _to_request_out(view: SpecialRequestView) -> SpecialRequestOut:
 # --- Notifications ---
 
 
+def _emit_due_cutoff_reminders(db: Session, user: User, effective_now: datetime) -> None:
+    """Create idempotent 30-min cutoff reminders for unconfirmed open meals (hostel students)."""
+    if user.role != "student":
+        return
+    soon_cutoff = effective_now + timedelta(minutes=30)
+    due_meals = (
+        db.execute(
+            select(Meal).where(
+                Meal.cutoff_at > effective_now,
+                Meal.cutoff_at <= soon_cutoff,
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not due_meals:
+        return
+    due_ids = [m.id for m in due_meals]
+    responded_ids = set(
+        db.execute(
+            select(MealPreference.meal_id).where(
+                MealPreference.user_id == user.id,
+                MealPreference.meal_id.in_(due_ids),
+            )
+        )
+        .scalars()
+        .all()
+    )
+    reminded_ids = set(
+        db.execute(
+            select(Notification.related_id).where(
+                Notification.user_id == user.id,
+                Notification.notif_type == "cutoff_reminder_30m",
+                Notification.related_id.in_(due_ids),
+            )
+        )
+        .scalars()
+        .all()
+    )
+    created = False
+    for meal in due_meals:
+        if meal.id in responded_ids or meal.id in reminded_ids:
+            continue
+        mins_left = max(1, int((ensure_utc(meal.cutoff_at) - effective_now).total_seconds() // 60))
+        label = "Evening Snacks" if meal.meal_type == "snacks" else meal.meal_type.title()
+        db.add(
+            Notification(
+                user_id=user.id,
+                notif_type="cutoff_reminder_30m",
+                title=f"{label} closes in {mins_left}m",
+                message=f"Tap Eating or Skipping before {format_ist_time(ensure_utc(meal.cutoff_at))} IST.",
+                is_read=False,
+                related_id=meal.id,
+                created_at=effective_now,
+            )
+        )
+        created = True
+    if created:
+        db.commit()
+
+
 @router.get("/notifications", response_model=NotificationListResponse)
 def get_notifications(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
 ) -> NotificationListResponse:
+    _emit_due_cutoff_reminders(db, current_user, ensure_utc(now_utc))
     unread_count = int(
         db.execute(
             select(func.count(Notification.id)).where(
@@ -299,6 +364,31 @@ def close_meal_poll(
     except InvalidStateError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
     return _to_poll_out(view)
+
+
+@router.post("/manager/polls/{poll_id}/apply-winner", response_model=PollApplyWinnerResponse)
+def apply_poll_winner_to_menu_route(
+    poll_id: int,
+    _manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> PollApplyWinnerResponse:
+    try:
+        poll, meal, winning_label = reapply_poll_winner_to_menu(
+            db=db, poll_id=poll_id, now_utc=ensure_utc(now_utc)
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from None
+    except InvalidStateError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+    return PollApplyWinnerResponse(
+        poll_id=poll.id,
+        meal_id=meal.id,
+        meal_date=poll.meal_date,
+        meal_type=poll.meal_type,
+        menu_items=winning_label,
+        message=f"Applied '{winning_label}' to {poll.meal_date.isoformat()} {poll.meal_type} menu.",
+    )
 
 
 # --- Special Meal Requests ---

@@ -127,6 +127,7 @@ class User(Base):
     canteen_balance_paise: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     canteen_frozen: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     canteen_qr_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    must_change_password: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
 
     preferences: Mapped[list[MealPreference]] = relationship(
@@ -220,6 +221,9 @@ class CreditLedger(Base):
     delta_paise: Mapped[int] = mapped_column(Integer, nullable=False)
     tx_type: Mapped[str] = mapped_column(String(30), nullable=False)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    actor_label: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    previous_balance_paise: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    new_balance_paise: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
 
     user: Mapped[User] = relationship(back_populates="ledger_entries")
@@ -766,9 +770,11 @@ class CanteenTransaction(Base):
         Integer, ForeignKey("canteen_shared_passes.id", ondelete="SET NULL"), nullable=True
     )
     delta_paise: Mapped[int] = mapped_column(Integer, nullable=False)
+    previous_balance_paise: Mapped[int | None] = mapped_column(Integer, nullable=True)
     balance_after_paise: Mapped[int] = mapped_column(Integer, nullable=False)
     tx_type: Mapped[str] = mapped_column(String(30), nullable=False)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    actor_label: Mapped[str | None] = mapped_column(String(60), nullable=True)
     performed_by: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

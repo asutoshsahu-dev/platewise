@@ -16,6 +16,8 @@ from .ledger import (
     InvalidStateError,
     NotFoundError,
     acquire_user_write_lock,
+    append_credit_ledger,
+    format_actor_label,
     get_user_balance_paise,
 )
 from .notifications import notify_role, notify_user
@@ -217,15 +219,15 @@ def pay_special_request(
         if balance < req.price_paise:
             raise InsufficientCreditsError("Insufficient Credits")
 
-        db.add(
-            CreditLedger(
-                user_id=student_id,
-                meal_id=None,
-                delta_paise=-req.price_paise,
-                tx_type="special_request_debit",
-                note=f"Special request #{req.id} for {req.dish_name}",
-                created_at=effective_now,
-            )
+        append_credit_ledger(
+            db,
+            user_id=student_id,
+            meal_id=None,
+            delta_paise=-req.price_paise,
+            tx_type="special_request_debit",
+            note=f"Special request #{req.id} for {req.dish_name}",
+            actor_label=format_actor_label(student),
+            created_at=effective_now,
         )
         req.status = "paid"
         req.paid_at = effective_now
@@ -319,15 +321,15 @@ def fulfill_special_request(
             req.refunded_at = effective_now
             req.updated_at = effective_now
 
-            db.add(
-                CreditLedger(
-                    user_id=req.student_id,
-                    meal_id=None,
-                    delta_paise=refund_paise,
-                    tx_type="special_request_refund",
-                    note=f"Refund special request #{req.id}: {cleaned_reason}",
-                    created_at=effective_now,
-                )
+            append_credit_ledger(
+                db,
+                user_id=req.student_id,
+                meal_id=None,
+                delta_paise=refund_paise,
+                tx_type="special_request_refund",
+                note=f"Refund special request #{req.id}: {cleaned_reason}",
+                actor_label="System",
+                created_at=effective_now,
             )
             notify_user(
                 db,

@@ -531,6 +531,7 @@ def verify_checkin(
         message=res.message,
         checkin_type=res.checkin_type,
         subject_name=res.subject_name,
+        subject_student_id=res.subject_student_id,
         user_id=res.user_id,
         guest_pass_id=res.guest_pass_id,
         checked_in_at=res.checked_in_at,

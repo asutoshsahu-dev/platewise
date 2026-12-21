@@ -76,6 +76,16 @@ export const api = {
         ...(skipNote ? { skip_note: skipNote } : {}),
       },
     }),
+  bulkSkipMeals: (token, mealIds, skipReason = 'going_home', skipNote = null) =>
+    apiRequest('/api/meals/bulk-skip', {
+      method: 'POST',
+      token,
+      body: {
+        meal_ids: mealIds,
+        skip_reason: skipReason,
+        ...(skipNote ? { skip_note: skipNote } : {}),
+      },
+    }),
   getWallet: (token) => apiRequest('/api/wallet', { token }),
   getGuestPasses: (token) => apiRequest('/api/guest-passes', { token }),
   createGuestPass: (token, mealId, guestName) =>
@@ -160,6 +170,11 @@ export const api = {
       token,
       body: { winning_option_id: winningOptionId },
     }),
+  applyPollWinner: (token, pollId) =>
+    apiRequest(`/api/manager/polls/${pollId}/apply-winner`, {
+      method: 'POST',
+      token,
+    }),
 
   // Special Meal Requests
   getSpecialRequests: (token) => apiRequest('/api/special-requests', { token }),
@@ -227,6 +242,12 @@ export const api = {
     }),
   deleteManagedUser: (token, userId) =>
     apiRequest(`/api/manager/users/${userId}`, { method: 'DELETE', token }),
+  importUsersCsv: (token, csvText) =>
+    apiRequest('/api/manager/users/import-csv', {
+      method: 'POST',
+      token,
+      body: { csv_text: csvText },
+    }),
 
   // Day Scholar Canteen QR Pass
   getCanteenPass: (token) => apiRequest('/api/canteen/pass', { token }),

@@ -102,7 +102,7 @@ export function DesktopSidebar({
       </nav>
 
       <div className="shrink-0 space-y-2.5 border-t border-stone-200/80 p-3">
-        {user.role !== 'manager' && balancePaise != null && (
+        {user.role === 'day_scholar' && balancePaise != null && (
           <button
             type="button"
             onClick={() => onSelectTab(balanceTargetTab)}

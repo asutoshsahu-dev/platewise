@@ -106,12 +106,17 @@ def change_my_password(
     payload: ChangePasswordRequest,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
-) -> dict[str, str]:
+) -> dict[str, object]:
     if not verify_password(payload.current_password, current_user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Current password is incorrect.",
         )
     current_user.password_hash = hash_password(payload.new_password)
+    current_user.must_change_password = False
     db.commit()
-    return {"message": "Password updated successfully."}
+    db.refresh(current_user)
+    return {
+        "message": "Password updated successfully.",
+        "user": UserOut.model_validate(current_user).model_dump(mode="json"),
+    }
