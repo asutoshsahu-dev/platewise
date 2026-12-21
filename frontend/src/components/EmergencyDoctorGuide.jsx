@@ -10,6 +10,7 @@ import {
   Settings,
   Stethoscope,
 } from 'lucide-react';
+import { Collapsible } from './Collapsible';
 import {
   GLASS_NEUTRAL_BTN_CLS,
   SEMANTIC_GREEN_BTN_CLS,
@@ -76,9 +77,7 @@ export function EmergencyDoctorGuide({
                   {contacts.infirmary_location}
                 </p>
               ) : (
-                <p className="mt-0.5 text-xs text-stone-500">
-                  Location — not set
-                </p>
+                <p className="mt-0.5 text-xs text-stone-500">Location — not set</p>
               )}
             </div>
             {isManager && (
@@ -93,7 +92,7 @@ export function EmergencyDoctorGuide({
             )}
           </div>
 
-          {!editing ? (
+          <Collapsible open={!editing}>
             <div className="mt-4 space-y-2.5">
               <div className="flex flex-wrap gap-2">
                 {contacts?.campus_doctor_phone ? (
@@ -139,7 +138,9 @@ export function EmergencyDoctorGuide({
                 </button>
               )}
             </div>
-          ) : (
+          </Collapsible>
+
+          <Collapsible open={editing}>
             <form onSubmit={handleSave} className="mt-4 space-y-2.5">
               <input
                 aria-label="Campus Doctor name"
@@ -148,7 +149,7 @@ export function EmergencyDoctorGuide({
                 value={docName}
                 onChange={(e) => setDocName(e.target.value)}
                 placeholder="Dr. Name / Campus Health Center"
-                className="min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
+                className="min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm transition-colors duration-150 hover:border-stone-300"
               />
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <input
@@ -157,7 +158,7 @@ export function EmergencyDoctorGuide({
                   value={docPhone}
                   onChange={(e) => setDocPhone(e.target.value)}
                   placeholder="+91 XXXXX XXXXX"
-                  className="min-h-[44px] rounded-xl border border-stone-200 px-3 text-sm tabular-nums"
+                  className="min-h-[44px] rounded-xl border border-stone-200 px-3 text-sm tabular-nums transition-colors duration-150 hover:border-stone-300"
                 />
                 <input
                   aria-label="Campus Doctor email"
@@ -165,7 +166,7 @@ export function EmergencyDoctorGuide({
                   value={docEmail}
                   onChange={(e) => setDocEmail(e.target.value)}
                   placeholder="doctor@college.edu"
-                  className="min-h-[44px] rounded-xl border border-stone-200 px-3 text-sm"
+                  className="min-h-[44px] rounded-xl border border-stone-200 px-3 text-sm transition-colors duration-150 hover:border-stone-300"
                 />
               </div>
               <input
@@ -174,10 +175,10 @@ export function EmergencyDoctorGuide({
                 value={infirmary}
                 onChange={(e) => setInfirmary(e.target.value)}
                 placeholder="e.g. Ground Floor, Academic Block B (24×7 Nurse)"
-                className="min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
+                className="min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm transition-colors duration-150 hover:border-stone-300"
               />
               {err && (
-                <p role="alert" className="text-xs font-medium text-rose-700">
+                <p role="alert" className="animate-fade-in-up text-xs font-medium text-rose-700">
                   {err}
                 </p>
               )}
@@ -192,7 +193,7 @@ export function EmergencyDoctorGuide({
                 </button>
               </div>
             </form>
-          )}
+          </Collapsible>
         </div>
 
         <div className="rounded-2xl border border-rose-200 bg-rose-50/60 p-5 shadow-xs">
@@ -249,7 +250,7 @@ export function EmergencyDoctorGuide({
           </div>
         </div>
 
-        <p className="mt-3 rounded-2xl border border-amber-500/25 bg-amber-500/12 px-3 py-2 text-xs font-medium text-amber-800 backdrop-blur-sm">
+        <p className="mt-3 rounded-2xl border border-amber-500/25 bg-amber-500/[0.09] px-3 py-2 text-xs font-medium text-amber-800 backdrop-blur-sm">
           {guide.disclaimer}
         </p>
 
@@ -261,7 +262,9 @@ export function EmergencyDoctorGuide({
             >
               <h3 className="text-sm font-semibold text-stone-900">{item.issue}</h3>
               <p className="mt-2 text-xs text-stone-700">
-                <span className="font-semibold text-emerald-800">Support / First Aid:</span>{' '}
+                <span className="font-semibold text-emerald-800">
+                  Support / First Aid:
+                </span>{' '}
                 {item.basic_support}
               </p>
               <p className="mt-1.5 text-xs text-stone-700">

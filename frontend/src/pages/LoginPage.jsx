@@ -184,29 +184,29 @@ export function LoginPage() {
             </button>
           </form>
 
-          <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-xs text-stone-500">
+          <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-xs leading-relaxed text-stone-500">
             <Lock className="h-3.5 w-3.5 shrink-0 text-stone-400" aria-hidden="true" />
-            Accounts are provisioned by your Mess Manager / Admin.
+            Accounts are provisioned by your Mess Manager.
           </p>
         </section>
 
         <section
           aria-label="Instant Demo Access"
-          className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5 backdrop-blur-sm"
+          className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-6 backdrop-blur-sm"
         >
           <div className="flex items-center gap-2 text-sm font-semibold text-emerald-900">
             <Sparkles className="h-4 w-4 text-emerald-700" aria-hidden="true" />
             Instant Demo Access
           </div>
-          <p className="mt-1 text-xs text-stone-600">
-            Jump straight into any role with pre-seeded live data in one click.
+          <p className="mt-1.5 text-xs leading-relaxed text-stone-600">
+            Explore any role with live seeded data.
           </p>
           <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
             <button
               type="button"
               disabled={loading !== ''}
               onClick={() => handleDemo('student')}
-              className="pw-press min-h-[40px] rounded-full bg-emerald-600 px-3 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="pw-press min-h-[40px] rounded-full border border-stone-200/80 bg-white/90 px-3 text-xs font-semibold text-stone-700 shadow-xs hover:border-emerald-600 hover:bg-emerald-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading === 'student' ? 'Opening...' : 'Demo Hostel Student'}
             </button>
@@ -214,7 +214,7 @@ export function LoginPage() {
               type="button"
               disabled={loading !== ''}
               onClick={() => handleDemo('day_scholar')}
-              className="pw-press min-h-[40px] rounded-full border border-emerald-500/30 bg-white/90 px-3 text-xs font-semibold text-emerald-800 shadow-xs hover:bg-emerald-500/15 disabled:cursor-not-allowed disabled:opacity-60"
+              className="pw-press min-h-[40px] rounded-full border border-stone-200/80 bg-white/90 px-3 text-xs font-semibold text-stone-700 shadow-xs hover:border-emerald-600 hover:bg-emerald-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading === 'day_scholar' ? 'Opening...' : 'Demo Day Scholar'}
             </button>
@@ -222,14 +222,14 @@ export function LoginPage() {
               type="button"
               disabled={loading !== ''}
               onClick={() => handleDemo('manager')}
-              className="pw-press min-h-[40px] rounded-full bg-stone-900 px-3 text-xs font-semibold text-white shadow-xs hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-60"
+              className="pw-press min-h-[40px] rounded-full border border-stone-200/80 bg-white/90 px-3 text-xs font-semibold text-stone-700 shadow-xs hover:border-stone-900 hover:bg-stone-900 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading === 'manager' ? 'Opening...' : 'Demo Manager'}
             </button>
           </div>
           <p className="mt-3 flex items-center gap-1.5 text-[11px] text-stone-600">
             <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
-            Role-locked access &amp; append-only integer-paise ledgers enforced on server.
+            Role-locked access &amp; append-only ledgers.
           </p>
         </section>
       </div>

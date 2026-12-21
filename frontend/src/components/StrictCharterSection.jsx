@@ -15,19 +15,19 @@ export function StrictCharterSection({ token, isManager, charter }) {
   }, [token, isManager]);
 
   return (
-    <div className="mt-6 space-y-5">
+    <div className="mt-6 space-y-6">
       {charter && (
         <>
-          <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
+          <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-xs">
             <h2 className="flex items-center gap-2 text-lg font-semibold text-stone-900">
-              <Scale className="h-5 w-5 text-emerald-600" aria-hidden="true" />
+              <Scale className="h-5 w-5 text-stone-500" aria-hidden="true" />
               {charter.title}
             </h2>
-            <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="mt-5 grid grid-cols-1 gap-5 md:grid-cols-2">
               {charter.rules.map((rule) => (
                 <article
                   key={rule.code}
-                  className="rounded-xl border border-stone-200 bg-stone-50/70 p-4"
+                  className="rounded-xl border border-stone-200 bg-stone-50/70 p-5"
                 >
                   <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
                     Rule {rule.code}
@@ -47,7 +47,10 @@ export function StrictCharterSection({ token, isManager, charter }) {
 
           <section className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-5 shadow-xs">
             <h2 className="flex items-center gap-2 text-base font-semibold text-emerald-900">
-              <HeartPulse className="h-5 w-5 text-emerald-700" aria-hidden="true" />
+              <HeartPulse
+                className="h-5 w-5 text-emerald-700"
+                aria-hidden="true"
+              />
               Sick-Care &amp; Missed-Meal Provisions
             </h2>
             <ul className="mt-3 space-y-2 text-sm text-stone-700">
@@ -61,7 +64,7 @@ export function StrictCharterSection({ token, isManager, charter }) {
                 </li>
               ))}
             </ul>
-            <p className="mt-3 rounded-2xl border border-amber-500/25 bg-amber-500/12 px-3 py-2 text-xs text-amber-800 backdrop-blur-sm">
+            <p className="mt-3 rounded-2xl border border-amber-500/25 bg-amber-500/[0.09] px-3 py-2 text-xs text-amber-800 backdrop-blur-sm">
               {charter.medical_disclaimer}
             </p>
           </section>
@@ -109,7 +112,10 @@ export function StrictCharterSection({ token, isManager, charter }) {
             ) : (
               <ul className="divide-y divide-stone-100 text-sm">
                 {summary.skip_reasons.map((item) => (
-                  <li key={item.reason} className="flex items-center justify-between py-2">
+                  <li
+                    key={item.reason}
+                    className="flex items-center justify-between py-2 transition-colors duration-150 hover:bg-stone-50/70"
+                  >
                     <span className="text-stone-700">
                       {SKIP_REASON_LABELS[item.reason] ||
                         (item.reason === 'unspecified' ? 'Unspecified' : item.reason)}

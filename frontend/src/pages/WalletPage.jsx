@@ -124,12 +124,12 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
   const mealsById = new Map(meals.map((m) => [m.id, m]));
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6 pb-24 xl:pb-10">
+    <div className="mx-auto max-w-4xl px-4 py-8 pb-24 xl:pb-12">
       <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
         Wallet &amp; Guest Passes
       </h1>
-      <p className="mt-0.5 text-sm text-stone-600">
-        Track credits, top-ups, and guest meal passes.
+      <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
+        Track credits, top-ups, and guest passes.
       </p>
 
       {loading ? (
@@ -264,17 +264,15 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
             </section>
           )}
 
-          <section className="mt-6">
+          <section className="mt-8">
             <h2 className="text-lg font-semibold text-stone-900">Guest Passes</h2>
             {passes.length === 0 ? (
-              <div className="mt-3 rounded-2xl border border-stone-200 bg-white p-6 text-center text-sm text-stone-600">
+              <div className="mt-4 rounded-2xl border border-stone-200 bg-white p-6 text-center text-sm text-stone-600">
                 <Ticket className="mx-auto h-7 w-7 text-stone-400" aria-hidden="true" />
-                <p className="mt-2">
-                  No guest passes issued yet. Spend rebate credits to invite a friend.
-                </p>
+                <p className="mt-2 leading-relaxed">No guest passes issued yet.</p>
               </div>
             ) : (
-              <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2">
                 {passes.map((gp) => {
                   const meal = mealsById.get(gp.meal_id);
                   const canCancel = gp.status === 'active' && meal && !meal.is_locked;
@@ -331,12 +329,12 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
             )}
           </section>
 
-          <section className="mt-6">
+          <section className="mt-8">
             <h2 className="text-lg font-semibold text-stone-900">Credit Ledger</h2>
-            <div className="mt-3 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xs">
+            <div className="mt-4 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xs">
               {wallet.transactions.length === 0 ? (
-                <p className="p-6 text-center text-sm text-stone-600">
-                  No ledger transactions yet. Skip an upcoming meal to earn your first credit.
+                <p className="p-6 text-center text-sm leading-relaxed text-stone-600">
+                  No transactions yet. Skip a meal to earn credits.
                 </p>
               ) : (
                 <div className="overflow-x-auto">

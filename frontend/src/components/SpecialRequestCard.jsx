@@ -8,11 +8,6 @@ import {
   XOctagon,
 } from 'lucide-react';
 import {
-  SEMANTIC_AMBER_BTN_CLS,
-  SEMANTIC_GREEN_BTN_CLS,
-  SEMANTIC_RED_BTN_CLS,
-} from './GlassControls';
-import {
   REQUEST_STATUS_META,
   formatMealType,
   formatRupeesFromPaise,
@@ -20,18 +15,23 @@ import {
   rupeesStringToPaise,
   toTitleCase,
 } from '../format';
+import {
+  SEMANTIC_AMBER_BTN_CLS,
+  SEMANTIC_GREEN_BTN_CLS,
+  SEMANTIC_RED_BTN_CLS,
+} from './GlassControls';
 
-function statusClasses(tone) {
+function statusToneClasses(tone) {
   if (tone === 'emerald') {
-    return 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800 backdrop-blur-sm';
+    return 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800';
   }
   if (tone === 'amber') {
-    return 'border-amber-500/25 bg-amber-500/12 text-amber-800 backdrop-blur-sm';
+    return 'border-amber-500/25 bg-amber-500/12 text-amber-800';
   }
   if (tone === 'rose') {
-    return 'border-rose-500/25 bg-rose-500/12 text-rose-700 backdrop-blur-sm';
+    return 'border-rose-500/25 bg-rose-500/12 text-rose-700';
   }
-  return 'border-stone-200/70 bg-stone-900/[0.04] text-stone-600 backdrop-blur-sm';
+  return 'border-stone-200/80 bg-stone-900/[0.04] text-stone-700';
 }
 
 function StatusIcon({ status }) {
@@ -98,7 +98,7 @@ export function SpecialRequestCard({
   };
 
   return (
-    <article className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
+    <article className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -106,7 +106,7 @@ export function SpecialRequestCard({
               {toTitleCase(req.dish_name)}
             </h3>
             <span
-              className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusClasses(
+              className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold backdrop-blur-sm ${statusToneClasses(
                 meta.tone,
               )}`}
             >
@@ -120,7 +120,7 @@ export function SpecialRequestCard({
           </p>
         </div>
         {req.price_paise != null && (
-          <span className="shrink-0 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-3 py-1 text-sm font-bold tabular-nums text-emerald-800 backdrop-blur-sm">
+          <span className="shrink-0 whitespace-nowrap rounded-full border border-stone-200/80 bg-stone-100 px-3 py-1 text-sm font-bold tabular-nums text-stone-900">
             {formatRupeesFromPaise(req.price_paise)}
           </span>
         )}
@@ -150,7 +150,7 @@ export function SpecialRequestCard({
         </p>
       )}
       {localError && (
-        <p role="alert" className="mt-2 text-xs font-medium text-rose-700">
+        <p role="alert" className="animate-fade-in-up mt-2 text-xs font-medium text-rose-700">
           {localError}
         </p>
       )}
@@ -158,14 +158,11 @@ export function SpecialRequestCard({
       {!isManager && req.status === 'awaiting_payment' && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-3">
           {cannotAfford ? (
-            <p className="text-xs font-medium text-rose-700">
-              Insufficient wallet credits ({formatRupeesFromPaise(walletBalance)} available). Skip
-              a meal first to earn credits.
+            <p className="text-xs font-medium leading-relaxed text-rose-700">
+              Low balance ({formatRupeesFromPaise(walletBalance)}). Skip a meal for credits.
             </p>
           ) : (
-            <p className="text-xs text-stone-600">
-              Approved by manager — pay now to start kitchen preparation.
-            </p>
+            <p className="text-xs text-stone-600">Ready to cook once paid.</p>
           )}
           <div className="flex gap-2">
             <button
@@ -210,7 +207,7 @@ export function SpecialRequestCard({
               value={priceInput}
               onChange={(e) => setPriceInput(e.target.value)}
               placeholder="Price (₹), e.g. 80"
-              className="min-h-[44px] rounded-xl border border-stone-200 px-3 text-sm tabular-nums"
+              className="min-h-[44px] rounded-xl border border-stone-200 px-3 text-sm tabular-nums transition-colors duration-150 hover:border-stone-300"
             />
             <input
               aria-label={`Kitchen note for ${req.dish_name}`}
@@ -218,7 +215,7 @@ export function SpecialRequestCard({
               value={managerNote}
               onChange={(e) => setManagerNote(e.target.value)}
               placeholder="Optional note on approval"
-              className="min-h-[44px] rounded-xl border border-stone-200 px-3 text-sm"
+              className="min-h-[44px] rounded-xl border border-stone-200 px-3 text-sm transition-colors duration-150 hover:border-stone-300"
             />
           </div>
           <input
@@ -227,7 +224,7 @@ export function SpecialRequestCard({
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Reason (required only if declining)"
-            className="min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
+            className="min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm transition-colors duration-150 hover:border-stone-300"
           />
           <div className="flex flex-wrap justify-end gap-2">
             <button
@@ -258,7 +255,7 @@ export function SpecialRequestCard({
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Reason if meal cannot be prepared (required for refund)"
-            className="min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
+            className="min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm transition-colors duration-150 hover:border-stone-300"
           />
           <div className="flex flex-wrap justify-end gap-2">
             <button

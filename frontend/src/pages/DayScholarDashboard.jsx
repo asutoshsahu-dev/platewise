@@ -226,8 +226,8 @@ export function DayScholarDashboard({ token, activeTab, onNotificationsChange })
   const activeShares = pass.shared_passes.filter((sp) => sp.status === 'active');
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6 pb-24 sm:px-6 xl:pb-10">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto max-w-4xl px-4 py-8 pb-24 sm:px-6 xl:pb-12">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
             {activeTab === 'share'
@@ -236,12 +236,12 @@ export function DayScholarDashboard({ token, activeTab, onNotificationsChange })
                 ? 'Canteen Transactions'
                 : 'Canteen QR Pass'}
           </h1>
-          <p className="mt-0.5 text-sm text-stone-600">
+          <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
             {activeTab === 'share'
-              ? 'Create time-limited, revocable passes with spending caps.'
+              ? 'Create time-limited passes with spending caps.'
               : activeTab === 'transactions'
-                ? 'Immutable record of top-ups, scans, and shared redemptions.'
-                : 'Scan at the college canteen counter to pay cashlessly.'}
+                ? 'Ledger of top-ups, scans, and shared passes.'
+                : 'Scan at the canteen counter to pay.'}
           </p>
         </div>
 
@@ -277,7 +277,7 @@ export function DayScholarDashboard({ token, activeTab, onNotificationsChange })
 
       <div key={activeTab} className="animate-fade-in-up">
       {activeTab === 'pass' && (
-        <div className="mt-5 grid grid-cols-1 gap-5 md:grid-cols-2">
+        <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
           {/* Active Scannable QR Card */}
           <section className="relative flex flex-col items-center overflow-hidden rounded-2xl border border-stone-200 bg-white p-6 text-center shadow-xs">
             {balanceFlash.direction && (
@@ -374,8 +374,8 @@ export function DayScholarDashboard({ token, activeTab, onNotificationsChange })
               <Plus className="h-4 w-4 text-emerald-600" aria-hidden="true" />
               Add Balance (Top-Up)
             </h2>
-            <p className="mt-0.5 text-xs text-stone-600">
-              Instant wallet credit recorded directly to the canteen ledger.
+            <p className="mt-1.5 text-xs leading-relaxed text-stone-600">
+              Instant credit added to your canteen ledger.
             </p>
 
             <div className="mt-4 grid grid-cols-2 gap-2.5">
@@ -454,10 +454,10 @@ export function DayScholarDashboard({ token, activeTab, onNotificationsChange })
       )}
 
       {activeTab === 'share' && (
-        <div className="mt-5 space-y-5">
+        <div className="mt-6 space-y-6">
           <form
             onSubmit={handleCreateShare}
-            className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs"
+            className="rounded-2xl border border-stone-200 bg-white p-6 shadow-xs"
           >
             <h2 className="flex items-center gap-2 text-base font-bold text-stone-900">
               <Share2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
@@ -551,14 +551,14 @@ export function DayScholarDashboard({ token, activeTab, onNotificationsChange })
               <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">
                 Active ({activeShares.length}) &amp; Past ({pass.shared_passes.length - activeShares.length})
               </p>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                 {pass.shared_passes.map((sp) => {
                   const cd = formatCountdown(sp.expires_at, nowMs);
                   const isActive = sp.status === 'active' && !cd.isLocked;
                   return (
                     <article
                       key={sp.id}
-                      className={`rounded-2xl border p-4 ${
+                      className={`rounded-2xl border p-5 ${
                         isActive
                           ? 'border-stone-200 bg-white shadow-xs'
                           : 'border-stone-200/80 bg-stone-50 opacity-75'

@@ -4,7 +4,7 @@ export function MobileBottomNav({ tabs, activeTab, onSelectTab }) {
       aria-label="Mobile navigation"
       className="fixed inset-x-0 bottom-0 z-30 border-t border-stone-200/80 bg-white/95 backdrop-blur-md xl:hidden"
     >
-      <div className="mx-auto flex max-w-3xl overflow-x-auto">
+      <div className="mx-auto flex max-w-3xl overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
@@ -14,7 +14,7 @@ export function MobileBottomNav({ tabs, activeTab, onSelectTab }) {
               type="button"
               onClick={() => onSelectTab(tab.id)}
               aria-current={active ? 'page' : undefined}
-              className={`pw-press relative flex min-h-[60px] min-w-[60px] flex-1 shrink-0 flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-medium ${
+              className={`pw-press relative flex min-h-[60px] min-w-[58px] flex-1 shrink-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[9.5px] font-medium ${
                 active ? 'font-semibold text-emerald-800' : 'text-stone-500 hover:text-stone-900'
               }`}
             >

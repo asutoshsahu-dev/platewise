@@ -115,18 +115,18 @@ export function ComplaintsPage({ token, user, onNotificationsChange }) {
 
   return (
     <div
-      className={`mx-auto px-4 py-6 pb-24 xl:pb-10 ${isManager ? 'max-w-6xl sm:px-6' : 'max-w-4xl'}`}
+      className={`mx-auto px-4 py-8 pb-24 xl:pb-12 ${isManager ? 'max-w-6xl sm:px-6' : 'max-w-4xl'}`}
     >
       <div>
         <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
           Complaints &amp; Support
         </h1>
-        <p className="mt-0.5 text-sm text-stone-600">
-          Report food quality, hygiene, or service issues directly to the mess team.
+        <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
+          Report food quality, hygiene, or service issues.
         </p>
       </div>
 
-      <div className="mt-4 overflow-x-auto pb-1">
+      <div className="mt-5 mb-2 overflow-x-auto pb-1">
         <GlassSegmented
           ariaLabel="Complaints and welfare sections"
           value={section}
@@ -157,7 +157,7 @@ export function ComplaintsPage({ token, user, onNotificationsChange }) {
             {!isManager && (
               <form
                 onSubmit={handleSubmit}
-                className="mt-5 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs transition-colors duration-200 hover:border-stone-300"
+                className="mt-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-xs transition-colors duration-200 hover:border-stone-300"
               >
                 <h2 className="flex items-center gap-2 text-base font-bold text-stone-900">
                   <Plus className="h-4 w-4 text-stone-500" aria-hidden="true" />
@@ -277,7 +277,7 @@ export function ComplaintsPage({ token, user, onNotificationsChange }) {
                 <p className="mt-2 text-sm text-stone-600">No complaints yet.</p>
               </div>
             ) : (
-              <div className="mt-5 space-y-4">
+              <div className="mt-6 space-y-5">
                 {complaints.map((complaint) => (
                   <ComplaintCard
                     key={complaint.id}

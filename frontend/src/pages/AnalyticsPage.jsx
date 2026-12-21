@@ -17,7 +17,6 @@ import { ExportPdfModal } from '../components/ExportPdfModal';
 import {
   GLASS_NEUTRAL_BTN_CLS,
   GlassSelect,
-  SEMANTIC_GREEN_BTN_CLS,
   SEMANTIC_GREEN_SUBMIT_CLS,
 } from '../components/GlassControls';
 import { AnalyticsSkeleton } from '../components/Skeletons';
@@ -95,21 +94,21 @@ export function AnalyticsPage({ token }) {
   }));
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
             Forecast &amp; Waste Analytics
           </h1>
-          <p className="mt-0.5 text-sm text-stone-600">
-            Smart demand forecast, no-show buffers, and waste trends.
+          <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
+            Demand forecast, no-show buffers, and waste trends.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setShowExportPdf(true)}
-            className={`inline-flex min-h-[40px] items-center gap-1.5 px-4 text-sm font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
+            className={`inline-flex min-h-[40px] items-center gap-1.5 px-4 text-sm font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
           >
             <FileDown className="h-4 w-4" aria-hidden="true" />
             Export PDF
@@ -182,10 +181,10 @@ export function AnalyticsPage({ token }) {
           </section>
 
           <section className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs transition-colors duration-200 hover:border-stone-300">
+            <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-xs transition-colors duration-200 hover:border-stone-300">
               <h2 className="text-lg font-semibold text-stone-900">7-Day Demand Forecast</h2>
-              <p className="text-xs text-stone-600">
-                Predicted plates (emerald) vs full hostel capacity (dashed stone line).
+              <p className="mt-1 text-xs leading-relaxed text-stone-600">
+                Predicted plates vs. full hostel capacity.
               </p>
               <div className="mt-4 h-64">
                 {forecastData.length === 0 ? (
@@ -230,9 +229,11 @@ export function AnalyticsPage({ token }) {
               </div>
             </div>
 
-            <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs transition-colors duration-200 hover:border-stone-300">
+            <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-xs transition-colors duration-200 hover:border-stone-300">
               <h2 className="text-lg font-semibold text-stone-900">Food Waste Trend (%)</h2>
-              <p className="text-xs text-stone-600">Leftover percentage relative to cooked weight.</p>
+              <p className="mt-1 text-xs leading-relaxed text-stone-600">
+                Leftover weight share of cooked food.
+              </p>
               <div className="mt-4 h-64">
                 {wasteData.length === 0 ? (
                   <p className="flex h-full items-center justify-center text-sm text-stone-500">
@@ -272,14 +273,12 @@ export function AnalyticsPage({ token }) {
           {/* Smart No-Show Buffer Suggestions */}
           {forecast.length > 0 && (
             <section className="mt-6 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xs">
-              <div className="border-b border-stone-200 bg-stone-50 px-5 py-3">
+              <div className="border-b border-stone-200 bg-stone-50 px-6 py-4">
                 <h2 className="text-base font-bold text-stone-900">
-                  Smart &ldquo;No-Show Buffer&rdquo; (Auto-Adjusted from Actual QR Check-Ins)
+                  Smart No-Show Buffer
                 </h2>
-                <p className="mt-0.5 text-xs text-stone-600">
-                  When booked students repeatedly miss a slot, PlateWise conservatively trims the
-                  prep recommendation (~85% of average no-show rate, capped at 20%) so you never
-                  under-cook or over-cook.
+                <p className="mt-1 text-xs leading-relaxed text-stone-600">
+                  Auto-trims prep using recent QR no-show rates (capped at 20%).
                 </p>
               </div>
               <div className="overflow-x-auto">

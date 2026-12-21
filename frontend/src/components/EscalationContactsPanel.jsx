@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ExternalLink, Mail, Phone, Save, Settings, ShieldAlert } from 'lucide-react';
+import { Collapsible } from './Collapsible';
 import {
   GLASS_NEUTRAL_BTN_CLS,
   SEMANTIC_GREEN_BTN_CLS,
@@ -66,7 +67,7 @@ export function EscalationContactsPanel({ contacts, isManager, onSave, compact =
           )}
         </div>
 
-        {!editing ? (
+        <Collapsible open={!editing}>
           <div className="mt-4 flex flex-wrap gap-2">
             {contacts.chief_warden_phone ? (
               <a
@@ -99,7 +100,9 @@ export function EscalationContactsPanel({ contacts, isManager, onSave, compact =
               </span>
             )}
           </div>
-        ) : (
+        </Collapsible>
+
+        <Collapsible open={editing}>
           <form onSubmit={handleSave} className="mt-4 space-y-2.5">
             <input
               aria-label="Chief Warden name"
@@ -108,7 +111,7 @@ export function EscalationContactsPanel({ contacts, isManager, onSave, compact =
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Chief Warden Name"
-              className="min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
+              className="min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm transition-colors duration-150 hover:border-stone-300"
             />
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <input
@@ -117,7 +120,7 @@ export function EscalationContactsPanel({ contacts, isManager, onSave, compact =
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="+91 XXXXX XXXXX"
-                className="min-h-[44px] rounded-xl border border-stone-200 px-3 text-sm tabular-nums"
+                className="min-h-[44px] rounded-xl border border-stone-200 px-3 text-sm tabular-nums transition-colors duration-150 hover:border-stone-300"
               />
               <input
                 aria-label="Chief Warden email"
@@ -125,7 +128,7 @@ export function EscalationContactsPanel({ contacts, isManager, onSave, compact =
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="chief.warden@college.edu"
-                className="min-h-[44px] rounded-xl border border-stone-200 px-3 text-sm"
+                className="min-h-[44px] rounded-xl border border-stone-200 px-3 text-sm transition-colors duration-150 hover:border-stone-300"
               />
             </div>
             <div className="flex items-center gap-2">
@@ -139,7 +142,7 @@ export function EscalationContactsPanel({ contacts, isManager, onSave, compact =
                 max={720}
                 value={hours}
                 onChange={(e) => setHours(e.target.value)}
-                className="min-h-[40px] w-20 rounded-xl border border-stone-200 px-2 text-sm tabular-nums"
+                className="min-h-[40px] w-20 rounded-xl border border-stone-200 px-2 text-sm tabular-nums transition-colors duration-150 hover:border-stone-300"
               />
               <button
                 type="submit"
@@ -151,12 +154,12 @@ export function EscalationContactsPanel({ contacts, isManager, onSave, compact =
               </button>
             </div>
             {err && (
-              <p role="alert" className="text-xs font-medium text-rose-700">
+              <p role="alert" className="animate-fade-in-up text-xs font-medium text-rose-700">
                 {err}
               </p>
             )}
           </form>
-        )}
+        </Collapsible>
       </div>
 
       <div className="rounded-2xl border border-rose-500/25 bg-rose-500/[0.08] p-5 shadow-xs backdrop-blur-sm">

@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  CheckCircle2,
-  Clock,
-  HeartPulse,
-  Plus,
-  XOctagon,
-} from 'lucide-react';
+import { CheckCircle2, Clock, HeartPulse, Plus, XOctagon } from 'lucide-react';
 import { api } from '../api';
 import { useToast } from '../context/ToastContext';
+import {
+  CARE_REQUEST_KIND_LABELS,
+  CARE_REQUEST_STATUS_META,
+  formatRupeesFromPaise,
+  formatTimestamp,
+  rupeesStringToPaise,
+} from '../format';
 import { EmergencyDoctorGuide } from './EmergencyDoctorGuide';
 import {
   GlassChips,
@@ -17,22 +18,15 @@ import {
   SEMANTIC_RED_BTN_CLS,
 } from './GlassControls';
 import { ListCardsSkeleton } from './Skeletons';
-import {
-  CARE_REQUEST_KIND_LABELS,
-  CARE_REQUEST_STATUS_META,
-  formatRupeesFromPaise,
-  formatTimestamp,
-  rupeesStringToPaise,
-} from '../format';
 
 function badgeTone(tone) {
   if (tone === 'emerald') {
-    return 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800 backdrop-blur-sm';
+    return 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800';
   }
   if (tone === 'rose') {
-    return 'border-rose-500/25 bg-rose-500/12 text-rose-700 backdrop-blur-sm';
+    return 'border-rose-500/25 bg-rose-500/12 text-rose-700';
   }
-  return 'border-amber-500/25 bg-amber-500/12 text-amber-800 backdrop-blur-sm';
+  return 'border-amber-500/25 bg-amber-500/12 text-amber-800';
 }
 
 function CareRequestItem({ req, isManager, busy, onResolve }) {
@@ -75,7 +69,7 @@ function CareRequestItem({ req, isManager, busy, onResolve }) {
               {CARE_REQUEST_KIND_LABELS[req.request_kind] || req.request_kind}
             </h3>
             <span
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${badgeTone(
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium backdrop-blur-sm ${badgeTone(
                 meta.tone,
               )}`}
             >
@@ -117,7 +111,7 @@ function CareRequestItem({ req, isManager, busy, onResolve }) {
       )}
 
       {localError && (
-        <p role="alert" className="mt-2 text-xs font-medium text-rose-700">
+        <p role="alert" className="animate-fade-in-up mt-2 text-xs font-medium text-rose-700">
           {localError}
         </p>
       )}
@@ -130,7 +124,7 @@ function CareRequestItem({ req, isManager, busy, onResolve }) {
             value={responseText}
             onChange={(e) => setResponseText(e.target.value)}
             placeholder="Describe food arranged, infirmary referral, or compensation reason..."
-            className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+            className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm transition-colors duration-150 hover:border-stone-300"
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -142,7 +136,7 @@ function CareRequestItem({ req, isManager, busy, onResolve }) {
                 type="text"
                 value={compInput}
                 onChange={(e) => setCompInput(e.target.value)}
-                className="min-h-[40px] w-20 rounded-xl border border-stone-200 px-2 text-sm tabular-nums"
+                className="min-h-[40px] w-20 rounded-xl border border-stone-200 px-2 text-sm tabular-nums transition-colors duration-150 hover:border-stone-300"
               />
             </div>
             <div className="flex flex-wrap gap-2">
@@ -289,10 +283,10 @@ export function WelfareCareSection({
         <form
           ref={formRef}
           onSubmit={handleSubmit}
-          className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs"
+          className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs transition-colors duration-200 hover:border-stone-300"
         >
           <h2 className="flex items-center gap-2 text-lg font-semibold text-stone-900">
-            <Plus className="h-5 w-5 text-emerald-600" aria-hidden="true" />
+            <Plus className="h-5 w-5 text-stone-500" aria-hidden="true" />
             Request Missed-Meal Backup or Sick-Care Support
           </h2>
           <p className="mt-0.5 text-xs text-stone-600">
@@ -309,8 +303,8 @@ export function WelfareCareSection({
                 onChange={(val) => setForm((p) => ({ ...p, requestKind: val }))}
                 options={[
                   { value: 'sick_care_meal', label: 'Sick-Care Meal' },
-                  { value: 'first_aid_referral', label: 'Infirmary Referral' },
-                  { value: 'food_shortage', label: 'Food Shortage' },
+                  { value: 'first_aid_referral', label: 'Infirmary Referral', tone: 'rose' },
+                  { value: 'food_shortage', label: 'Food Shortage', tone: 'amber' },
                   { value: 'late_arrival_valid', label: 'Late Return' },
                 ]}
                 className="mt-1.5"
@@ -328,27 +322,27 @@ export function WelfareCareSection({
                 value={form.reason}
                 onChange={(e) => setForm((p) => ({ ...p, reason: e.target.value }))}
                 placeholder="e.g. Stayed marked 'Eating' for lunch, arrived at 1:30 PM and food had finished; requesting backup meal or credit compensation."
-                className="mt-1 w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-xl border border-stone-200 px-3 py-2 text-sm transition-colors duration-150 hover:border-stone-300"
               />
             </div>
             <div className="flex flex-wrap gap-4 text-xs text-stone-700">
-              <label className="inline-flex min-h-[36px] items-center gap-2">
+              <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2">
                 <input
                   type="checkbox"
                   checked={form.needsBackupFood}
                   onChange={(e) => setForm((p) => ({ ...p, needsBackupFood: e.target.checked }))}
-                  className="h-4 w-4 accent-emerald-600"
+                  className="h-4 w-4 accent-stone-900 hover:accent-emerald-600"
                 />
                 Request backup / light sick-care food (khichdi, ORS, milk, fruit)
               </label>
-              <label className="inline-flex min-h-[36px] items-center gap-2">
+              <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2">
                 <input
                   type="checkbox"
                   checked={form.needsMedicalAssistance}
                   onChange={(e) =>
                     setForm((p) => ({ ...p, needsMedicalAssistance: e.target.checked }))
                   }
-                  className="h-4 w-4 accent-rose-600"
+                  className="h-4 w-4 accent-stone-900 hover:accent-rose-600"
                 />
                 Need first-aid / college infirmary referral (urgent alert)
               </label>
@@ -367,7 +361,7 @@ export function WelfareCareSection({
       )}
 
       {loading ? (
-        <ListCardsSkeleton count={2} className="" />
+        <ListCardsSkeleton count={2} className="mt-0" />
       ) : requests.length === 0 ? (
         <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-600">
           No missed-meal or sick-care requests yet.

@@ -66,9 +66,21 @@ def get_db_utc_now(db: Session) -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _normalize_database_url(database_url: str) -> str:
+    """Normalize Postgres URLs to SQLAlchemy's psycopg v3 dialect."""
+    normalized = database_url.strip()
+    if normalized.startswith("postgres://"):
+        return "postgresql+psycopg://" + normalized[len("postgres://") :]
+    if normalized.startswith("postgresql://"):
+        return "postgresql+psycopg://" + normalized[len("postgresql://") :]
+    return normalized
+
+
 def create_db_engine(database_url: str) -> Engine:
     """Create a configured SQLAlchemy engine for PostgreSQL or SQLite."""
+    database_url = _normalize_database_url(database_url)
     is_sqlite = database_url.startswith("sqlite")
+    is_psycopg = database_url.startswith("postgresql+psycopg")
     connect_args: dict[str, Any] = {}
     if is_sqlite:
         connect_args["check_same_thread"] = False
@@ -76,13 +88,20 @@ def create_db_engine(database_url: str) -> Engine:
         # Disable implicit pysqlite BEGIN so our listener can emit BEGIN IMMEDIATE,
         # ensuring write locks are acquired before read-modify-write ledger checks.
         connect_args["isolation_level"] = None
+    elif is_psycopg:
+        # Disable server-side prepared statements for PgBouncer transaction pooling (e.g. Neon).
+        connect_args["prepare_threshold"] = None
 
-    engine = create_engine(
-        database_url,
-        connect_args=connect_args,
-        pool_pre_ping=not is_sqlite,
-        future=True,
-    )
+    engine_kwargs: dict[str, Any] = {
+        "connect_args": connect_args,
+        "pool_pre_ping": not is_sqlite,
+        "future": True,
+    }
+    if not is_sqlite and os.getenv("VERCEL"):
+        engine_kwargs["pool_size"] = 3
+        engine_kwargs["max_overflow"] = 2
+
+    engine = create_engine(database_url, **engine_kwargs)
 
     if is_sqlite:
         @event.listens_for(engine, "connect")
@@ -101,7 +120,9 @@ def create_db_engine(database_url: str) -> Engine:
     return engine
 
 
-DATABASE_URL = os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL)
+DATABASE_URL = _normalize_database_url(
+    os.getenv("DATABASE_URL") or os.getenv("POSTGRES_URL") or DEFAULT_DATABASE_URL
+)
 engine = create_db_engine(DATABASE_URL)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 

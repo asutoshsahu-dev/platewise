@@ -48,11 +48,12 @@ export function Navbar({
                 key={tab.id}
                 type="button"
                 aria-current={active ? 'page' : undefined}
+                data-active={active ? 'true' : 'false'}
                 onClick={() => onSelectTab(tab.id)}
-                className={`pw-press relative inline-flex min-h-[38px] shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium ${
+                className={`pw-press relative inline-flex min-h-[38px] shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full border px-3 text-[13px] ${
                   active
                     ? 'border-emerald-500/25 bg-emerald-500/15 font-semibold text-emerald-800 shadow-xs backdrop-blur-sm hover:bg-emerald-500/20'
-                    : 'border-transparent text-stone-600 hover:bg-stone-100/80 hover:text-stone-900'
+                    : 'border-transparent bg-transparent font-medium text-stone-600 hover:bg-stone-100/80 hover:text-stone-900'
                 }`}
               >
                 <Icon
@@ -63,7 +64,7 @@ export function Navbar({
                 {tab.badge > 0 && (
                   <span
                     key={tab.badge}
-                    className="pw-badge-pop ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full border border-amber-500/25 bg-amber-500/15 px-1.5 text-[10px] font-bold tabular-nums text-amber-800"
+                    className="pw-badge-pop ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full border border-amber-200/80 bg-amber-50 px-1.5 text-[10px] font-bold tabular-nums text-amber-800"
                   >
                     {tab.badge}
                   </span>

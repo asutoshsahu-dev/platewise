@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from ..models import Meal, MealCheckin, MealPreference, User, WasteLog
@@ -68,61 +68,96 @@ def predict_turnout_rate(
     return adjusted, source
 
 
-def _historical_metrics(
-    db: Session, target_meal: Meal, total_students: int
+def _load_past_meal_stats(
+    db: Session,
+    upcoming_meals: Sequence[Meal],
+) -> tuple[
+    dict[tuple[str, int], list[tuple[int, date]]],
+    dict[int, int],
+    dict[int, tuple[int, int]],
+    set[int],
+]:
+    """Batch-load historical meal metrics in 4 flat queries (no N+1 loops)."""
+    past_by_key: dict[tuple[str, int], list[tuple[int, date]]] = {}
+    if not upcoming_meals:
+        return past_by_key, {}, {}, set()
+
+    meal_types = {meal.meal_type for meal in upcoming_meals}
+    max_meal_date = max(meal.meal_date for meal in upcoming_meals)
+    past_rows = db.execute(
+        select(Meal.id, Meal.meal_type, Meal.meal_date)
+        .where(Meal.meal_type.in_(meal_types), Meal.meal_date < max_meal_date)
+        .order_by(Meal.meal_date.desc())
+    ).all()
+
+    past_meal_ids: list[int] = []
+    for meal_id, meal_type, meal_date in past_rows:
+        key = (meal_type, meal_date.weekday())
+        past_by_key.setdefault(key, []).append((meal_id, meal_date))
+        past_meal_ids.append(meal_id)
+
+    if not past_meal_ids:
+        return past_by_key, {}, {}, set()
+
+    checkin_counts: dict[int, int] = {
+        int(row[0]): int(row[1])
+        for row in db.execute(
+            select(MealCheckin.meal_id, func.count(MealCheckin.id))
+            .where(
+                MealCheckin.meal_id.in_(past_meal_ids),
+                MealCheckin.checkin_type.in_(("student", "emergency_walkin", "transfer")),
+            )
+            .group_by(MealCheckin.meal_id)
+        ).all()
+    }
+    pref_stats: dict[int, tuple[int, int]] = {
+        int(row[0]): (int(row[1]), int(row[2] or 0))
+        for row in db.execute(
+            select(
+                MealPreference.meal_id,
+                func.count(MealPreference.id),
+                func.sum(case((MealPreference.status == "skipped", 1), else_=0)),
+            )
+            .where(MealPreference.meal_id.in_(past_meal_ids))
+            .group_by(MealPreference.meal_id)
+        ).all()
+    }
+    waste_meal_ids: set[int] = set(
+        db.execute(
+            select(WasteLog.meal_id)
+            .where(WasteLog.meal_id.in_(past_meal_ids))
+            .distinct()
+        )
+        .scalars()
+        .all()
+    )
+    return past_by_key, checkin_counts, pref_stats, waste_meal_ids
+
+
+def _metrics_from_cache(
+    target_meal: Meal,
+    total_students: int,
+    past_by_key: dict[tuple[str, int], list[tuple[int, date]]],
+    checkin_counts: dict[int, int],
+    pref_stats: dict[int, tuple[int, int]],
+    waste_meal_ids: set[int],
 ) -> tuple[list[float], list[float], list[float]]:
     """Gather up to 4 most recent observed turnout, booked, and no-show ratios."""
     if total_students <= 0:
         return [], [], []
 
-    target_weekday = target_meal.meal_date.weekday()
-    past_meals = (
-        db.execute(
-            select(Meal)
-            .where(
-                Meal.meal_type == target_meal.meal_type,
-                Meal.meal_date < target_meal.meal_date,
-            )
-            .order_by(Meal.meal_date.desc())
-        )
-        .scalars()
-        .all()
-    )
-
     rates: list[float] = []
     no_show_rates: list[float] = []
     booked_rates: list[float] = []
-    for meal in past_meals:
-        if meal.meal_date.weekday() != target_weekday:
+    candidates = past_by_key.get((target_meal.meal_type, target_meal.meal_date.weekday()), ())
+    for past_id, past_date in candidates:
+        if past_date >= target_meal.meal_date:
             continue
 
-        actual_checkins = int(
-            db.execute(
-                select(func.count(MealCheckin.id)).where(
-                    MealCheckin.meal_id == meal.id,
-                    MealCheckin.checkin_type.in_(("student", "emergency_walkin", "transfer")),
-                )
-            ).scalar_one()
-        )
-        skipped_count = int(
-            db.execute(
-                select(func.count(MealPreference.id)).where(
-                    MealPreference.meal_id == meal.id,
-                    MealPreference.status == "skipped",
-                )
-            ).scalar_one()
-        )
-        has_pref = int(
-            db.execute(
-                select(func.count(MealPreference.id)).where(
-                    MealPreference.meal_id == meal.id
-                )
-            ).scalar_one()
-        ) > 0
-        has_waste_log = (
-            db.execute(select(WasteLog.id).where(WasteLog.meal_id == meal.id)).scalar_one_or_none()
-            is not None
-        )
+        actual_checkins = checkin_counts.get(past_id, 0)
+        total_prefs, skipped_count = pref_stats.get(past_id, (0, 0))
+        has_pref = total_prefs > 0
+        has_waste_log = past_id in waste_meal_ids
 
         booked_count = max(0, total_students - skipped_count)
         if actual_checkins > 0 or has_waste_log:
@@ -156,10 +191,17 @@ def forecast_upcoming_meals(
         .scalars()
         .all()
     )
+    past_by_key, checkin_counts, pref_stats, waste_meal_ids = (
+        _load_past_meal_stats(db, upcoming_meals)
+        if total_students > 0 and upcoming_meals
+        else ({}, {}, {}, set())
+    )
 
     results: list[ForecastResult] = []
     for meal in upcoming_meals:
-        history, no_show_rates, booked_rates = _historical_metrics(db, meal, total_students)
+        history, no_show_rates, booked_rates = _metrics_from_cache(
+            meal, total_students, past_by_key, checkin_counts, pref_stats, waste_meal_ids
+        )
         rate, source = predict_turnout_rate(history, meal.day_tag)
         estimated_plates = round(rate * total_students) if total_students > 0 else 0
 

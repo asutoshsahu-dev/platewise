@@ -151,14 +151,14 @@ export function ManagerUsersPage({ token }) {
   }, [users, search]);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
             Accounts &amp; Provisioning
           </h1>
-          <p className="mt-0.5 text-sm text-stone-600">
-            Create Hostel Student and Day Scholar accounts with role-locked access.
+          <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
+            Create role-locked Hostel Student and Day Scholar accounts.
           </p>
         </div>
         <button
@@ -176,14 +176,14 @@ export function ManagerUsersPage({ token }) {
       <form
         onSubmit={handleSubmit}
         noValidate
-        className="mt-5 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs"
+        className="mt-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-xs"
       >
         <h2 className="flex items-center gap-2 text-base font-bold text-stone-900">
           <UserPlus className="h-4 w-4 text-emerald-600" aria-hidden="true" />
           Create Student Account
         </h2>
-        <p className="mt-0.5 text-xs text-stone-500">
-          Public self-signup is disabled. Only accounts provisioned here can sign in.
+        <p className="mt-1.5 text-xs leading-relaxed text-stone-500">
+          Invite-only access — self-signup is disabled.
         </p>
 
         <div className="mt-4">
@@ -369,7 +369,7 @@ export function ManagerUsersPage({ token }) {
                 <button
                   type="button"
                   onClick={() => setForm((p) => ({ ...p, dietPreference: '' }))}
-                  className="pw-press rounded-full border border-rose-500/25 bg-rose-500/12 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-500/20"
+                  className="pw-press rounded-full border border-stone-200/80 bg-white/80 px-3 py-1.5 text-xs font-medium text-stone-700 hover:border-rose-500/35 hover:bg-rose-500/12 hover:text-rose-700"
                 >
                   × Clear
                 </button>

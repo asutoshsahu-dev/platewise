@@ -1,10 +1,12 @@
 # PlateWise
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-platewisemess.vercel.app-059669.svg)](https://platewisemess.vercel.app)
 [![License: MIT](https://img.shields.io/badge/License-MIT-059669.svg)](./LICENSE)
+[![Vercel](https://img.shields.io/badge/Deployed%20on-Vercel%20Services-000000?logo=vercel)](https://platewisemess.vercel.app)
 
-> Production-style Hostel/PG Meal Opt-Out Ledger, Counter QR Anti-Ghosting Scanner, Kitchen Demand Forecaster, Daily Menu Polls, Paid Special Requests, Grievance Escalation & Student Care System.
+> **Live at [platewisemess.vercel.app](https://platewisemess.vercel.app)** — Hostel/PG Meal Opt-Out Ledger, Counter QR Anti-Ghosting Scanner, Day Scholar Canteen QR Pass, Kitchen Demand Forecaster, Daily Menu Polls, Paid Special Requests, Grievance Escalation & Student Care System.
 
-Built with **FastAPI + SQLAlchemy + PostgreSQL/SQLite** on the backend and **React (Vite) + Tailwind CSS v4** on the frontend following the *Fresh Emerald & Warm Stone* design system in [`platewise_design_system.md`](./platewise_design_system.md).
+Built with **FastAPI + SQLAlchemy + Neon PostgreSQL (`psycopg` v3) / SQLite** on the backend and **React (Vite) + Tailwind CSS v4** on the frontend, deployed together on one domain via **Vercel Services (Beta)** in `sin1`, following the *Fresh Emerald & Warm Stone* design system in [`platewise_design_system.md`](./platewise_design_system.md).
 
 ---
 
@@ -23,9 +25,9 @@ Built with **FastAPI + SQLAlchemy + PostgreSQL/SQLite** on the backend and **Rea
 
 ### Kitchen, Guests & Analytics
 - **Guest Meal Passes:** Students spend earned credits to issue single-use guest passes with scannable QR codes (`GP-...`) and can cancel/refund before cutoff.
-- **Counter QR Scanner (Anti-Ghosting):** Webcam scanner (`html5-qrcode`) plus manual fallback returning icon-paired high-contrast banners: `VERIFIED` (green), `OPTED_OUT_BLOCK` (red, with optional emergency walk-in penalty debit), and `DUPLICATE_SCAN` (amber).
-- **Live Kitchen Prep Board & Unresponsive Student Confirmations:** Displays all **4 of today's meal slots** (`Breakfast`, `Lunch`, `Evening Snacks`, `Dinner`) with live **`Confirmed Eating`**, **`Confirmed Skipping`**, **`Not Responded`**, **`Active Guest Passes`**, and **`Plates to Prepare`** counts (`GET /api/manager/today-prep`). For students who have not responded before cutoff (`GET /api/manager/meals/{id}/unresponsive`), managers can send **in-app confirmation alerts** (single or **`Message All Pending`** with 30-min anti-spam cooldown plus ready-to-share `sms:` / `wa.me` text), log **confirmation calls** (`tel:` link), or **Quick Mark (`Eating` / `Skip`)** right from the board while respecting `credit_ledger` rules (`meal_confirmation_nudges`). Students receive a compact 1-line banner & inline bell buttons (`I'm Eating` / `Skip Meal`) to close the loop in 1 tap.
-- **WMA Demand Forecaster, Smart No-Show Buffer & Waste Analytics:** 4-week Weighted Moving Average (`0.40, 0.30, 0.20, 0.10`) over matching `(weekday, meal_type)` sessions with `exam_week` (`0.95`) / `holiday` (`0.60`) factors, `85%` cold-start baseline fallback, and **Smart No-Show Buffer** (analyzes actual QR check-ins vs booked headcount and conservatively recommends trimming ~85% of average no-show rate, capped at `20%`, e.g., `10%` no-shows → cook `8.5%` fewer plates), plus post-meal `cooked_kg`/`leftover_kg` logging and Recharts visualizations.
+- **Counter QR Scanner (Hostel & Canteen, Mobile-Ready):** Live WebRTC camera scanner (`html5-qrcode`) with a React-isolated mount container, responsive `qrbox`, automatic rear-camera `getCameras()` fallback, iOS Safari `playsinline`/`muted`/`autoplay` handling, **`Scan Photo` native camera fallback** (`capture="environment"` + `scanFile`), and manual code/JWT fallback. Supports both **Hostel Meal QR** and **Canteen QR Pass** modes, returning icon-paired high-contrast banners: `VERIFIED` (green), `OPTED_OUT_BLOCK` (red, with optional emergency walk-in penalty debit), and `DUPLICATE_SCAN` (amber).
+- **Live Kitchen Prep Board & Unresponsive Student Confirmations:** Displays all **4 of today's meal slots** (`Breakfast`, `Lunch`, `Evening Snacks`, `Dinner`) with neutral stone meal badges, clear active selection ring (even on closed slots), and live **`Confirmed Eating`**, **`Confirmed Skipping`**, **`Not Responded`**, **`Active Guest Passes`**, and **`Plates to Prepare`** counts (`GET /api/manager/today-prep`). While cutoff is open, managers can send **in-app confirmation alerts** (single or **`Message All Pending`** with 30-min anti-spam cooldown plus ready-to-share `sms:` / `wa.me` text), log **confirmation calls** (`tel:` link), or **Quick Mark (`Eating` / `Skip`)** right from the board (`meal_confirmation_nudges`). Once cutoff passes, unresponsive students collapse cleanly into a compact **`X No-Responses · Cutoff Passed`** accordion. Students receive a compact 1-line banner & inline bell buttons (`I'm Eating` / `Skip Meal`) to close the loop in 1 tap.
+- **Batched WMA Demand Forecaster, Smart No-Show Buffer & Waste Analytics:** 4-week Weighted Moving Average (`0.40, 0.30, 0.20, 0.10`) over matching `(weekday, meal_type)` sessions batched into **6 flat SQL queries** (zero N+1 round trips) with `exam_week` (`0.95`) / `holiday` (`0.60`) factors, `85%` cold-start baseline fallback, and **Smart No-Show Buffer** (analyzes actual QR check-ins vs booked headcount and conservatively recommends trimming ~85% of average no-show rate, capped at `20%`), plus post-meal `cooked_kg`/`leftover_kg` logging and Recharts visualizations.
 - **No-Show Rescue Suite (Zero Fines):**
   - **Last-Minute Meal Transfer (`Transfer My Meal`):** Post-cutoff (before serving ends), booked `Eating` students can pass their meal plate to a friend (`student` email) with zero refund/debit (`MT-...` single-use QR pass). The sender's original QR is blocked (`OPTED_OUT_BLOCK`), recipients get a notification and scannable pass in `My QR`, and unused active transfers can be cancelled before serving ends.
   - **Surplus Pool & Staff/NGO Alerts (Last 30 Mins):** `Prep Board` tracks live `unclaimed_plates` (`plates_to_cook - checked_in_count`) and highlights the last 30 mins of serving. Managers send alerts to hostel guards/housekeeping staff or local food-rescue volunteers (e.g. Robin Hood Army), track `alerted` → `claimed` → `distributed`, and copy a ready-to-share WhatsApp/SMS rescue message.
@@ -59,15 +61,22 @@ Built with **FastAPI + SQLAlchemy + PostgreSQL/SQLite** on the backend and **Rea
   - **Emergency Doctor & Food-Related Care Guide (`GET /api/welfare/medical-guide`):** Manager-editable **Campus Emergency Doctor** name/phone/email and infirmary location (`escalation_settings`, zero fake defaults), verified 24×7 India/Odisha helplines (`108` Ambulance, `112` Emergency, `104` Odisha Health Helpline), food-poisoning red-flag signs, and non-prescription supportive-care cards (ORS/hydration, acidity, mild cramps, nausea, food allergy warning) with clear medical disclaimers.
   - Displays Charter rules `PW-01`–`PW-04` and manager **Skip-Reason Insights**.
 
+- **Design System, Motion & Color Discipline:**
+  - *Fresh Emerald & Warm Stone* palette (`platewise_design_system.md`) with calm neutral stone meal-type badges (`BREAKFAST`, `LUNCH`, `EVENING SNACKS`, `DINNER`), single-line Poll card headers (with dynamic live/closed subtitles and distinct `Your vote` vs `Leading` pills), neutral stone dish price pills, airy spacing (`py-8`, `space-y-6`, `p-5`/`p-6`), and concise 1-line micro-copy (≤ 10–12 words).
+  - **Hover-Only Semantic Action Colors:** Secondary action buttons (**Sign out**, Cancel, Decline, Follow Up, Escalate, Transfer, My Meal QR, `Start Camera`, `Scan Photo`, etc.) stay calm neutral stone at rest and reveal rose / emerald / amber / blue strictly on hover according to their action, keeping solid emerald focused on primary form submit CTAs and active state pills.
+  - **GPU-Only Micro-Interactions:** Snappy `cubic-bezier(0.22, 1, 0.36, 1)` curves, tactile `.pw-press` feedback, sliding segmented pill indicators, CSS grid-row accordions (`Collapsible`), animated modal/popover/toast presence, pulsing skeleton loaders (`Skeletons`), scan outcome feedback, value-change pulse rings, and global `@media (prefers-reduced-motion: reduce)` support.
+
 ---
 
 ## Architecture Overview
 
 ```mermaid
 flowchart LR
-    UI["React + Vite + Tailwind CSS v4 (frontend/)"] -->|/api proxy / JSON + Bearer JWT| API["FastAPI App (backend/app/)"]
-    API --> SVC["Services: ledger · checkin · forecast · polls · special_requests · complaints · welfare · notifications"]
-    SVC --> DB[("PostgreSQL (prod) / SQLite WAL (local & tests)")]
+    U["Browser / Mobile (HTTPS)"] --> V["Vercel Services (Beta) · platewisemess.vercel.app"]
+    V -->|"/ (SPA fallback)"| UI["React + Vite + Tailwind CSS v4 (frontend/)"]
+    V -->|"/api/* & /health (sin1)"| API["FastAPI App (backend/app/)"]
+    API --> SVC["Services: ledger · checkin · forecast · polls · canteen · pdf_reports · complaints · welfare"]
+    SVC --> DB[("Neon Postgres (sin1, psycopg v3) / SQLite WAL (local)")]
     UI -.->|External Escalation| FSCW["FS&CW Odisha Portal (food.odisha.gov.in)"]
 ```
 
@@ -81,11 +90,12 @@ platewise/
 ├── LICENSE                            # MIT License
 ├── PLATEWISE.md                       # Initial product & schema blueprint
 ├── platewise_design_system.md         # Fresh Emerald & Warm Stone design tokens
+├── vercel.json                        # Vercel Services config (frontend + backend, sin1)
 ├── .gitignore
 ├── backend/
 │   ├── app/
-│   │   ├── main.py                    # FastAPI app, CORS, router mounts
-│   │   ├── database.py                # Engine/session factory, UTCDateTime, SQLite WAL
+│   │   ├── main.py                    # FastAPI app, CORS, router mounts (serverless-safe lifespan)
+│   │   ├── database.py                # psycopg v3 URL normalization, PgBouncer pool, UTCDateTime, SQLite WAL
 │   │   ├── models.py                  # 22 SQLAlchemy ORM tables + immutability guards
 │   │   ├── schedules.py               # Canonical IST hostel meal & poll windows
 │   │   ├── schemas.py                 # Pydantic v2 schemas & paise formatting helpers
@@ -94,7 +104,7 @@ platewise/
 │   │   │   ├── ledger.py              # ACID opt-out, skip reasons, guest passes
 │   │   │   ├── confirmations.py       # Today live headcounts, nudges, quick mark
 │   │   │   ├── checkin.py             # QR verification, duplicate guard, walk-in penalty
-│   │   │   ├── forecast.py            # WMA demand predictor with cold-start safety
+│   │   │   ├── forecast.py            # Batched 6-query WMA demand predictor & no-show buffer
 │   │   │   ├── notifications.py       # Atomic single-user & role broadcast helpers
 │   │   │   ├── polls.py               # Daily polls, voting, tie-break & winner sync
 │   │   │   ├── special_requests.py    # Approval, wallet payment, prepare/refund flow
@@ -123,11 +133,20 @@ platewise/
     ├── src/
     │   ├── api.js
     │   ├── format.js
-    │   ├── context/AuthContext.jsx
+    │   ├── context/
+    │   │   ├── AuthContext.jsx
+    │   │   └── ToastContext.jsx
+    │   ├── hooks/
+    │   │   ├── useAnimatedPresence.js
+    │   │   └── useValueChangeFlash.js
     │   ├── components/
     │   │   ├── Navbar.jsx
     │   │   ├── MobileBottomNav.jsx
     │   │   ├── NotificationBell.jsx
+    │   │   ├── GlassControls.jsx
+    │   │   ├── Collapsible.jsx
+    │   │   ├── ModalShell.jsx
+    │   │   ├── Skeletons.jsx
     │   │   ├── PasswordInput.jsx
     │   │   ├── AccountModal.jsx
     │   │   ├── MealCard.jsx
@@ -256,16 +275,22 @@ npm run build --prefix frontend
 
 Latest verified results:
 - `pytest`: **`33 passed, 1 warning`** (upstream Starlette `httpx`/`httpx2` deprecation warning in `TestClient`)
-- `ruff check --ignore B008`: **`All checks passed!`**
-- `vite build`: **`dist/` built cleanly**
+- `vite build`: **`dist/` built cleanly with 0 errors** (`dist/assets/index-E3YpByW_.css 69.75 kB`, `dist/assets/index-BCeF7plO.js 1,314.38 kB`)
+- Live production verification on **`https://platewisemess.vercel.app`**: `0` console errors, `0` HTTP `>= 400` responses, `forecast?days=7` ~`306ms` (`sin1` co-located with Neon Postgres), desktop (`1280×800`) and mobile (`390×844`) verified across all roles
 
 ---
 
-## Free Deployment Setup
+## Live Production Deployment
 
-- **Database:** Neon or Supabase (free PostgreSQL — avoid local SQLite on ephemeral hosts)
-- **Backend:** Render Web Service (`uvicorn app.main:app --host 0.0.0.0 --port $PORT`, set `DATABASE_URL`, `PLATEWISE_SECRET_KEY`, and `CORS_ORIGINS`)
-- **Frontend:** Vercel or Netlify (build `frontend/`, set `VITE_API_BASE_URL` to your Render API URL)
+PlateWise is deployed live as a single unified project using **Vercel Services** *(in Beta on all plans)* via [`vercel.json`](./vercel.json):
+
+- **Live URL:** [https://platewisemess.vercel.app](https://platewisemess.vercel.app)
+- **Services & Routing:**
+  - `backend` (`root: "backend"`, `entrypoint: "app.main:app"`, region **`sin1`**) serves `/api/(.*)` and `/health`.
+  - `frontend` (`root: "frontend"`, Vite build `dist/`) serves `/(.*)` with SPA fallback to `/index.html`.
+- **Database:** **Neon Postgres** (`sin1`, free plan) connected via pooled `DATABASE_URL`. [`backend/app/database.py`](./backend/app/database.py) normalizes `postgres://` / `postgresql://` URLs to `postgresql+psycopg://`, passes `prepare_threshold=None` for PgBouncer transaction pooling, and applies conservative serverless pool limits (`pool_size=3, max_overflow=2`) when `VERCEL` is set.
+- **Production Environment Variables:** `DATABASE_URL` (connected from Neon), `PLATEWISE_SECRET_KEY` (Secret — persistent across cold starts), and `ALLOW_MANAGER_REGISTRATION=false`.
+- **Database Seeding:** Run `python backend/seed.py` once with `DATABASE_URL` pointing to your Neon Postgres instance (idempotent — safe to re-run).
 
 ---
 

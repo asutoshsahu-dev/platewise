@@ -17,6 +17,7 @@ import {
   SEMANTIC_GREEN_BTN_CLS,
   SEMANTIC_RED_BTN_CLS,
 } from './GlassControls';
+import { Collapsible } from './Collapsible';
 import {
   COMPLAINT_CATEGORY_LABELS,
   COMPLAINT_STATUS_META,
@@ -38,7 +39,7 @@ function statusBadgeClasses(tone) {
 }
 
 const BLUE_ACTION_BTN_CLS =
-  'pw-press rounded-full border border-blue-500/25 bg-blue-500/12 text-blue-800 backdrop-blur-sm hover:bg-blue-500/20 disabled:cursor-not-allowed disabled:opacity-50';
+  'pw-press rounded-full border border-stone-200/80 bg-white/80 text-stone-700 backdrop-blur-md hover:border-blue-500/35 hover:bg-blue-500/12 hover:text-blue-800 focus-visible:border-blue-500/40 focus-visible:text-blue-800 disabled:cursor-not-allowed disabled:opacity-50';
 
 export function ComplaintCard({
   complaint,
@@ -50,7 +51,6 @@ export function ComplaintCard({
   onEscalate,
 }) {
   const [responseText, setResponseText] = useState(complaint.manager_response || '');
-  const [escalationNote, setEscalationNote] = useState('');
   const [followUpOpen, setFollowUpOpen] = useState(false);
   const [followUpNote, setFollowUpNote] = useState('');
   const [copied, setCopied] = useState(false);
@@ -107,7 +107,7 @@ export function ComplaintCard({
 
   return (
     <article
-      className={`rounded-2xl border bg-white p-5 shadow-xs ${
+      className={`rounded-2xl border bg-white p-5 shadow-xs sm:p-6 ${
         isOverdue && !isResolved
           ? 'border-rose-300 ring-1 ring-rose-500/15'
           : 'border-stone-200'
@@ -207,10 +207,10 @@ export function ComplaintCard({
 
       {/* Student Controls: Confirm Resolution / Follow Up + Optional Escalation */}
       {!isManager && !isResolved && (
-        <div className="mt-4 space-y-3 border-t border-stone-100 pt-4">
-          <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/60 p-3">
-            <p className="text-xs font-medium text-emerald-900">
-              Only you can mark this issue as Resolved once the fix is verified.
+        <div className="mt-5 space-y-4 border-t border-stone-100 pt-5">
+          <div className="rounded-xl border border-stone-200/80 bg-stone-50 p-4">
+            <p className="text-xs font-medium leading-relaxed text-stone-700">
+              Verify the fix before marking Resolved.
             </p>
             <div className="mt-2.5 flex flex-wrap gap-2">
               <button
@@ -225,43 +225,39 @@ export function ComplaintCard({
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => setFollowUpOpen((v) => !v)}
+                aria-expanded={followUpOpen}
+                onClick={() => {
+                  setLocalError('');
+                  setFollowUpOpen((v) => !v);
+                }}
                 className={`inline-flex min-h-[38px] items-center gap-1.5 px-4 text-xs font-semibold ${SEMANTIC_AMBER_BTN_CLS}`}
               >
                 <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
                 Not Resolved / Follow Up
               </button>
             </div>
-            {followUpOpen && (
-              <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
+            <Collapsible open={followUpOpen}>
+              <div className="mt-2.5 flex flex-col gap-2 pt-0.5 sm:flex-row">
                 <input
                   type="text"
-                  aria-label={`Follow-up note for complaint ${complaint.id}`}
+                  aria-label={`Follow-up or escalation note for complaint ${complaint.id}`}
                   value={followUpNote}
                   onChange={(e) => setFollowUpNote(e.target.value)}
-                  placeholder="Explain what still needs fixing..."
-                  className="min-h-[38px] flex-1 rounded-xl border border-stone-200 bg-white px-3 text-xs text-stone-900"
+                  placeholder="Optional note when escalating or explaining what still needs fixing..."
+                  className="min-h-[40px] flex-1 rounded-xl border border-stone-200 bg-white px-3 text-xs text-stone-900"
                 />
                 <button
                   type="button"
                   disabled={busy}
                   onClick={handleFollowUpSubmit}
-                  className={`min-h-[38px] px-4 text-xs font-semibold ${SEMANTIC_AMBER_BTN_CLS}`}
+                  className={`min-h-[40px] shrink-0 whitespace-nowrap px-4 text-xs font-semibold ${SEMANTIC_AMBER_BTN_CLS}`}
                 >
-                  Send Follow-Up
+                  Submit Follow-Up
                 </button>
               </div>
-            )}
+            </Collapsible>
           </div>
 
-          <input
-            aria-label={`Escalation note for complaint ${complaint.id}`}
-            type="text"
-            value={escalationNote}
-            onChange={(e) => setEscalationNote(e.target.value)}
-            placeholder="Optional note when escalating to Chief Warden / FS&CW..."
-            className="min-h-[42px] w-full rounded-xl border border-stone-200 px-3 text-sm"
-          />
           <div className="flex flex-wrap gap-2">
             {complaint.status !== 'escalated_fscw' && (
               <button
@@ -270,7 +266,7 @@ export function ComplaintCard({
                 onClick={() =>
                   onEscalate(complaint.id, {
                     target: 'warden',
-                    note: escalationNote.trim() || null,
+                    note: followUpNote.trim() || null,
                   })
                 }
                 className={`min-h-[38px] px-3.5 text-xs font-semibold ${SEMANTIC_RED_BTN_CLS}`}
@@ -302,7 +298,7 @@ export function ComplaintCard({
               onClick={() =>
                 onEscalate(complaint.id, {
                   target: 'fscw',
-                  note: escalationNote.trim() || null,
+                  note: followUpNote.trim() || null,
                 })
               }
               className={`min-h-[38px] px-3.5 text-xs font-semibold ${SEMANTIC_RED_BTN_CLS}`}
@@ -354,7 +350,7 @@ export function ComplaintCard({
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] text-stone-500">
-              Only the student can click Confirm &amp; Resolve.
+              Only students can mark Resolved.
             </span>
             <div className="flex flex-wrap gap-2">
               <button

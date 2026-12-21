@@ -5,6 +5,7 @@ import {
   Camera,
   CameraOff,
   CheckCircle2,
+  ImagePlus,
   QrCode,
   ScanLine,
   XOctagon,
@@ -37,12 +38,15 @@ export function CounterScanner({ token, initialMealId }) {
   const [canteenNote, setCanteenNote] = useState('');
   const [canteenLedger, setCanteenLedger] = useState([]);
   const [cameraActive, setCameraActive] = useState(false);
+  const [cameraStarting, setCameraStarting] = useState(false);
   const [cameraError, setCameraError] = useState('');
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [result, setResult] = useState(null);
   const [scanSeq, setScanSeq] = useState(0);
   const [walkinBusy, setWalkinBusy] = useState(false);
   const scannerRef = useRef(null);
+  const fileInputRef = useRef(null);
   const lastScanRef = useRef({ code: '', ts: 0 });
   const modeRef = useRef(scanMode);
   const amountRef = useRef(canteenAmount);
@@ -158,35 +162,133 @@ export function CounterScanner({ token, initialMealId }) {
   );
 
   const startCamera = async () => {
+    if (cameraStarting || cameraActive) return;
     setCameraError('');
-    try {
-      const html5Qr = new Html5Qrcode(SCANNER_REGION_ID);
+
+    if (typeof window !== 'undefined' && !window.isSecureContext) {
+      setCameraError('Camera requires HTTPS. Use Scan Photo or paste code below.');
+      return;
+    }
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      setCameraError('Live camera unavailable in this browser. Use Scan Photo or paste code below.');
+      return;
+    }
+
+    setCameraStarting(true);
+    await stopCamera();
+
+    const scanConfig = {
+      fps: 10,
+      qrbox: (viewfinderWidth, viewfinderHeight) => {
+        const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
+        const size = Math.max(120, Math.min(240, Math.floor(minEdge * 0.7)));
+        return { width: size, height: size };
+      },
+      aspectRatio: 1.0,
+    };
+
+    const onDecode = (decodedText) => {
+      const now = Date.now();
+      if (decodedText === lastScanRef.current.code && now - lastScanRef.current.ts < 3000) {
+        return;
+      }
+      lastScanRef.current = { code: decodedText, ts: now };
+      void verifyPayload(decodedText);
+    };
+
+    const onMiss = () => {
+      // Suppress continuous per-frame decode misses.
+    };
+
+    let html5Qr = null;
+    const attemptStart = async (cameraIdOrConfig) => {
+      if (html5Qr) {
+        try {
+          if (html5Qr.isScanning) await html5Qr.stop();
+          html5Qr.clear();
+        } catch {
+          // Ignore cleanup errors before retry.
+        }
+      }
+      html5Qr = new Html5Qrcode(SCANNER_REGION_ID);
       scannerRef.current = html5Qr;
-      await html5Qr.start(
-        { facingMode: 'environment' },
-        { fps: 10, qrbox: { width: 240, height: 240 } },
-        (decodedText) => {
-          const now = Date.now();
-          if (
-            decodedText === lastScanRef.current.code &&
-            now - lastScanRef.current.ts < 3000
-          ) {
-            return;
-          }
-          lastScanRef.current = { code: decodedText, ts: now };
-          void verifyPayload(decodedText);
-        },
-        () => {
-          // Suppress continuous per-frame decode misses.
-        },
-      );
+      await html5Qr.start(cameraIdOrConfig, scanConfig, onDecode, onMiss);
+    };
+
+    try {
+      try {
+        await attemptStart({ facingMode: 'environment' });
+      } catch (firstErr) {
+        const errName = firstErr?.name || '';
+        const errText = String(firstErr?.message || firstErr || '');
+        if (errName === 'NotAllowedError' || /permission|denied/i.test(errText)) {
+          throw firstErr;
+        }
+        const cameras = await Html5Qrcode.getCameras().catch(() => []);
+        if (!cameras || cameras.length === 0) {
+          throw firstErr;
+        }
+        const preferred =
+          cameras.find((c) => /back|rear|environment/i.test(c.label || '')) ||
+          cameras[cameras.length - 1];
+        await attemptStart(preferred.id);
+      }
+
+      // iOS Safari requires playsinline + muted + autoplay on injected <video>.
+      const container = document.getElementById(SCANNER_REGION_ID);
+      const videoEl = container?.querySelector('video');
+      if (videoEl) {
+        videoEl.setAttribute('playsinline', 'true');
+        videoEl.setAttribute('webkit-playsinline', 'true');
+        videoEl.setAttribute('muted', 'true');
+        videoEl.muted = true;
+        videoEl.autoplay = true;
+        videoEl.play?.().catch(() => {});
+      }
       setCameraActive(true);
     } catch (err) {
+      if (html5Qr) {
+        try {
+          if (html5Qr.isScanning) await html5Qr.stop();
+          html5Qr.clear();
+        } catch {
+          // Ignore cleanup errors.
+        }
+      }
       scannerRef.current = null;
       setCameraActive(false);
-      setCameraError(
-        err?.message || 'Camera unavailable. Use the manual code input below to verify.',
-      );
+      const errName = err?.name || '';
+      const errText = String(err?.message || err || '');
+      if (errName === 'NotAllowedError' || /permission|denied/i.test(errText)) {
+        setCameraError('Camera permission denied. Allow access in browser settings or use Scan Photo.');
+      } else if (errName === 'NotReadableError' || /in use|readable/i.test(errText)) {
+        setCameraError('Camera is busy in another app. Close it and retry, or use Scan Photo.');
+      } else if (errName === 'NotFoundError' || /no camera|device not found/i.test(errText)) {
+        setCameraError('No camera found. Use Scan Photo or paste the code below.');
+      } else {
+        setCameraError(errText || 'Camera unavailable. Use Scan Photo or paste the code below.');
+      }
+    } finally {
+      setCameraStarting(false);
+    }
+  };
+
+  const handleScanPhoto = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setCameraError('');
+    setPhotoBusy(true);
+    await stopCamera();
+    try {
+      const fileScanner = new Html5Qrcode(SCANNER_REGION_ID);
+      const decodedText = await fileScanner.scanFile(file, false);
+      fileScanner.clear();
+      await verifyPayload(decodedText);
+    } catch {
+      setCameraError('No QR code found in that image. Try a clearer photo or paste code below.');
+    } finally {
+      setPhotoBusy(false);
     }
   };
 
@@ -223,16 +325,16 @@ export function CounterScanner({ token, initialMealId }) {
   const selectedMeal = meals.find((m) => String(m.id) === String(mealId));
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
             Counter QR Scanner
           </h1>
-          <p className="mt-0.5 text-sm text-stone-600">
+          <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
             {scanMode === 'canteen'
-              ? 'Charge Day Scholar Canteen QR Passes and shared CS- codes.'
-              : 'Blocks ghost opt-outs and duplicate plates in real time.'}
+              ? 'Scan Day Scholar passes or CS- codes.'
+              : 'Verify plates and block duplicate scans.'}
           </p>
         </div>
         <GlassSegmented
@@ -369,45 +471,70 @@ export function CounterScanner({ token, initialMealId }) {
         </section>
       )}
 
-      <section className="mt-5 rounded-2xl border border-stone-800 bg-stone-950 p-4 text-stone-50 shadow-xs">
+      <section className="mt-6 rounded-2xl border border-stone-800 bg-stone-950 p-5 text-stone-50 shadow-xs">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <p className="flex items-center gap-2 text-sm font-medium text-stone-200">
             <ScanLine className="h-4 w-4 text-emerald-400" aria-hidden="true" />
             Camera Scanner
           </p>
-          <button
-            type="button"
-            onClick={cameraActive ? stopCamera : startCamera}
-            className={`pw-press inline-flex min-h-[40px] items-center gap-2 rounded-full border px-4 text-xs font-semibold backdrop-blur-sm ${
-              cameraActive
-                ? 'border-rose-400/40 bg-rose-500/20 text-rose-200 hover:bg-rose-500/30'
-                : 'border-emerald-400/40 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
-            }`}
-          >
-            {cameraActive ? (
-              <>
-                <CameraOff className="h-4 w-4" aria-hidden="true" />
-                Stop Camera
-              </>
-            ) : (
-              <>
-                <Camera className="h-4 w-4" aria-hidden="true" />
-                Start Camera
-              </>
-            )}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              aria-label="Scan QR from photo"
+              onChange={handleScanPhoto}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={photoBusy || cameraStarting}
+              onClick={() => fileInputRef.current?.click()}
+              className="pw-press inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-stone-700 bg-stone-800/80 px-3.5 text-xs font-semibold text-stone-200 backdrop-blur-sm hover:border-emerald-400/50 hover:bg-emerald-500/20 hover:text-emerald-200 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <ImagePlus className="h-4 w-4" aria-hidden="true" />
+              {photoBusy ? 'Reading...' : 'Scan Photo'}
+            </button>
+            <button
+              type="button"
+              disabled={cameraStarting || photoBusy}
+              onClick={cameraActive ? stopCamera : startCamera}
+              className={`pw-press inline-flex min-h-[40px] items-center gap-2 rounded-full border border-stone-700 bg-stone-800/80 px-4 text-xs font-semibold text-stone-200 backdrop-blur-sm disabled:cursor-not-allowed disabled:opacity-50 ${
+                cameraActive
+                  ? 'hover:border-rose-400/50 hover:bg-rose-500/20 hover:text-rose-200'
+                  : 'hover:border-emerald-400/50 hover:bg-emerald-500/20 hover:text-emerald-200'
+              }`}
+            >
+              {cameraActive ? (
+                <>
+                  <CameraOff className="h-4 w-4" aria-hidden="true" />
+                  Stop Camera
+                </>
+              ) : (
+                <>
+                  <Camera className="h-4 w-4" aria-hidden="true" />
+                  {cameraStarting ? 'Starting...' : 'Start Camera'}
+                </>
+              )}
+            </button>
+          </div>
         </div>
 
-        <div
-          id={SCANNER_REGION_ID}
-          className="flex min-h-[220px] items-center justify-center overflow-hidden rounded-xl border border-stone-800 bg-stone-900"
-        >
+        {/* Keep #platewise-qr-reader completely empty of React children so html5-qrcode can mutate/clear it safely. */}
+        <div className="relative min-h-[260px] overflow-hidden rounded-xl border border-stone-800 bg-stone-900">
+          <div
+            id={SCANNER_REGION_ID}
+            className="min-h-[260px] w-full [&_video]:h-full [&_video]:min-h-[260px] [&_video]:w-full [&_video]:object-cover"
+          />
           {!cameraActive && (
-            <p className="px-4 text-center text-sm text-stone-400">
-              {scanMode === 'canteen'
-                ? 'Start the camera to scan a Day Scholar QR or CS- shared code, or paste below.'
-                : 'Click “Start Camera” to scan a student QR or guest pass, or paste the code below.'}
-            </p>
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-5 text-center">
+              <p className="text-sm leading-relaxed text-stone-400">
+                {cameraStarting
+                  ? 'Requesting camera access...'
+                  : 'Start camera, scan a photo, or paste code below.'}
+              </p>
+            </div>
           )}
         </div>
 

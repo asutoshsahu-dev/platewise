@@ -2,12 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { CalendarDays, Plus, Save } from 'lucide-react';
 import { api } from '../api';
 import { GlassChips, SEMANTIC_GREEN_SUBMIT_CLS } from '../components/GlassControls';
+import { MealSlotBadge } from '../components/MealCard';
 import { MenuSkeleton } from '../components/Skeletons';
 import { useToast } from '../context/ToastContext';
 import {
   FALLBACK_STANDARD_SCHEDULES,
   formatIstTime,
-  formatMealType,
   formatRupeesFromPaise,
   getIstDateStr,
   getMealFormDefaults,
@@ -131,18 +131,18 @@ export function MenuManagerPage({ token }) {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">Menu Manager</h1>
-      <p className="mt-0.5 text-sm text-stone-600">
-        Manage 7-day menus, prices, and forecast flags.
+      <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
+        Manage 7-day menus, prices, and tags.
       </p>
 
       <form
         onSubmit={handleCreate}
-        className="mt-6 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs"
+        className="mt-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-xs transition-colors duration-200 hover:border-stone-300"
       >
         <h2 className="flex items-center gap-2 text-lg font-semibold text-stone-900">
-          <Plus className="h-5 w-5 text-emerald-600" aria-hidden="true" />
+          <Plus className="h-5 w-5 text-stone-500" aria-hidden="true" />
           Add Meal to Schedule
         </h2>
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -156,7 +156,7 @@ export function MenuManagerPage({ token }) {
               required
               value={form.mealDate}
               onChange={(e) => applyStandardSlot(e.target.value, form.mealType)}
-              className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm transition-colors duration-150 hover:border-stone-300"
             />
           </div>
           <div className="sm:col-span-2 lg:col-span-2">
@@ -184,7 +184,7 @@ export function MenuManagerPage({ token }) {
               required
               value={form.creditRupees}
               onChange={(e) => setForm((p) => ({ ...p, creditRupees: e.target.value }))}
-              className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm tabular-nums"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm tabular-nums transition-colors duration-150 hover:border-stone-300"
             />
           </div>
           <div>
@@ -197,7 +197,7 @@ export function MenuManagerPage({ token }) {
               required
               value={form.guestRupees}
               onChange={(e) => setForm((p) => ({ ...p, guestRupees: e.target.value }))}
-              className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm tabular-nums"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm tabular-nums transition-colors duration-150 hover:border-stone-300"
             />
           </div>
           <div>
@@ -210,7 +210,7 @@ export function MenuManagerPage({ token }) {
               required
               value={form.cutoffTime}
               onChange={(e) => setForm((p) => ({ ...p, cutoffTime: e.target.value }))}
-              className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm transition-colors duration-150 hover:border-stone-300"
             />
           </div>
           <div>
@@ -223,7 +223,7 @@ export function MenuManagerPage({ token }) {
               required
               value={form.startsTime}
               onChange={(e) => setForm((p) => ({ ...p, startsTime: e.target.value }))}
-              className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm transition-colors duration-150 hover:border-stone-300"
             />
           </div>
           <div>
@@ -236,7 +236,7 @@ export function MenuManagerPage({ token }) {
               required
               value={form.endsTime}
               onChange={(e) => setForm((p) => ({ ...p, endsTime: e.target.value }))}
-              className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm transition-colors duration-150 hover:border-stone-300"
             />
           </div>
           <div className="sm:col-span-2 lg:col-span-2">
@@ -266,7 +266,7 @@ export function MenuManagerPage({ token }) {
             placeholder="e.g. Veg · Non-Veg · Eggetarian · Jain"
             value={form.dietaryOptions}
             onChange={(e) => setForm((p) => ({ ...p, dietaryOptions: e.target.value }))}
-            className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
+            className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm transition-colors duration-150 hover:border-stone-300"
           />
         </div>
 
@@ -278,7 +278,7 @@ export function MenuManagerPage({ token }) {
             placeholder="Paneer Butter Masala, Dal Tadka, 4 Roti, Jeera Rice"
             value={form.menuItems}
             onChange={(e) => setForm((p) => ({ ...p, menuItems: e.target.value }))}
-            className="min-h-[44px] flex-1 rounded-xl border border-stone-200 px-3 text-sm"
+            className="min-h-[44px] flex-1 rounded-xl border border-stone-200 px-3 text-sm transition-colors duration-150 hover:border-stone-300"
           />
           <button
             type="submit"
@@ -306,7 +306,7 @@ export function MenuManagerPage({ token }) {
             >
               <div className="flex items-center justify-between border-b border-stone-200 bg-stone-50 px-4 py-3">
                 <h2 className="pw-heading flex items-center gap-2 text-base font-bold text-stone-900">
-                  <CalendarDays className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                  <CalendarDays className="h-4 w-4 text-stone-500" aria-hidden="true" />
                   {group.heading}
                 </h2>
                 <span className="rounded-full border border-stone-200 bg-white px-2.5 py-0.5 text-xs font-medium tabular-nums text-stone-600">
@@ -321,9 +321,7 @@ export function MenuManagerPage({ token }) {
                     className="rounded-xl border border-stone-200 bg-stone-50/40 p-4"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-sm font-bold uppercase tracking-wider text-emerald-800">
-                        {formatMealType(m.meal_type)}
-                      </h3>
+                      <MealSlotBadge mealType={m.meal_type} compact />
                       <span className="text-xs font-semibold tabular-nums text-stone-700">
                         {formatRupeesFromPaise(m.credit_value_paise)} /{' '}
                         {formatRupeesFromPaise(m.guest_price_paise)}
@@ -342,7 +340,7 @@ export function MenuManagerPage({ token }) {
                       {m.meal_type === 'breakfast' ? ' (prev night)' : ''}
                     </p>
                     {m.dietary_options && (
-                      <p className="mt-1 text-xs font-medium text-emerald-700">
+                      <p className="mt-1 text-xs font-medium text-stone-600">
                         Options: {m.dietary_options}
                       </p>
                     )}

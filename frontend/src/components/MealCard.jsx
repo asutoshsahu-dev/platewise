@@ -21,20 +21,31 @@ import {
 import { DayTagBadge } from './StatusPill';
 
 export function MealSlotBadge({ mealType, muted = false, compact = false }) {
-  const styles = {
-    breakfast: { Icon: Sunrise, cls: 'border-amber-500/25 bg-amber-500/12 text-amber-800' },
-    lunch: { Icon: Sun, cls: 'border-emerald-500/25 bg-emerald-500/12 text-emerald-800' },
-    snacks: { Icon: Coffee, cls: 'border-stone-200/80 bg-stone-900/[0.06] text-stone-700' },
-    dinner: { Icon: Moon, cls: 'border-stone-900 bg-stone-900/90 text-white' },
+  const icons = {
+    breakfast: Sunrise,
+    lunch: Sun,
+    snacks: Coffee,
+    dinner: Moon,
   };
-  const { Icon, cls } = styles[mealType] || styles.lunch;
+  const Icon = icons[mealType] || Sun;
   return (
     <span
-      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full border font-bold uppercase tracking-wider backdrop-blur-sm ${
-        compact ? 'gap-1 px-2.5 py-0.5 text-[10px]' : 'gap-1.5 px-3 py-1 text-[11px]'
-      } ${muted ? SEMANTIC_EXPIRED_CLS : cls}`}
+      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full border font-bold uppercase ${
+        compact
+          ? 'gap-1 px-2 py-0.5 text-[10px] tracking-wide'
+          : 'gap-1.5 px-2.5 py-0.5 text-[11px] tracking-wider'
+      } ${
+        muted
+          ? 'border-stone-200/70 bg-stone-100/70 text-stone-400'
+          : 'border-stone-200/80 bg-stone-100 text-stone-700'
+      }`}
     >
-      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+      <Icon
+        className={`${compact ? 'h-3 w-3' : 'h-3.5 w-3.5'} shrink-0 ${
+          muted ? 'text-stone-400' : 'text-stone-500'
+        }`}
+        aria-hidden="true"
+      />
       {formatMealType(mealType)}
     </span>
   );
@@ -159,7 +170,7 @@ export function MealCard({
 
   return (
     <article
-      className={`flex h-full flex-col rounded-2xl border p-5 shadow-xs ${
+      className={`flex h-full flex-col rounded-2xl border p-5 shadow-xs sm:p-6 ${
         locked
           ? 'border-stone-200/80 bg-stone-50/70'
           : isEating
@@ -197,17 +208,17 @@ export function MealCard({
       {meal.dietary_options && (
         <p
           className={`mt-0.5 text-xs font-medium ${
-            locked ? 'text-stone-400' : 'text-emerald-700'
+            locked ? 'text-stone-400' : 'text-stone-600'
           }`}
         >
           Options: {meal.dietary_options}
         </p>
       )}
 
-      <p className={`mt-2 flex-1 text-sm leading-relaxed ${locked ? 'text-stone-400' : 'text-stone-600'}`}>
+      <p className={`mt-2.5 flex-1 text-sm leading-relaxed ${locked ? 'text-stone-400' : 'text-stone-600'}`}>
         {meal.menu_items}
       </p>
-      <p className={`mt-1.5 text-xs ${locked ? 'text-stone-400' : 'text-stone-500'}`}>
+      <p className={`mt-2 text-xs ${locked ? 'text-stone-400' : 'text-stone-500'}`}>
         Cutoff:{' '}
         <span className={`font-medium tabular-nums ${locked ? 'text-stone-400' : 'text-stone-700'}`}>
           {formatIstTime(meal.cutoff_at)} IST
@@ -271,10 +282,9 @@ export function MealCard({
             })}
           </div>
           <Collapsible open={reason === 'unwell_sick'}>
-            <p className="mt-2 flex items-start gap-1.5 rounded-2xl border border-amber-500/25 bg-amber-500/12 px-2.5 py-2 text-[11px] font-medium text-amber-800 backdrop-blur-sm">
+            <p className="mt-2.5 flex items-start gap-1.5 rounded-2xl border border-amber-500/25 bg-amber-500/12 px-3 py-2 text-[11px] font-medium leading-relaxed text-amber-800 backdrop-blur-sm">
               <HeartPulse className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              Manager alerted for wellbeing check. Use Complaints → Missed Meal &amp; Care for light
-              food or infirmary referral.
+              Manager alerted. Use Care for light food or infirmary help.
             </p>
           </Collapsible>
           <input
@@ -297,7 +307,7 @@ export function MealCard({
             <button
               type="submit"
               disabled={isUpdating}
-              className="pw-press min-h-[36px] rounded-full bg-rose-600 px-4 text-xs font-semibold text-white shadow-xs hover:bg-rose-700 disabled:opacity-60"
+              className="pw-press min-h-[36px] rounded-full border border-stone-200/80 bg-white px-4 text-xs font-semibold text-stone-800 shadow-xs hover:border-rose-600 hover:bg-rose-600 hover:text-white disabled:opacity-60"
             >
               {isUpdating ? 'Saving...' : 'Confirm Skip'}
             </button>
@@ -305,22 +315,19 @@ export function MealCard({
         </form>
       </Collapsible>
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-stone-200/60 pt-3.5">
-        <div className="flex items-center gap-2">
-          {locked ? (
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider ${SEMANTIC_EXPIRED_CLS}`}
-            >
-              <Lock className="h-3 w-3" aria-hidden="true" />
-              {lockedLabel}
-            </span>
-          ) : (
+      <div
+        className={`mt-4 flex flex-wrap items-center gap-3 border-t border-stone-200/60 pt-3.5 ${
+          locked ? 'justify-end' : 'justify-between'
+        }`}
+      >
+        {!locked && (
+          <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/25 bg-amber-500/[0.09] px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider tabular-nums text-amber-800 backdrop-blur-sm">
               <Clock className="h-3 w-3" aria-hidden="true" />
               {countdown.label}
             </span>
-          )}
-        </div>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-2">
           <button

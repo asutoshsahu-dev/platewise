@@ -46,13 +46,16 @@ async def _background_maintenance_loop() -> None:
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     init_db()
-    task = asyncio.create_task(_background_maintenance_loop())
+    task: asyncio.Task[None] | None = None
+    if not os.getenv("VERCEL"):
+        task = asyncio.create_task(_background_maintenance_loop())
     try:
         yield
     finally:
-        task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await task
+        if task is not None:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
 
 
 def create_app() -> FastAPI:

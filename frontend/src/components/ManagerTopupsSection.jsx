@@ -2,26 +2,26 @@ import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Clock, Wallet, XOctagon } from 'lucide-react';
 import { api } from '../api';
 import { useToast } from '../context/ToastContext';
-import { SEMANTIC_GREEN_BTN_CLS, SEMANTIC_RED_BTN_CLS } from './GlassControls';
-import { ListCardsSkeleton } from './Skeletons';
 import {
   TOPUP_METHOD_LABELS,
   TOPUP_STATUS_META,
   formatRupeesFromPaise,
   formatTimestamp,
 } from '../format';
+import { SEMANTIC_GREEN_BTN_CLS, SEMANTIC_RED_BTN_CLS } from './GlassControls';
+import { ListCardsSkeleton } from './Skeletons';
 
 function toneClasses(tone) {
   if (tone === 'emerald') {
-    return 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800 backdrop-blur-sm';
+    return 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800';
   }
   if (tone === 'rose') {
-    return 'border-rose-500/25 bg-rose-500/12 text-rose-700 backdrop-blur-sm';
+    return 'border-rose-500/25 bg-rose-500/12 text-rose-700';
   }
   if (tone === 'amber') {
-    return 'border-amber-500/25 bg-amber-500/12 text-amber-800 backdrop-blur-sm';
+    return 'border-amber-500/25 bg-amber-500/12 text-amber-800';
   }
-  return 'border-stone-200/70 bg-stone-900/[0.04] text-stone-600 backdrop-blur-sm';
+  return 'border-stone-200/80 bg-stone-900/[0.04] text-stone-700';
 }
 
 function TopupCard({ item, busy, onReview }) {
@@ -46,7 +46,7 @@ function TopupCard({ item, busy, onReview }) {
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-base font-semibold text-stone-900">{item.student_name}</h3>
             <span
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${toneClasses(
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium backdrop-blur-sm ${toneClasses(
                 meta.tone,
               )}`}
             >
@@ -78,7 +78,7 @@ function TopupCard({ item, busy, onReview }) {
         </p>
       )}
       {localError && (
-        <p role="alert" className="mt-2 text-xs font-medium text-rose-700">
+        <p role="alert" className="animate-fade-in-up mt-2 text-xs font-medium text-rose-700">
           {localError}
         </p>
       )}
@@ -91,7 +91,7 @@ function TopupCard({ item, busy, onReview }) {
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Reason (required only if declining)"
-            className="min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm"
+            className="min-h-[44px] w-full rounded-xl border border-stone-200 px-3 text-sm transition-colors duration-150 hover:border-stone-300"
           />
           <div className="flex flex-wrap justify-end gap-2">
             <button
@@ -160,7 +160,7 @@ export function ManagerTopupsSection({ token, onNotificationsChange }) {
   return (
     <div className="mt-6 space-y-4">
       {loading ? (
-        <ListCardsSkeleton count={2} className="" />
+        <ListCardsSkeleton count={2} className="mt-0" />
       ) : items.length === 0 ? (
         <div className="rounded-2xl border border-stone-200 bg-white p-10 text-center">
           <Wallet className="mx-auto h-10 w-10 text-stone-400" aria-hidden="true" />

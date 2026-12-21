@@ -173,14 +173,14 @@ export function StudentDashboard({
   ];
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6 pb-24 xl:pb-10">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto max-w-4xl px-4 py-8 pb-24 xl:pb-12">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
             Today&apos;s Meals
           </h1>
-          <p className="mt-0.5 text-sm text-stone-600">
-            Toggle your meals before cutoff to earn mess credits.
+          <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
+            Toggle meals before cutoff to earn credits.
           </p>
         </div>
 
@@ -188,7 +188,7 @@ export function StudentDashboard({
           <button
             type="button"
             onClick={() => onShowQr(nextMeal)}
-            className="pw-press inline-flex min-h-[42px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white shadow-xs hover:bg-emerald-700"
+            className={`inline-flex min-h-[42px] shrink-0 items-center gap-2 whitespace-nowrap px-4 text-sm font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
           >
             <QrCode className="h-4 w-4" aria-hidden="true" />
             My Meal QR
@@ -197,19 +197,18 @@ export function StudentDashboard({
       </div>
 
       {pendingNudgeMeals.length > 0 && (
-        <div className="mt-4 space-y-2">
+        <div className="mt-6 space-y-3">
           {pendingNudgeMeals.map((nudgeMeal) => (
             <div
               key={`nudge-${nudgeMeal.id}`}
               role="region"
               aria-label={`Confirm ${formatMealType(nudgeMeal.meal_type)}`}
-              className="animate-fade-in-up flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-amber-500/25 bg-amber-500/[0.08] px-4 py-2.5 backdrop-blur-md"
+              className="animate-fade-in-up flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/25 bg-amber-500/[0.08] px-5 py-3.5 backdrop-blur-md"
             >
-              <p className="flex items-center gap-2 text-xs font-medium text-amber-900 sm:text-sm">
+              <p className="flex items-center gap-2 text-xs font-medium leading-relaxed text-amber-900 sm:text-sm">
                 <BellRing className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
                 <span className="tabular-nums">
-                  Please confirm{' '}
-                  <strong>{formatMealType(nudgeMeal.meal_type)}</strong> today before{' '}
+                  Confirm <strong>{formatMealType(nudgeMeal.meal_type)}</strong> before{' '}
                   {formatIstTime(nudgeMeal.cutoff_at)}.
                 </span>
               </p>
@@ -260,8 +259,8 @@ export function StudentDashboard({
           <p className="mt-1 text-sm text-stone-600">Check back once the menu is published.</p>
         </div>
       ) : (
-        <div className="mt-5 space-y-6">
-          <div className="overflow-x-auto pb-1">
+        <div className="mt-6 space-y-6">
+          <div className="overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <GlassSegmented
               ariaLabel="Filter meals by date"
               options={dayTabs}
@@ -272,10 +271,10 @@ export function StudentDashboard({
             />
           </div>
 
-          <div key={selectedDate} className="animate-fade-in-up space-y-6">
+          <div key={selectedDate} className="animate-fade-in-up space-y-8">
             {visibleGroups.map((group) => (
-              <section key={group.date} className="space-y-3">
-                <div className="flex items-center justify-between border-b border-stone-200/80 pb-2">
+              <section key={group.date} className="space-y-4">
+                <div className="flex items-center justify-between border-b border-stone-200/80 pb-2.5">
                   <h2 className="pw-heading flex items-center gap-2 text-base font-bold text-stone-900">
                     <CalendarDays className="h-4 w-4 text-stone-500" aria-hidden="true" />
                     {group.heading}
@@ -285,7 +284,7 @@ export function StudentDashboard({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                   {group.meals.map((meal) => (
                     <MealCard
                       key={meal.id}

@@ -70,10 +70,10 @@ export function StudentMyQrView({ token }) {
   };
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-6 pb-24 xl:pb-10">
+    <div className="mx-auto max-w-3xl px-4 py-8 pb-24 xl:pb-12">
       <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">My Meal QR</h1>
-      <p className="mt-0.5 text-sm text-stone-600">
-        Show this QR at the counter—or scan a friend&apos;s pass.
+      <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
+        Show at counter or scan a friend&apos;s pass.
       </p>
 
       {loading ? (
@@ -147,12 +147,12 @@ export function StudentMyQrView({ token }) {
               }`}
             >
               {selected.is_ended
-                ? 'Expired — this meal serving window has ended.'
+                ? 'Expired — serving window ended.'
                 : selected.active_transfer_code
-                  ? `Meal transferred to ${selected.active_transfer_to_name || 'a friend'} — your original QR is blocked.`
+                  ? `Transferred to ${selected.active_transfer_to_name || 'a friend'} — original QR blocked.`
                   : selected.status === 'skipped'
-                    ? 'You opted out of this meal — counter scan will block entry.'
-                    : 'Confirmed eating — ready to scan at the counter.'}
+                    ? 'Opted out — counter scan blocked.'
+                    : 'Confirmed eating — ready to scan.'}
             </p>
           </div>
 
@@ -177,9 +177,9 @@ export function StudentMyQrView({ token }) {
       )}
 
       {(transfers.received.length > 0 || transfers.sent.length > 0) && (
-        <section className="mt-6 space-y-4">
+        <section className="mt-6 space-y-6">
           {transfers.received.length > 0 && (
-            <div className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-xs">
+            <div className="rounded-2xl border border-emerald-200 bg-white p-6 shadow-xs">
               <h2 className="flex items-center gap-2 text-base font-bold text-stone-900">
                 <Send className="h-4 w-4 text-emerald-600" aria-hidden="true" />
                 Meal Passes Received from Friends

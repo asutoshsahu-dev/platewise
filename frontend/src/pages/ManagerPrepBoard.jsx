@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CalendarDays,
   Check,
+  ChevronDown,
   Copy,
   ExternalLink,
   FileDown,
@@ -24,9 +25,11 @@ import {
   SEMANTIC_EXPIRED_CLS,
   SEMANTIC_EXPIRED_CONTAINER_CLS,
   SEMANTIC_GREEN_BTN_CLS,
-  SEMANTIC_RED_BTN_CLS,
+  SEMANTIC_GREEN_SUBMIT_CLS,
 } from '../components/GlassControls';
+import { Collapsible } from '../components/Collapsible';
 import { ExportPdfModal } from '../components/ExportPdfModal';
+import { MealSlotBadge } from '../components/MealCard';
 import { PrepBoardSkeleton } from '../components/Skeletons';
 import { DayTagBadge } from '../components/StatusPill';
 import { useToast } from '../context/ToastContext';
@@ -62,6 +65,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
   const [busyAlertId, setBusyAlertId] = useState(null);
   const [copiedMsgKey, setCopiedMsgKey] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [closedNoResponseOpen, setClosedNoResponseOpen] = useState(false);
   const [showExportPdf, setShowExportPdf] = useState(false);
   const [error, setError] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -167,6 +171,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
     setSelectedMealId(mealId);
     setAlertPlates('');
     setNudgeDispatchCard(null);
+    setClosedNoResponseOpen(false);
   };
 
   const handleCopyText = async (text, key) => {
@@ -321,14 +326,14 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
       : 0;
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
             Kitchen Prep Board
           </h1>
-          <p className="mt-0.5 text-sm text-stone-600">
-            Live meal headcounts, pending confirmations, and surplus rescue.
+          <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
+            Live headcounts, confirmations, and surplus rescue.
           </p>
         </div>
 
@@ -336,7 +341,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
           <button
             type="button"
             onClick={() => setShowExportPdf(true)}
-            className={`inline-flex min-h-[42px] items-center gap-1.5 px-4 text-sm font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
+            className={`inline-flex min-h-[42px] items-center gap-1.5 px-4 text-sm font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
           >
             <FileDown className="h-4 w-4" aria-hidden="true" />
             Export PDF
@@ -352,7 +357,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
           <button
             type="button"
             onClick={() => onOpenScanner(selectedMealId)}
-            className={`inline-flex min-h-[42px] items-center gap-2 whitespace-nowrap px-4 text-sm font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
+            className={`inline-flex min-h-[42px] items-center gap-2 whitespace-nowrap px-4 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
           >
             <QrCode className="h-4 w-4" aria-hidden="true" />
             QR Scanner
@@ -383,7 +388,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
           {/* Top Strip: All 4 of Today's Meals */}
           {todaySlots.length > 0 && (
             <section aria-label="Today's four meal slots" className="mt-6">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {todaySlots.map((slot) => {
                   const active = slot.meal_id === activeTodaySlot?.meal_id;
                   return (
@@ -392,28 +397,20 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                       type="button"
                       onClick={() => handleSelectTodaySlot(slot.meal_id)}
                       aria-pressed={active}
-                      className={`pw-press flex h-full flex-col justify-between rounded-2xl border p-4 text-left backdrop-blur-md ${
+                      className={`pw-press flex h-full flex-col justify-between rounded-2xl border p-5 text-left backdrop-blur-md ${
                         active
-                          ? slot.is_locked
-                            ? 'border-stone-300 bg-stone-900/[0.06] shadow-xs'
-                            : 'border-emerald-500/40 bg-emerald-500/[0.12] shadow-xs hover:bg-emerald-500/[0.16]'
+                          ? 'border-emerald-500/60 bg-white ring-2 ring-emerald-500/60 shadow-xs'
                           : slot.is_locked
                             ? 'border-stone-200/80 bg-stone-900/[0.04] text-stone-400 hover:bg-stone-900/[0.07]'
                             : 'border-stone-200/80 bg-white/80 hover:border-stone-300 hover:bg-white'
                       }`}
                     >
                       <div className="flex w-full items-center justify-between gap-2">
-                        <span
-                          className={`truncate text-xs font-bold uppercase tracking-wider ${
-                            slot.is_locked
-                              ? 'text-stone-500'
-                              : active
-                                ? 'text-emerald-900'
-                                : 'text-stone-700'
-                          }`}
-                        >
-                          {formatMealType(slot.meal_type)}
-                        </span>
+                        <MealSlotBadge
+                          mealType={slot.meal_type}
+                          compact
+                          muted={slot.is_locked && !active}
+                        />
                         <span
                           className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold backdrop-blur-sm ${
                             slot.is_locked
@@ -472,9 +469,9 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
             <section
               key={activeTodaySlot.meal_id}
               aria-label="Selected meal live prep summary"
-              className="animate-fade-in-up mt-5 space-y-4"
+              className="animate-fade-in-up mt-6 space-y-5"
             >
-              <div className="relative overflow-hidden rounded-2xl border-2 border-emerald-500/40 bg-emerald-500/[0.09] p-5 backdrop-blur-md">
+              <div className="relative overflow-hidden rounded-2xl border-2 border-emerald-500/40 bg-emerald-500/[0.09] p-6 backdrop-blur-md">
                 {platesFlash.direction && (
                   <div
                     key={platesFlash.key}
@@ -507,7 +504,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                     </p>
                   </div>
                   <div className="text-left sm:text-right">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-emerald-800">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">
                       Serving Window
                     </p>
                     <p className="mt-0.5 text-sm font-semibold tabular-nums text-stone-900">
@@ -520,8 +517,8 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <div className="rounded-2xl border border-stone-200/80 bg-white/85 p-4 backdrop-blur-sm">
+              <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                <div className="rounded-2xl border border-stone-200/80 bg-white/85 p-5 backdrop-blur-sm">
                   <p className="text-xs font-medium uppercase tracking-wider text-stone-500">
                     Confirmed Eating
                   </p>
@@ -534,7 +531,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-stone-200/80 bg-white/85 p-4 backdrop-blur-sm">
+                <div className="rounded-2xl border border-stone-200/80 bg-white/85 p-5 backdrop-blur-sm">
                   <p className="text-xs font-medium uppercase tracking-wider text-stone-500">
                     Guest Passes
                   </p>
@@ -548,7 +545,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-stone-200/80 bg-white/85 p-4 backdrop-blur-sm">
+                <div className="rounded-2xl border border-stone-200/80 bg-white/85 p-5 backdrop-blur-sm">
                   <p className="text-xs font-medium uppercase tracking-wider text-stone-500">
                     Skipped
                   </p>
@@ -559,7 +556,7 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                 </div>
 
                 <div
-                  className={`rounded-2xl border p-4 backdrop-blur-sm ${
+                  className={`rounded-2xl border p-5 backdrop-blur-sm ${
                     activeTodaySlot.is_locked
                       ? 'border-stone-200/80 bg-stone-900/[0.05]'
                       : activeTodaySlot.not_responded_count > 0
@@ -596,7 +593,72 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
           )}
 
           {/* Unresponsive Students Panel */}
-          {activeTodaySlot && (
+          {activeTodaySlot &&
+            (activeTodaySlot.is_locked ? (
+              <section
+                aria-label="Closed meal no-responses summary"
+                className="mt-6 rounded-2xl border border-stone-200/80 bg-white/85 shadow-xs backdrop-blur-md"
+              >
+                {unresponsive.length === 0 ? (
+                  <div className="flex items-center justify-between gap-3 px-5 py-3.5">
+                    <p className="text-sm font-medium text-stone-700">
+                      All students responded · Cutoff Passed
+                    </p>
+                    <span
+                      className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${SEMANTIC_EXPIRED_CLS}`}
+                    >
+                      Closed
+                    </span>
+                  </div>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      aria-expanded={closedNoResponseOpen}
+                      onClick={() => setClosedNoResponseOpen((v) => !v)}
+                      className="pw-press flex w-full items-center justify-between gap-3 rounded-2xl px-5 py-3.5 text-left hover:bg-stone-50/80"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="pw-heading text-sm font-bold tabular-nums text-stone-800 sm:text-base">
+                          {unresponsive.length}{' '}
+                          {unresponsive.length === 1 ? 'No-Response' : 'No-Responses'} · Cutoff Passed
+                        </span>
+                        <span
+                          className={`hidden shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-semibold sm:inline-flex ${SEMANTIC_EXPIRED_CLS}`}
+                        >
+                          Closed
+                        </span>
+                      </div>
+                      <ChevronDown
+                        className={`h-4 w-4 shrink-0 text-stone-500 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                          closedNoResponseOpen ? 'rotate-180' : ''
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </button>
+                    <Collapsible open={closedNoResponseOpen}>
+                      <div className="border-t border-stone-200/70 px-5 pb-4 pt-3">
+                        <ul className="divide-y divide-stone-100 rounded-xl border border-stone-200/70 bg-stone-50/60">
+                          {unresponsive.map((stu) => (
+                            <li
+                              key={stu.id}
+                              className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+                            >
+                              <span className="font-semibold text-stone-800">{stu.name}</span>
+                              <span className="tabular-nums text-stone-500">
+                                {stu.hostel_block || 'Hostel'}
+                                {stu.room_no ? ` · Room ${stu.room_no}` : ''}
+                                {stu.phone ? ` · ${stu.phone}` : ''}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </Collapsible>
+                  </>
+                )}
+              </section>
+            ) : (
             <section
               aria-label="Unresponsive students awaiting confirmation"
               className="mt-6 rounded-2xl border border-stone-200/80 bg-white/85 p-5 shadow-xs backdrop-blur-md"
@@ -607,19 +669,13 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                     Awaiting Response ({unresponsive.length})
                   </h2>
                   <p className="mt-0.5 text-xs text-stone-600">
-                    {activeTodaySlot.is_locked
-                      ? 'Cutoff passed — follow-ups and quick marks are locked.'
-                      : 'Send a short alert, call, or mark verbal answers below.'}
+                    Send a short alert, call, or mark verbal answers below.
                   </p>
                 </div>
 
                 <button
                   type="button"
-                  disabled={
-                    activeTodaySlot.is_locked ||
-                    readyStudents.length === 0 ||
-                    nudgingKey === 'bulk'
-                  }
+                  disabled={readyStudents.length === 0 || nudgingKey === 'bulk'}
                   onClick={() =>
                     handleNudge(
                       readyStudents.map((s) => s.id),
@@ -628,21 +684,17 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                     )
                   }
                   className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap px-4 text-xs font-semibold ${
-                    activeTodaySlot.is_locked || readyStudents.length === 0
-                      ? SEMANTIC_EXPIRED_BTN_CLS
-                      : SEMANTIC_GREEN_BTN_CLS
+                    readyStudents.length === 0 ? SEMANTIC_EXPIRED_BTN_CLS : SEMANTIC_GREEN_BTN_CLS
                   }`}
                 >
                   <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                  {activeTodaySlot.is_locked
-                    ? 'Closed'
-                    : nudgingKey === 'bulk'
-                      ? 'Sending...'
-                      : unresponsive.length > 0 && readyStudents.length === 0
-                        ? 'All Nudged (30m Cooldown)'
-                        : readyStudents.length > 0 && readyStudents.length < unresponsive.length
-                          ? `Message All Pending (${readyStudents.length})`
-                          : 'Message All Pending'}
+                  {nudgingKey === 'bulk'
+                    ? 'Sending...'
+                    : unresponsive.length > 0 && readyStudents.length === 0
+                      ? 'All Nudged (30m Cooldown)'
+                      : readyStudents.length > 0 && readyStudents.length < unresponsive.length
+                        ? `Message All Pending (${readyStudents.length})`
+                        : 'Message All Pending'}
                 </button>
               </div>
 
@@ -836,12 +888,12 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                 </ul>
               )}
             </section>
-          )}
+            ))}
 
           {/* Live Check-In Progress & Surplus Pool */}
           {summary && (
-            <section className="mt-6 rounded-2xl border border-amber-200/90 bg-white/85 p-5 shadow-xs backdrop-blur-md">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <section className="mt-6 rounded-2xl border border-amber-200/90 bg-white/85 p-6 shadow-xs backdrop-blur-md">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="flex items-center gap-2 text-base font-bold text-stone-900">
                     <Megaphone
@@ -850,10 +902,10 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                     />
                     Surplus Pool &amp; Rescue Alert (Staff / NGO)
                   </h2>
-                  <p className="mt-0.5 text-xs text-stone-600">
+                  <p className="mt-1.5 text-xs leading-relaxed text-stone-600">
                     {selectedMeal
-                      ? `${formatShortDate(selectedMeal.meal_date)} · ${formatMealType(selectedMeal.meal_type)} — alert guards or food-rescue volunteers in the last 30 mins.`
-                      : 'Alert guards or food-rescue volunteers in the last 30 mins of serving.'}
+                      ? `${formatShortDate(selectedMeal.meal_date)} · ${formatMealType(selectedMeal.meal_type)} — alert staff or volunteers.`
+                      : 'Alert staff or volunteers in the last 30 mins.'}
                   </p>
                 </div>
                 <span
@@ -1040,10 +1092,10 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
           )}
 
           {groupedSchedule.length > 0 && (
-            <section className="mt-6 space-y-5">
+            <section className="mt-8 space-y-6">
               <h2 className="text-lg font-semibold text-stone-900">7-Day Schedule</h2>
               {groupedSchedule.map((group) => (
-                <div key={group.date} className="space-y-2.5">
+                <div key={group.date} className="space-y-3">
                   <div className="flex items-center justify-between border-b border-stone-200 pb-1.5">
                     <h3 className="flex items-center gap-2 text-sm font-bold text-stone-900">
                       <CalendarDays className="h-4 w-4 text-stone-500" aria-hidden="true" />
@@ -1067,22 +1119,18 @@ export function ManagerPrepBoard({ token, onOpenScanner }) {
                         }}
                         className={`pw-press rounded-2xl border p-4 text-left backdrop-blur-sm ${
                           m.id === selectedMealId
-                            ? m.is_locked
-                              ? 'border-stone-300 bg-stone-900/[0.06]'
-                              : 'border-emerald-500/40 bg-emerald-500/[0.08] hover:bg-emerald-500/[0.12]'
+                            ? 'border-emerald-500/60 bg-white ring-2 ring-emerald-500/60 shadow-xs'
                             : m.is_locked
                               ? 'border-stone-200/80 bg-stone-900/[0.04] hover:bg-stone-900/[0.07]'
                               : 'border-stone-200/80 bg-white/80 hover:border-stone-300 hover:bg-white'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span
-                            className={`text-xs font-bold uppercase tracking-wider ${
-                              m.is_locked ? 'text-stone-400' : 'text-emerald-800'
-                            }`}
-                          >
-                            {formatMealType(m.meal_type)}
-                          </span>
+                          <MealSlotBadge
+                            mealType={m.meal_type}
+                            compact
+                            muted={m.is_locked && m.id !== selectedMealId}
+                          />
                           {m.is_locked ? (
                             <span
                               className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold ${SEMANTIC_EXPIRED_CLS}`}
