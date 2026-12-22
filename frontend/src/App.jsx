@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import {
   BarChart3,
   CalendarDays,
+  CalendarRange,
   ChefHat,
   History,
   LayoutDashboard,
@@ -61,6 +62,9 @@ const SpecialRequestsPage = lazy(() =>
 );
 const StudentDashboard = lazy(() =>
   routeLoaders.meals().then((m) => ({ default: m.StudentDashboard })),
+);
+const WeeklyMenuPage = lazy(() =>
+  routeLoaders['weekly-menu']().then((m) => ({ default: m.WeeklyMenuPage })),
 );
 const StudentMyQrView = lazy(() =>
   routeLoaders.qr().then((m) => ({ default: m.StudentMyQrView })),
@@ -203,6 +207,18 @@ export default function App() {
       // Ignore transient failure.
     }
   }, [token, loadNotifications, showToast]);
+
+  const handleClearAllNotif = useCallback(async () => {
+    try {
+      await api.clearAllNotifications(token);
+      const cleared = { unread_count: 0, items: [] };
+      writeCache(userCacheKey(token, 'notifications'), cleared);
+      setNotifications(cleared);
+      showToast({ tone: 'stone', text: 'Notifications cleared.' });
+    } catch {
+      showToast({ tone: 'rose', text: 'Could not clear notifications.' });
+    }
+  }, [token, showToast]);
 
   const handleConfirmMealFromBell = useCallback(
     async (mealId, nextStatus, notifId) => {
@@ -406,9 +422,18 @@ export default function App() {
       navLabel: 'My Meals',
       shortLabel: 'My Meals',
       title: 'My Meals',
-      subtitle: 'Toggle Eating or Skipping before cutoff to earn credits',
+      subtitle: 'Meals default to Eating. Flip to Skip before cutoff to earn credit.',
       icon: CalendarDays,
       badge: unreadMealCount,
+    };
+    const weeklyMenu = {
+      id: 'weekly-menu',
+      label: 'Weekly Menu',
+      navLabel: 'Weekly Menu',
+      shortLabel: 'Routine',
+      title: 'Weekly Menu',
+      subtitle: 'Full Monday–Sunday routine and seasonal presets',
+      icon: CalendarRange,
     };
     const qr = {
       id: 'qr',
@@ -461,13 +486,13 @@ export default function App() {
       badge: unreadComplaintCount,
     };
     return {
-      all: [meals, polls, requests, complaints, qr, wallet],
+      all: [meals, weeklyMenu, polls, requests, complaints, qr, wallet],
       groups: [
-        { label: 'Daily Mess', items: [meals, wallet] },
+        { label: 'Daily Mess', items: [meals, weeklyMenu, wallet] },
         { label: 'Community & Care', items: [polls, requests, complaints] },
       ],
       mobilePrimary: [meals, polls, qr, wallet],
-      mobileOverflow: [requests, complaints],
+      mobileOverflow: [weeklyMenu, requests, complaints],
     };
   }, [notifications.items, isManager, isDayScholar]);
 
@@ -539,6 +564,7 @@ export default function App() {
           notifications={notifications}
           onMarkNotifRead={handleMarkNotifRead}
           onMarkAllNotifRead={handleMarkAllNotifRead}
+          onClearAllNotif={handleClearAllNotif}
           onConfirmMeal={!isManager && !isDayScholar ? handleConfirmMealFromBell : undefined}
           balancePaise={liveBalancePaise}
         />
@@ -583,6 +609,7 @@ export default function App() {
                       mealRefreshKey={mealRefreshKey}
                     />
                   )}
+                  {activeTab === 'weekly-menu' && <WeeklyMenuPage token={token} />}
                   {activeTab === 'polls' && (
                     <PollsPage
                       token={token}

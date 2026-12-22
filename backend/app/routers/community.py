@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from ..auth import (
@@ -17,6 +17,7 @@ from ..auth import (
 )
 from ..database import ensure_utc, get_db, get_utc_now
 from ..models import Meal, MealPreference, Notification, User
+from ..menu_presets import get_weekly_routine_payload
 from ..schedules import format_ist_datetime, format_ist_time, get_standard_schedule_reference, ist_today
 from ..schemas import (
     NotificationListResponse,
@@ -189,8 +190,8 @@ def _emit_due_cutoff_reminders(db: Session, user: User, effective_now: datetime)
             Notification(
                 user_id=user.id,
                 notif_type="cutoff_reminder_30m",
-                title=f"{label} closes in {mins_left}m",
-                message=f"Tap Eating or Skipping before {format_ist_time(ensure_utc(meal.cutoff_at))} IST.",
+                title=f"Skip window closes in {mins_left}m",
+                message=f"{label} is set to Eating by default. Flip to Skip before {format_ist_time(ensure_utc(meal.cutoff_at))} to earn credit.",
                 is_read=False,
                 related_id=meal.id,
                 created_at=effective_now,
@@ -207,15 +208,8 @@ def get_notifications(
     db: Session = Depends(get_db),
     now_utc: datetime = Depends(get_utc_now),
 ) -> NotificationListResponse:
-    _emit_due_cutoff_reminders(db, current_user, ensure_utc(now_utc))
-    unread_count = int(
-        db.execute(
-            select(func.count(Notification.id)).where(
-                Notification.user_id == current_user.id,
-                Notification.is_read.is_(False),
-            )
-        ).scalar_one()
-    )
+    effective_now = ensure_utc(now_utc)
+    _emit_due_cutoff_reminders(db, current_user, effective_now)
     items = (
         db.execute(
             select(Notification)
@@ -226,10 +220,40 @@ def get_notifications(
         .scalars()
         .all()
     )
-    return NotificationListResponse(
-        unread_count=unread_count,
-        items=[NotificationOut.model_validate(item) for item in items],
+    reminder_meal_ids = {
+        int(it.related_id)
+        for it in items
+        if it.related_id is not None
+        and it.notif_type in ("cutoff_reminder_30m", "meal_confirmation_nudge")
+    }
+    expired_meal_ids: set[int] = set()
+    if reminder_meal_ids:
+        cutoffs = db.execute(
+            select(Meal.id, Meal.cutoff_at).where(Meal.id.in_(reminder_meal_ids))
+        ).all()
+        for mid, c_at in cutoffs:
+            if ensure_utc(c_at) <= effective_now:
+                expired_meal_ids.add(int(mid))
+    unread_count = int(
+        db.execute(
+            select(func.count(Notification.id)).where(
+                Notification.user_id == current_user.id,
+                Notification.is_read.is_(False),
+            )
+        ).scalar_one()
     )
+    serialized: list[NotificationOut] = []
+    for item in items:
+        is_expired = (
+            item.notif_type in ("cutoff_reminder_30m", "meal_confirmation_nudge")
+            and item.related_id is not None
+            and int(item.related_id) in expired_meal_ids
+        )
+        out = NotificationOut.model_validate(item)
+        if is_expired:
+            out = out.model_copy(update={"is_expired": True})
+        serialized.append(out)
+    return NotificationListResponse(unread_count=unread_count, items=serialized)
 
 
 @router.post("/notifications/{notif_id}/read", response_model=NotificationOut)
@@ -261,6 +285,53 @@ def mark_all_notifications_read(
     )
     db.commit()
     return {"updated": int(result.rowcount or 0)}
+
+
+@router.delete("/notifications")
+def clear_all_notifications(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, int]:
+    result = db.execute(delete(Notification).where(Notification.user_id == current_user.id))
+    db.commit()
+    return {"deleted": int(result.rowcount or 0)}
+
+
+@router.get("/menu/weekly")
+def get_weekly_menu_routine(
+    _current_user: User = Depends(require_hostel_or_manager),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> dict[str, object]:
+    """Return canonical Mon-Sun menu routine plus active date overlays for the next 7 IST days."""
+    effective_now = ensure_utc(now_utc)
+    today = ist_today(effective_now)
+    end_date = today + timedelta(days=6)
+    upcoming_meals = (
+        db.execute(
+            select(Meal).where(Meal.meal_date >= today, Meal.meal_date <= end_date)
+        )
+        .scalars()
+        .all()
+    )
+    overlays: dict[int, dict[str, object]] = {}
+    for meal in upcoming_meals:
+        wd = meal.meal_date.weekday()
+        entry = overlays.setdefault(
+            wd,
+            {
+                "meal_date": meal.meal_date.isoformat(),
+                "day_tag": "normal",
+                "poll_slots": [],
+            },
+        )
+        if meal.day_tag and meal.day_tag != "normal":
+            entry["day_tag"] = meal.day_tag
+        if meal.is_poll_slot and meal.meal_type not in entry["poll_slots"]:
+            entry["poll_slots"].append(meal.meal_type)
+    payload = get_weekly_routine_payload()
+    payload["overlays"] = overlays
+    return payload
 
 
 # --- Real-Time Server Clock & Standard Hostel Schedule ---

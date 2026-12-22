@@ -63,17 +63,36 @@ const DIET_SELECT_OPTS = [
   { value: 'veg_non_veg', label: 'Veg / Non-Veg' },
 ];
 
-function DietBadge({ tag }) {
-  if (!tag) return null;
-  const label = formatDietLabel(tag);
+function inferDietTag(label) {
+  const txt = String(label || '').toLowerCase();
+  if (/\b(chicken|fish|mutton|prawn|meat|biryani.*chicken)\b/.test(txt)) {
+    return /veg|paneer|dal|mushroom/.test(txt) ? 'veg_non_veg' : 'non_veg';
+  }
+  if (/\b(egg|omelette|anda)\b/.test(txt)) {
+    return /veg|paneer|dal|poha|chilla/.test(txt) ? 'veg_egg' : 'egg';
+  }
+  return 'veg';
+}
+
+function DietBadge({ tag, labelText = '' }) {
+  const resolved = tag || inferDietTag(labelText);
+  if (!resolved) return null;
+  const label = formatDietLabel(resolved);
+  const dotCls =
+    resolved === 'veg'
+      ? 'bg-emerald-600'
+      : resolved === 'egg' || resolved === 'veg_egg'
+        ? 'bg-amber-500'
+        : 'bg-rose-600';
   const cls =
-    tag === 'veg'
+    resolved === 'veg'
       ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-      : tag === 'egg' || tag === 'veg_egg'
+      : resolved === 'egg' || resolved === 'veg_egg'
         ? 'border-amber-200 bg-amber-50 text-amber-800'
         : 'border-rose-200 bg-rose-50 text-rose-700';
   return (
-    <span className={`inline-flex shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${cls}`}>
+    <span className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${cls}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${dotCls}`} aria-hidden="true" />
       {label}
     </span>
   );
@@ -83,6 +102,7 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
   const { showToast } = useToast();
   const isManager = user.role === 'manager';
   const [scope, setScope] = useState('today');
+  const [studentTab, setStudentTab] = useState('live'); // 'live' | 'history'
   const pollsKey = userCacheKey(token, `polls:${isManager ? scope : 'all'}`);
   const initialPolls = readCacheData(pollsKey);
   const [polls, setPolls] = useState(() => initialPolls ?? []);
@@ -349,11 +369,40 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
     }
   };
 
-  const hasOpenPoll = sortedPolls.some(
-    (p) =>
-      p.status !== 'closed' &&
-      formatPollCountdown(p.opens_at, p.closes_at, nowMs).state === 'open',
+  const liveStudentPolls = useMemo(
+    () =>
+      sortedPolls.filter(
+        (p) =>
+          p.status !== 'closed' &&
+          formatPollCountdown(p.opens_at, p.closes_at, nowMs).state === 'open',
+      ),
+    [sortedPolls, nowMs],
   );
+  const upcomingStudentPolls = useMemo(
+    () =>
+      sortedPolls.filter(
+        (p) =>
+          p.status !== 'closed' &&
+          formatPollCountdown(p.opens_at, p.closes_at, nowMs).state === 'upcoming',
+      ),
+    [sortedPolls, nowMs],
+  );
+  const historyStudentPolls = useMemo(
+    () =>
+      sortedPolls.filter(
+        (p) =>
+          p.status === 'closed' ||
+          formatPollCountdown(p.opens_at, p.closes_at, nowMs).state === 'closed',
+      ),
+    [sortedPolls, nowMs],
+  );
+  const displayedPolls = isManager
+    ? sortedPolls
+    : studentTab === 'live'
+      ? liveStudentPolls
+      : historyStudentPolls;
+
+  const hasOpenPoll = liveStudentPolls.length > 0;
   const tomorrowIst = getIstDateStr(1, nowMs);
   const maxFlexDate = getIstDateStr(7, nowMs);
 
@@ -433,7 +482,7 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
 
       <InlineErrorBanner message={loadError} onRetry={() => loadPolls()} className="mt-4" />
 
-      {isManager && (
+      {isManager ? (
         <div className="mt-4">
           <GlassSegmented
             ariaLabel="Filter polls"
@@ -443,6 +492,19 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
             options={[
               { value: 'today', label: "Tonight's Polls" },
               { value: 'all', label: 'All Polls' },
+            ]}
+          />
+        </div>
+      ) : (
+        <div className="mt-4">
+          <GlassSegmented
+            ariaLabel="Dish poll tabs"
+            value={studentTab}
+            onChange={setStudentTab}
+            size="sm"
+            options={[
+              { value: 'live', label: `Live Polls (${liveStudentPolls.length})`, tone: 'emerald' },
+              { value: 'history', label: `History (${historyStudentPolls.length})` },
             ]}
           />
         </div>
@@ -481,16 +543,26 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
 
       {loading ? (
         <PollsSkeleton />
-      ) : sortedPolls.length === 0 ? (
+      ) : displayedPolls.length === 0 ? (
         <div className="animate-fade-in-up mt-6 rounded-2xl border border-stone-200 bg-white p-8 text-center sm:p-10">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-stone-200 bg-stone-50 text-stone-500">
             <Vote className="h-6 w-6" aria-hidden="true" />
           </div>
           <h2 className="pw-heading mt-3 text-base font-bold text-stone-900">
-            No polls published yet
+            {isManager
+              ? 'No polls published yet'
+              : studentTab === 'live'
+                ? 'No live polls right now'
+                : 'No past poll results yet'}
           </h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-stone-600">
-            Create a nightly dish poll or a weekly Flex Slot poll for students marked Eating.
+            {isManager
+              ? 'Create a nightly dish poll or a weekly Flex Slot poll for students marked Eating.'
+              : studentTab === 'live'
+                ? upcomingStudentPolls.length > 0
+                  ? `${upcomingStudentPolls.length} ${upcomingStudentPolls.length === 1 ? 'poll opens' : 'polls open'} at 6:00 PM IST — check back then to vote.`
+                  : 'Check back at 6:00 PM IST when tonight’s voting window opens.'
+                : 'Closed and finalized dish polls will appear here.'}
           </p>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
             {isManager ? (
@@ -501,6 +573,14 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 Create Poll
+              </button>
+            ) : studentTab === 'live' && historyStudentPolls.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setStudentTab('history')}
+                className={`inline-flex min-h-[40px] items-center gap-1.5 px-4 text-sm font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
+              >
+                View Past Results →
               </button>
             ) : onNavigateMeals ? (
               <button
@@ -514,8 +594,8 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
           </div>
         </div>
       ) : (
-        <div key={scope} className="animate-fade-in-up mt-6 grid grid-cols-1 gap-5 md:grid-cols-2">
-          {sortedPolls.map((poll) => {
+        <div key={isManager ? scope : studentTab} className="animate-fade-in-up mt-6 grid grid-cols-1 gap-5 md:grid-cols-2">
+          {displayedPolls.map((poll) => {
             const countdown = formatPollCountdown(poll.opens_at, poll.closes_at, nowMs);
             const isFinalized = poll.status === 'closed';
             const isUpcoming = !isFinalized && countdown.state === 'upcoming';
@@ -591,10 +671,18 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
 
                   {isFinalized ? (
                     <span
-                      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold ${SEMANTIC_EXPIRED_CLS}`}
+                      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        poll.applied_to_menu
+                          ? 'border border-emerald-200 bg-emerald-50 text-emerald-800'
+                          : SEMANTIC_EXPIRED_CLS
+                      }`}
                     >
                       <Lock className="h-3 w-3" aria-hidden="true" />
-                      {poll.closed_early ? 'Closed Early' : poll.auto_closed ? 'Auto-Closed' : 'Finalized'}
+                      {poll.applied_to_menu
+                        ? 'Winner Applied'
+                        : poll.closed_early
+                          ? 'Closed Early'
+                          : 'Closed'}
                     </span>
                   ) : isTieClosed ? (
                     <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-amber-500/30 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
@@ -626,7 +714,13 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                     isZeroVoteClosed ? 'text-stone-500' : 'text-stone-900'
                   }`}
                 >
-                  {poll.title}
+                  {/tomorrow/i.test(String(poll.title || '')) && isClosedOrFinalized
+                    ? `${formatShortDate(poll.meal_date)} · ${
+                        poll.meal_type === 'snacks'
+                          ? 'Snacks'
+                          : poll.meal_type.charAt(0).toUpperCase() + poll.meal_type.slice(1)
+                      } Choice`
+                    : poll.title}
                 </h2>
                 <p className="mt-1 text-xs tabular-nums text-stone-500">
                   For <strong className="text-stone-700">{formatShortDate(poll.meal_date)}</strong>{' '}
@@ -760,7 +854,7 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                                 <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
                               )}
                               <span className="min-w-0">{opt.label}</span>
-                              <DietBadge tag={opt.diet_tag} />
+                              <DietBadge tag={opt.diet_tag} labelText={opt.label} />
                             </span>
                             <span
                               className={`shrink-0 whitespace-nowrap text-xs tabular-nums ${

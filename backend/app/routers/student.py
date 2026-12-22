@@ -26,6 +26,7 @@ from ..schemas import (
     BulkSkipResponse,
     GuestPassCreateRequest,
     GuestPassOut,
+    GuestPassRangeCreateRequest,
     GuestPassResponse,
     LedgerEntryOut,
     PreferenceRequest,
@@ -34,19 +35,25 @@ from ..schemas import (
     WalletResponse,
     format_paise_rupees,
 )
+from ..menu_presets import get_preset_slot
+from ..schedules import get_meal_window_utc, ist_today
 from ..services.ledger import (
     CutoffExpiredError,
     ForbiddenError,
     InsufficientCreditsError,
     InvalidStateError,
     NotFoundError,
+    acquire_user_write_lock,
+    append_credit_ledger,
     bulk_skip_meals,
     cancel_guest_pass,
     create_guest_pass,
+    format_actor_label,
     get_skipped_meals_count_for_month,
     get_user_balance_paise,
     set_meal_preference,
 )
+import secrets
 from ..services.polls import auto_finalize_expired_polls
 from ..services.rescue import get_student_no_show_stats
 
@@ -335,6 +342,127 @@ def issue_guest_pass(
         balance_paise=res.balance_paise,
         balance_rupees=format_paise_rupees(res.balance_paise),
     )
+
+
+@router.post("/guest-passes/range", status_code=status.HTTP_201_CREATED)
+def issue_guest_passes_range(
+    payload: GuestPassRangeCreateRequest,
+    current_user: User = Depends(require_student),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> dict[str, object]:
+    """Issue guest passes for a single meal slot across a From->To date range (max 7 days)."""
+    effective_now = ensure_utc(now_utc)
+    today_ist = ist_today(effective_now)
+    if payload.from_date < today_ist:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="From date cannot be in the past.",
+        )
+
+    day_count = (payload.to_date - payload.from_date).days + 1
+    target_dates = [payload.from_date + timedelta(days=i) for i in range(day_count)]
+
+    try:
+        acquire_user_write_lock(db, current_user.id)
+        host_user = db.get(User, current_user.id)
+        meals: list[Meal] = []
+        for d in target_dates:
+            meal = db.execute(
+                select(Meal).where(Meal.meal_date == d, Meal.meal_type == payload.meal_type)
+            ).scalar_one_or_none()
+            if meal is None:
+                mw = get_meal_window_utc(d, payload.meal_type)
+                preset = get_preset_slot(d, payload.meal_type, "normal")
+                meal = Meal(
+                    meal_date=d,
+                    meal_type=payload.meal_type,
+                    menu_items=preset.menu_items,
+                    starts_at=mw.starts_at,
+                    ends_at=mw.ends_at,
+                    cutoff_at=mw.cutoff_at,
+                    credit_value_paise=mw.credit_value_paise,
+                    guest_price_paise=mw.guest_price_paise,
+                    day_tag="normal",
+                    dietary_options=preset.dietary_options,
+                    is_poll_slot=preset.is_poll_slot,
+                )
+                db.add(meal)
+                db.flush()
+            if effective_now >= ensure_utc(meal.ends_at):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"{payload.meal_type.title()} on {d.isoformat()} has already ended.",
+                )
+            if not (effective_now < ensure_utc(meal.cutoff_at)):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=f"Cutoff passed for {payload.meal_type.title()} on {d.isoformat()}.",
+                )
+            meals.append(meal)
+
+        total_cost = sum(m.guest_price_paise * payload.quantity for m in meals)
+        balance = get_user_balance_paise(db, current_user.id)
+        if balance < total_cost:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    f"Insufficient balance. Need {format_paise_rupees(total_cost)}, "
+                    f"have {format_paise_rupees(balance)}."
+                ),
+            )
+
+        created: list[GuestPass] = []
+        for meal in meals:
+            for idx in range(1, payload.quantity + 1):
+                label = (
+                    f"{payload.guest_name} ({idx})"
+                    if payload.quantity > 1
+                    else payload.guest_name
+                )
+                gp = GuestPass(
+                    host_user_id=current_user.id,
+                    meal_id=meal.id,
+                    guest_name=label,
+                    pass_code=f"GP-{secrets.token_urlsafe(18)}",
+                    status="active",
+                    created_at=effective_now,
+                )
+                db.add(gp)
+                db.flush()
+                append_credit_ledger(
+                    db,
+                    user_id=current_user.id,
+                    meal_id=meal.id,
+                    delta_paise=-meal.guest_price_paise,
+                    tx_type="guest_pass_debit",
+                    note=f"Guest pass #{gp.id} for {label} ({meal.meal_date.isoformat()})",
+                    actor_label=format_actor_label(host_user),
+                    created_at=effective_now,
+                )
+                created.append(gp)
+
+        db.flush()
+        new_balance = get_user_balance_paise(db, current_user.id)
+        db.commit()
+        for gp in created:
+            db.refresh(gp)
+        expires_at = ensure_utc(meals[-1].ends_at)
+        return {
+            "passes": [GuestPassOut.model_validate(gp) for gp in created],
+            "count": len(created),
+            "total_charged_paise": total_cost,
+            "total_charged_rupees": format_paise_rupees(total_cost),
+            "balance_paise": new_balance,
+            "balance_rupees": format_paise_rupees(new_balance),
+            "expires_at": expires_at,
+        }
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception:
+        db.rollback()
+        raise
 
 
 @router.post("/guest-passes/{pass_id}/cancel", response_model=GuestPassResponse)

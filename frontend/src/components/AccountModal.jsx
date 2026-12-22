@@ -1,16 +1,31 @@
-import { useEffect, useState } from 'react';
-import { Leaf, LogOut, Save, Shield, UserCircle2, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Check, Leaf, Lock, LogOut, Save, Shield, X } from 'lucide-react';
 import { api } from '../api';
+import { invalidateCache } from '../cache';
 import { useToast } from '../context/ToastContext';
 import { DIET_PREFERENCE_OPTIONS, ROLE_LABELS } from '../format';
 import {
   GLASS_NEUTRAL_BTN_CLS,
-  GlassChips,
   SEMANTIC_GREEN_SUBMIT_CLS,
   SEMANTIC_RED_BTN_CLS,
 } from './GlassControls';
 import { ModalShell } from './ModalShell';
 import { PasswordInput } from './PasswordInput';
+
+function getInitials(name) {
+  const parts = String(name || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return 'U';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function getDietLabel(val) {
+  const match = DIET_PREFERENCE_OPTIONS.find((o) => o.value === val);
+  return match?.label || val || 'Not set';
+}
 
 export function AccountModal({ token, user, onUserUpdated, onLogout, onClose }) {
   const { showToast } = useToast();
@@ -22,9 +37,11 @@ export function AccountModal({ token, user, onUserUpdated, onLogout, onClose }) 
   const [dietPreference, setDietPreference] = useState(user.diet_preference || '');
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileNotice, setProfileNotice] = useState(null);
+  const [nextMealCutoffNote, setNextMealCutoffNote] = useState('');
 
   // Manager operational settings synced with Complaints & Care / PDF headers / Donate Food modal
   const [opsLoaded, setOpsLoaded] = useState(false);
+  const [initialOps, setInitialOps] = useState(null);
   const [ops, setOps] = useState({
     mess_name: 'Main Hostel Mess',
     default_pickup_gate: 'Dining Hall Gate 1',
@@ -59,7 +76,7 @@ export function AccountModal({ token, user, onUserUpdated, onLogout, onClose }) 
         .getComplaintContacts(token)
         .then((data) => {
           if (!active || !data) return;
-          setOps({
+          const loadedOps = {
             mess_name: data.mess_name || 'Main Hostel Mess',
             default_pickup_gate: data.default_pickup_gate || 'Dining Hall Gate 1',
             chief_warden_name: data.chief_warden_name || '',
@@ -68,7 +85,9 @@ export function AccountModal({ token, user, onUserUpdated, onLogout, onClose }) 
             notify_7day_escalations: data.notify_7day_escalations !== false,
             notify_new_complaints: data.notify_new_complaints !== false,
             notify_topup_requests: data.notify_topup_requests !== false,
-          });
+          };
+          setOps(loadedOps);
+          setInitialOps(loadedOps);
           setOpsLoaded(true);
         })
         .catch(() => {});
@@ -78,13 +97,28 @@ export function AccountModal({ token, user, onUserUpdated, onLogout, onClose }) 
     };
   }, [token, isStudent, isManager]);
 
+  const isDirty = useMemo(() => {
+    if (isManager) {
+      if ((name.trim() || '') !== (user.name || '').trim()) return true;
+      if ((phone.trim() || '') !== (user.phone || '').trim()) return true;
+      if (opsLoaded && initialOps && JSON.stringify(ops) !== JSON.stringify(initialOps)) return true;
+      return false;
+    }
+    if ((phone.trim() || '') !== (user.phone || '').trim()) return true;
+    if ((dietPreference || '') !== (user.diet_preference || '')) return true;
+    return false;
+  }, [isManager, name, phone, dietPreference, user, opsLoaded, initialOps, ops]);
+
   const handleSaveProfile = async (event) => {
     event.preventDefault();
+    if (!isDirty) return;
     setProfileNotice(null);
+    setNextMealCutoffNote('');
     if (isManager && !name.trim()) {
       setProfileNotice({ tone: 'rose', text: 'Name cannot be blank.' });
       return;
     }
+    const dietChanged = !isManager && (dietPreference || '') !== (user.diet_preference || '');
     setSavingProfile(true);
     try {
       const profilePayload = isManager
@@ -93,6 +127,9 @@ export function AccountModal({ token, user, onUserUpdated, onLogout, onClose }) 
 
       const updated = await api.updateProfile(token, profilePayload);
       onUserUpdated(updated);
+      invalidateCache('prep-board');
+      invalidateCache('prep-summary');
+      invalidateCache('managed-users');
 
       if (isManager && opsLoaded) {
         await api.updateComplaintContacts(token, {
@@ -105,10 +142,29 @@ export function AccountModal({ token, user, onUserUpdated, onLogout, onClose }) 
           notify_new_complaints: Boolean(ops.notify_new_complaints),
           notify_topup_requests: Boolean(ops.notify_topup_requests),
         });
+        setInitialOps({ ...ops });
       }
 
-      setProfileNotice({ tone: 'emerald', text: 'Settings saved successfully.' });
-      showToast({ tone: 'emerald', text: 'Settings saved successfully.' });
+      if (dietChanged && isStudent) {
+        const label = getDietLabel(dietPreference);
+        const msg = dietPreference
+          ? `Preference updated to ${label} — shared with Kitchen Console`
+          : 'Dietary preference cleared — shared with Kitchen Console';
+        setProfileNotice({ tone: 'emerald', text: msg });
+        showToast({ tone: 'emerald', text: msg });
+        // If today's current/next meal is past cutoff, inform student it takes effect from next open meal.
+        api
+          .getUpcomingMeals(token)
+          .then((upcoming) => {
+            if (Array.isArray(upcoming) && upcoming.some((m) => m.is_locked && !m.is_ended)) {
+              setNextMealCutoffNote('Saved — applies starting from the next open meal.');
+            }
+          })
+          .catch(() => {});
+      } else {
+        setProfileNotice({ tone: 'emerald', text: 'Settings saved successfully.' });
+        showToast({ tone: 'emerald', text: 'Settings saved successfully.' });
+      }
     } catch (err) {
       setProfileNotice({ tone: 'rose', text: err.message || 'Could not update settings.' });
     } finally {
@@ -172,6 +228,8 @@ export function AccountModal({ token, user, onUserUpdated, onLogout, onClose }) 
     }
   };
 
+  const dietOptions = DIET_PREFERENCE_OPTIONS.filter((opt) => opt.value);
+
   return (
     <ModalShell
       onClose={onClose}
@@ -182,41 +240,49 @@ export function AccountModal({ token, user, onUserUpdated, onLogout, onClose }) 
     >
       {({ requestClose, closeBtnRef }) => (
         <>
+          {/* Profile Header with Circular Initials Avatar */}
           <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-stone-500">
-                <UserCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                Account Settings
-              </p>
-              <h2 id="account-modal-title" className="pw-heading mt-0.5 text-lg font-bold text-stone-900">
-                {user.name}
-              </h2>
-              {user.student_id && (
-                <p className="font-mono text-xs font-semibold text-emerald-800">
-                  ID: {user.student_id}
-                </p>
-              )}
-              <p className="text-xs text-stone-600">
-                {user.email} ·{' '}
-                <span className="font-medium text-stone-800">
-                  {ROLE_LABELS[user.role] || user.role}
-                </span>
-              </p>
+            <div className="flex min-w-0 items-center gap-3.5">
+              <div
+                aria-hidden="true"
+                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-base font-extrabold tracking-wide text-white shadow-xs"
+              >
+                {getInitials(user.name)}
+              </div>
+              <div className="min-w-0">
+                <h2
+                  id="account-modal-title"
+                  className="pw-heading truncate text-lg font-bold text-stone-900"
+                >
+                  {user.name}
+                </h2>
+                <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                  {user.student_id && (
+                    <span className="rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-800">
+                      ID: {user.student_id}
+                    </span>
+                  )}
+                  <span className="rounded-full border border-stone-200 bg-stone-100 px-2 py-0.5 text-[10px] font-semibold text-stone-700">
+                    {ROLE_LABELS[user.role] || user.role}
+                  </span>
+                </div>
+                <p className="mt-0.5 truncate text-xs text-stone-500">{user.email}</p>
+              </div>
             </div>
             <button
               ref={closeBtnRef}
               type="button"
               onClick={requestClose}
               aria-label="Close account modal"
-              className={`inline-flex min-h-[38px] min-w-[38px] items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
+              className="pw-press inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-stone-50 text-stone-500 hover:bg-stone-100 hover:text-stone-800"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
 
           {isStudent && noShowStats && (
-            <div className="mt-4 flex items-center gap-2 rounded-full border border-stone-200 bg-stone-50 px-3.5 py-2 text-xs text-stone-700">
-              <Leaf className="h-3.5 w-3.5 shrink-0 text-stone-500" aria-hidden="true" />
+            <div className="mt-4 flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2 text-xs text-stone-700">
+              <Leaf className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
               <span className="tabular-nums">
                 <strong>{noShowStats.no_show_count}</strong> missed{' '}
                 {noShowStats.no_show_count === 1 ? 'meal' : 'meals'} this month · ~
@@ -225,10 +291,11 @@ export function AccountModal({ token, user, onUserUpdated, onLogout, onClose }) 
             </div>
           )}
 
-          <form onSubmit={handleSaveProfile} className="mt-5 space-y-3.5">
+          <form onSubmit={handleSaveProfile} className="mt-5 space-y-4">
+            {/* Aligned 2-Column Read-Only Info Grid for Students / Day Scholars */}
             {isManager ? (
-              <div>
-                <label htmlFor="acc-name" className="block text-sm font-medium text-stone-700">
+              <div className="rounded-xl border border-stone-200 bg-stone-50/60 p-3.5">
+                <label htmlFor="acc-name" className="block text-xs font-semibold text-stone-700">
                   Full Name
                 </label>
                 <input
@@ -238,64 +305,112 @@ export function AccountModal({ token, user, onUserUpdated, onLogout, onClose }) 
                   maxLength={100}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 px-3 text-sm"
+                  className="mt-1 min-h-[40px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm"
                 />
               </div>
             ) : (
-              <div className="space-y-2 rounded-xl border border-stone-200 bg-stone-50/70 p-3">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-stone-500">Full Name</span>
-                  <span className="font-semibold text-stone-800">{user.name}</span>
-                </div>
-                {isStudent && (
-                  <div className="grid grid-cols-2 gap-2 border-t border-stone-200/70 pt-2 text-xs">
-                    <div>
-                      <span className="block text-stone-500">Hostel Block</span>
-                      <span className="font-semibold text-stone-800">{user.hostel_block || '—'}</span>
-                    </div>
-                    <div>
-                      <span className="block text-stone-500">Room No</span>
-                      <span className="font-semibold text-stone-800">{user.room_no || '—'}</span>
-                    </div>
+              <div className="rounded-xl border border-stone-200 bg-stone-50/80 p-3.5">
+                <div className="grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
+                  <div>
+                    <span className="block text-[11px] font-medium text-stone-500">Full Name</span>
+                    <span className="mt-0.5 block truncate font-semibold text-stone-900">
+                      {user.name}
+                    </span>
                   </div>
-                )}
-                <p className="border-t border-stone-200/70 pt-1.5 text-[11px] text-stone-500">
-                  Ask the Mess Manager to update your name, ID, block, or room.
+                  <div>
+                    <span className="block text-[11px] font-medium text-stone-500">Student ID</span>
+                    <span className="mt-0.5 block font-mono font-semibold text-stone-900">
+                      {user.student_id || (
+                        <span className="font-sans font-normal text-stone-400">Not assigned</span>
+                      )}
+                    </span>
+                  </div>
+                  {isStudent && (
+                    <>
+                      <div>
+                        <span className="block text-[11px] font-medium text-stone-500">
+                          Hostel Block
+                        </span>
+                        <span className="mt-0.5 block font-semibold text-stone-900">
+                          {user.hostel_block || (
+                            <span className="font-normal text-stone-400">Not assigned</span>
+                          )}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[11px] font-medium text-stone-500">
+                          Room No
+                        </span>
+                        <span className="mt-0.5 block font-semibold text-stone-900">
+                          {user.room_no || (
+                            <span className="font-normal text-stone-400">Not assigned</span>
+                          )}
+                        </span>
+                      </div>
+                    </>
+                  )}
+                </div>
+                <p className="mt-3 flex items-center gap-1.5 border-t border-stone-200/70 pt-2 text-[11px] text-stone-500">
+                  <Lock className="h-3 w-3 shrink-0 text-stone-400" aria-hidden="true" />
+                  Managed by Mess Office.
                 </p>
               </div>
             )}
 
-            <div>
-              <label htmlFor="acc-phone" className="block text-sm font-medium text-stone-700">
-                Phone Number
-              </label>
-              <input
-                id="acc-phone"
-                type="tel"
-                maxLength={30}
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+91 98XXXXXXXX"
-                className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 px-3 text-sm tabular-nums"
-              />
-            </div>
-
-            {!isManager && (
+            {/* Contact & Dietary Section */}
+            <div className="space-y-3 rounded-xl border border-stone-200 bg-white p-3.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                Contact &amp; Dietary
+              </p>
               <div>
-                <p className="block text-sm font-medium text-stone-700">Dietary Preference</p>
-                <GlassChips
-                  ariaLabel="Dietary preference"
-                  value={dietPreference}
-                  onChange={setDietPreference}
-                  clearLabel="Clear"
-                  options={DIET_PREFERENCE_OPTIONS.filter((opt) => opt.value).map((opt) => ({
-                    value: opt.value,
-                    label: opt.value === 'jain' ? 'Jain' : opt.label,
-                  }))}
-                  className="mt-2"
+                <label htmlFor="acc-phone" className="block text-xs font-medium text-stone-700">
+                  Phone Number
+                </label>
+                <input
+                  id="acc-phone"
+                  type="tel"
+                  maxLength={30}
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+91 98XXXXXXXX"
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm tabular-nums"
                 />
               </div>
-            )}
+
+              {!isManager && (
+                <div>
+                  <p className="text-xs font-medium text-stone-700">Dietary Preference</p>
+                  <div
+                    role="radiogroup"
+                    aria-label="Dietary preference"
+                    className="mt-2 flex flex-wrap gap-2"
+                  >
+                    {dietOptions.map((opt) => {
+                      const active = dietPreference === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() =>
+                            setDietPreference((prev) => (prev === opt.value ? '' : opt.value))
+                          }
+                          className={`pw-press inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors ${
+                            active
+                              ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
+                              : 'border-stone-200 bg-stone-50 text-stone-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800'
+                          }`}
+                        >
+                          {active && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+                          {opt.value === 'jain' ? 'Jain' : opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
 
             {isManager && opsLoaded && (
               <div className="space-y-3 rounded-xl border border-stone-200 bg-stone-50/60 p-3.5">
@@ -384,21 +499,26 @@ export function AccountModal({ token, user, onUserUpdated, onLogout, onClose }) 
             )}
 
             {profileNotice && (
-              <p
+              <div
                 role={profileNotice.tone === 'rose' ? 'alert' : 'status'}
                 className={`rounded-xl border px-3 py-2 text-xs font-medium ${
                   profileNotice.tone === 'emerald'
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
                     : 'border-rose-200 bg-rose-50 text-rose-700'
                 }`}
               >
-                {profileNotice.text}
-              </p>
+                <p>{profileNotice.text}</p>
+                {nextMealCutoffNote && (
+                  <p className="mt-1 text-[11px] font-normal text-emerald-700">
+                    {nextMealCutoffNote}
+                  </p>
+                )}
+              </div>
             )}
 
             <button
               type="submit"
-              disabled={savingProfile}
+              disabled={savingProfile || !isDirty}
               className={`inline-flex min-h-[42px] w-full items-center justify-center gap-2 px-4 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
             >
               <Save className="h-4 w-4" aria-hidden="true" />
@@ -406,8 +526,11 @@ export function AccountModal({ token, user, onUserUpdated, onLogout, onClose }) 
             </button>
           </form>
 
-          <div className="mt-6 border-t border-stone-200 pt-5">
-            <h3 className="text-sm font-semibold text-stone-900">Change Password</h3>
+          {/* Security Section */}
+          <div className="mt-5 rounded-xl border border-stone-200 bg-white p-3.5">
+            <h3 className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+              Security — Change Password
+            </h3>
             <form onSubmit={handleChangePassword} noValidate className="mt-3 space-y-3">
               <PasswordInput
                 id="acc-cur-pwd"

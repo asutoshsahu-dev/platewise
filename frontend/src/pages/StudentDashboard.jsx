@@ -259,7 +259,7 @@ export function StudentDashboard({
             My Meals
           </h1>
           <p className="mt-1 text-sm text-stone-600">
-            Confirm Eating or Skipping up to 4 days ahead before each cutoff.
+            Meals are set to Eating by default. Flip to Skip before cutoff to earn credit.
           </p>
         </div>
 
@@ -397,8 +397,8 @@ export function StudentDashboard({
               <p className="flex items-center gap-2 text-xs font-medium leading-relaxed text-amber-900 sm:text-sm">
                 <BellRing className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
                 <span className="tabular-nums">
-                  Confirm <strong>{formatMealType(nudgeMeal.meal_type)}</strong> before{' '}
-                  {formatIstTime(nudgeMeal.cutoff_at)}.
+                  Skip window for <strong>{formatMealType(nudgeMeal.meal_type)}</strong> closes at{' '}
+                  {formatIstTime(nudgeMeal.cutoff_at)} IST.
                 </span>
               </p>
               <div className="flex shrink-0 items-center gap-1.5">
@@ -408,7 +408,7 @@ export function StudentDashboard({
                   onClick={() => handleToggle(nudgeMeal.id, 'eating')}
                   className={`min-h-[34px] whitespace-nowrap px-3.5 text-xs font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
                 >
-                  I&apos;m Eating
+                  Keep Eating
                 </button>
                 <button
                   type="button"

@@ -77,19 +77,11 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
     return () => controller.abort();
   }, [loadData]);
 
-  const handleCreatePass = async (mealId, guestName, qty = 1) => {
-    const count = Math.max(1, Math.min(3, Number(qty) || 1));
-    let lastCreated = null;
-    for (let i = 1; i <= count; i += 1) {
-      const label = count > 1 ? `${guestName} (${i})` : guestName;
-      lastCreated = await api.createGuestPass(token, mealId, label);
-    }
+  const handleCreatePassRange = async (payload) => {
+    const res = await api.createGuestPassRange(token, payload);
     showToast({
       tone: 'emerald',
-      text:
-        count > 1
-          ? `Issued ${count} guest passes for ${guestName}.`
-          : `Guest pass issued for ${lastCreated.guest_name} (${lastCreated.pass_code}).`,
+      text: `Issued ${res.count} guest ${res.count === 1 ? 'pass' : 'passes'} (${res.total_charged_rupees}).`,
     });
     await loadData();
   };
@@ -481,10 +473,9 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
 
       {showModal && wallet && (
         <GuestPassModal
-          meals={meals}
           balancePaise={wallet.balance_paise}
           onClose={() => setShowModal(false)}
-          onSubmit={handleCreatePass}
+          onSubmitRange={handleCreatePassRange}
         />
       )}
       {showTopupModal && wallet && (

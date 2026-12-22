@@ -12,6 +12,7 @@ export function Navbar({
   notifications,
   onMarkNotifRead,
   onMarkAllNotifRead,
+  onClearAllNotif,
   onConfirmMeal,
   balancePaise = null,
 }) {
@@ -93,6 +94,7 @@ export function Navbar({
             items={notifications?.items ?? []}
             onMarkRead={onMarkNotifRead}
             onMarkAllRead={onMarkAllNotifRead}
+            onClearAll={onClearAllNotif}
             onNavigate={onNavigate}
             onConfirmMeal={onConfirmMeal}
           />

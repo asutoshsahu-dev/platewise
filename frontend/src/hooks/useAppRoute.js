@@ -7,7 +7,7 @@ export const DEFAULT_TAB = {
 };
 
 const VALID_TABS = {
-  student: ['meals', 'polls', 'requests', 'complaints', 'qr', 'wallet'],
+  student: ['meals', 'weekly-menu', 'polls', 'requests', 'complaints', 'qr', 'wallet'],
   day_scholar: ['pass', 'share', 'transactions'],
   manager: ['prep', 'scanner', 'polls', 'requests', 'complaints', 'analytics', 'menu', 'users'],
 };
@@ -20,7 +20,7 @@ const ROLE_ALIASES = {
 
 const CROSS_ROLE_PREFIXES = {
   student: ['admin', 'manager', 'day-scholar', 'dayscholar', 'canteen', 'prep', 'scanner', 'analytics', 'menu', 'users', 'pass', 'share', 'transactions'],
-  day_scholar: ['admin', 'manager', 'hostel', 'hostel-student', 'student', 'prep', 'scanner', 'analytics', 'menu', 'users', 'meals', 'polls', 'requests', 'complaints', 'qr', 'wallet'],
+  day_scholar: ['admin', 'manager', 'hostel', 'hostel-student', 'student', 'prep', 'scanner', 'analytics', 'menu', 'users', 'meals', 'weekly-menu', 'polls', 'requests', 'complaints', 'qr', 'wallet'],
   manager: ['hostel', 'hostel-student', 'student', 'day-scholar', 'dayscholar', 'canteen', 'meals', 'qr', 'wallet', 'pass', 'share', 'transactions'],
 };
 

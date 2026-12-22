@@ -410,6 +410,30 @@ class GuestPassCreateRequest(BaseModel):
         return cleaned
 
 
+class GuestPassRangeCreateRequest(BaseModel):
+    meal_type: MealType
+    from_date: date
+    to_date: date
+    guest_name: str = Field(min_length=1, max_length=100)
+    quantity: int = Field(default=1, ge=1, le=3)
+
+    @field_validator("guest_name")
+    @classmethod
+    def strip_range_guest_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("guest_name cannot be blank.")
+        return cleaned
+
+    @model_validator(mode="after")
+    def validate_range(self) -> GuestPassRangeCreateRequest:
+        if self.from_date > self.to_date:
+            raise ValueError("From date must be on or before To date.")
+        if (self.to_date - self.from_date).days > 6:
+            raise ValueError("Date range cannot exceed 7 days.")
+        return self
+
+
 class GuestPassOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -451,6 +475,7 @@ class PrepSummaryResponse(BaseModel):
     seconds_until_end: int = 0
     in_last_30_mins: bool = False
     is_meal_ended: bool = False
+    dietary_counts: dict[str, int] = Field(default_factory=dict)
 
 
 class CheckinVerifyRequest(BaseModel):
@@ -927,6 +952,7 @@ class NotificationOut(BaseModel):
     is_read: bool
     related_id: int | None
     created_at: datetime
+    is_expired: bool = False
 
 
 class NotificationListResponse(BaseModel):
@@ -1275,6 +1301,7 @@ class TodayPrepSlotOut(BaseModel):
     checked_in_count: int = 0
     pending_nudged_recently_count: int = 0
     unresponsive_ready_count: int = 0
+    dietary_counts: dict[str, int] = Field(default_factory=dict)
 
 
 class UnresponsiveStudentOut(BaseModel):

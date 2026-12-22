@@ -19,6 +19,7 @@ export const routeLoaders = {
   setNewPassword: () => import('./pages/SetNewPasswordPage'),
   requests: () => import('./pages/SpecialRequestsPage'),
   meals: () => import('./pages/StudentDashboard'),
+  'weekly-menu': () => import('./pages/WeeklyMenuPage'),
   qr: () => import('./pages/StudentMyQrView'),
   wallet: () => import('./pages/WalletPage'),
 };
@@ -41,7 +42,7 @@ export function prefetchTab(tabId, role) {
 
 const ROLE_CORE_PREFETCH = {
   manager: ['prep', 'complaints', 'requests', 'polls', 'menu', 'users'],
-  student: ['meals', 'wallet', 'polls', 'requests', 'complaints', 'qr'],
+  student: ['meals', 'weekly-menu', 'wallet', 'polls', 'requests', 'complaints', 'qr'],
   day_scholar: ['dayScholar'],
 };
 

@@ -192,13 +192,13 @@ FESTIVE_SPECIAL_MENU: dict[str, PresetSlot] = {
         "Veg",
     ),
     "dinner": PresetSlot(
-        "Veg Pulao + Paneer Butter Masala + Chenna Poda / Kheer (Optional Chicken/Egg Special Counter)",
+        "Hyderabadi Veg Biryani + Mirchi ka Salan + Chenna Poda / Kheer (Optional Chicken/Egg Special Counter)",
         "Veg / Non-Veg",
         is_poll_slot=True,
         default_poll_title="Festive Special Dinner — Student's Choice",
         default_poll_options=(
-            ("Veg Pulao + Paneer Butter Masala + Chenna Poda", "veg"),
-            ("Hyderabadi Veg Biryani + Raita + Kheer", "veg"),
+            ("Hyderabadi Veg Biryani + Mirchi ka Salan + Chenna Poda", "veg"),
+            ("Kashmiri Pulao + Paneer Lababdar + Kheer", "veg"),
             ("Jeera Pulao + Mushroom Masala · Optional Chicken Curry Counter", "veg_non_veg"),
         ),
     ),
@@ -212,3 +212,40 @@ def get_preset_slot(meal_date: date, meal_type: str, mode: str = "normal") -> Pr
     if mode in ("festive_special", "campus_special", "holiday"):
         return FESTIVE_SPECIAL_MENU[meal_type]
     return REGULAR_WEEKLY_MENU[meal_date.weekday()][meal_type]
+
+
+_WEEKDAY_NAMES: tuple[str, ...] = (
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+)
+
+
+def _serialize_slot(slot: PresetSlot) -> dict[str, object]:
+    return {
+        "menu_items": slot.menu_items,
+        "dietary_options": slot.dietary_options,
+        "is_poll_slot": bool(slot.is_poll_slot),
+        "default_poll_title": slot.default_poll_title,
+    }
+
+
+def get_weekly_routine_payload() -> dict[str, object]:
+    """Return canonical Mon-Sun routine alongside Exam Week and Festive Special presets."""
+    slot_order = ("breakfast", "lunch", "snacks", "dinner")
+    return {
+        "regular": [
+            {
+                "weekday": wd,
+                "day_name": _WEEKDAY_NAMES[wd],
+                "slots": {mt: _serialize_slot(REGULAR_WEEKLY_MENU[wd][mt]) for mt in slot_order},
+            }
+            for wd in range(7)
+        ],
+        "exam_week": {mt: _serialize_slot(EXAM_WEEK_MENU[mt]) for mt in slot_order},
+        "festive_special": {mt: _serialize_slot(FESTIVE_SPECIAL_MENU[mt]) for mt in slot_order},
+    }

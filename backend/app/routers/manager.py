@@ -328,6 +328,7 @@ def _serialize_today_prep_slot(slot: TodayPrepSlot) -> TodayPrepSlotOut:
         checked_in_count=slot.checked_in_count,
         pending_nudged_recently_count=slot.pending_nudged_recently_count,
         unresponsive_ready_count=slot.unresponsive_ready_count,
+        dietary_counts=slot.dietary_counts or {},
     )
 
 
@@ -536,6 +537,25 @@ def get_prep_summary(
             select(func.count(MealCheckin.id)).where(MealCheckin.meal_id == meal_id)
         ).scalar_one()
     )
+    skipped_user_ids = set(
+        db.execute(
+            select(MealPreference.user_id).where(
+                MealPreference.meal_id == meal_id,
+                MealPreference.status == "skipped",
+            )
+        )
+        .scalars()
+        .all()
+    )
+    student_diets = db.execute(
+        select(User.id, User.diet_preference).where(User.role == "student")
+    ).all()
+    dietary_counts = {"veg": 0, "non_veg": 0, "eggetarian": 0, "jain": 0, "unspecified": 0}
+    for uid, diet_pref in student_diets:
+        if int(uid) in skipped_user_ids:
+            continue
+        key = diet_pref if diet_pref in ("veg", "non_veg", "eggetarian", "jain") else "unspecified"
+        dietary_counts[key] += 1
     plates_to_cook = eating_count + active_guest_passes + used_guest_passes
     confirmed_plates_to_prepare = confirmed_eating_count + active_guest_passes + used_guest_passes
     unclaimed_plates = max(0, plates_to_cook - checked_in_count)
@@ -557,6 +577,7 @@ def get_prep_summary(
         seconds_until_end=seconds_until_end,
         in_last_30_mins=in_last_30_mins,
         is_meal_ended=is_meal_ended,
+        dietary_counts=dietary_counts,
     )
 
 

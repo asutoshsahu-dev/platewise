@@ -146,6 +146,13 @@ export const api = {
       token,
       body: { meal_id: mealId, guest_name: guestName },
     }),
+  createGuestPassRange: (token, payload) =>
+    apiRequest('/api/guest-passes/range', {
+      method: 'POST',
+      token,
+      body: payload,
+    }),
+  getWeeklyMenu: (token, opts = {}) => apiRequest('/api/menu/weekly', { token, ...opts }),
   cancelGuestPass: (token, passId) =>
     apiRequest(`/api/guest-passes/${passId}/cancel`, { method: 'POST', token }),
 
@@ -204,6 +211,8 @@ export const api = {
     apiRequest(`/api/notifications/${notifId}/read`, { method: 'POST', token }),
   markAllNotificationsRead: (token) =>
     apiRequest('/api/notifications/read-all', { method: 'POST', token }),
+  clearAllNotifications: (token) =>
+    apiRequest('/api/notifications', { method: 'DELETE', token }),
 
   // Real-Time Server Clock, Standard Schedules & Daily Meal Polls
   getServerTime: ({ force = false } = {}) =>

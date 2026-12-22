@@ -9,6 +9,7 @@ import {
   CreditCard,
   HeartPulse,
   QrCode,
+  Trash2,
   Utensils,
   Vote,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ import { SEMANTIC_GREEN_BTN_CLS, SEMANTIC_RED_BTN_CLS } from './GlassControls';
 
 function normalizeNotifCopy(text) {
   return String(text || '')
+    .replace(/\bIST\s+IST\b/gi, 'IST')
     .replace(/\bOVERDUE SLA #(\d+):/gi, '7-Day Overdue · Issue #$1:')
     .replace(/\b1 plates\b/gi, '1 plate')
     .replace(/\bDispatched to both\b/gi, `Dispatched to ${SURPLUS_TARGET_LABELS.both}`)
@@ -36,6 +38,21 @@ function normalizeNotifCopy(text) {
 function getNotifMeta(item) {
   const t = String(item.notif_type || '');
   const titleLower = String(item.title || '').toLowerCase();
+
+  // Demote stale past-cutoff reminders so they never remain stuck as Action Needed / Urgent.
+  if (
+    item.is_expired &&
+    (t === 'cutoff_reminder_30m' || t === 'meal_confirmation_nudge')
+  ) {
+    return {
+      tone: 'stone',
+      urgent: false,
+      icon: Clock,
+      iconWrap: 'bg-stone-100 text-stone-500 ring-1 ring-inset ring-stone-200',
+      chipLabel: 'Cutoff passed',
+      chipCls: 'bg-stone-100 text-stone-600 border-stone-200',
+    };
+  }
 
   if (
     t === 'complaint_escalated' ||
@@ -169,11 +186,13 @@ export function NotificationBell({
   items,
   onMarkRead,
   onMarkAllRead,
+  onClearAll,
   onNavigate,
   onConfirmMeal,
 }) {
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState('all'); // 'all' | 'unread' | 'urgent'
+  const [confirmClear, setConfirmClear] = useState(false);
   const [confirmingId, setConfirmingId] = useState(null);
   const [nowMs, setNowMs] = useState(0);
   const containerRef = useRef(null);
@@ -297,16 +316,41 @@ export function NotificationBell({
         >
           <div className="flex items-center justify-between gap-2 border-b border-stone-100 pb-2.5">
             <h2 className="pw-heading text-sm font-bold text-stone-900">Notifications</h2>
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                onClick={() => onMarkAllRead?.()}
-                className="pw-press inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
-              >
-                <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                Mark all read
-              </button>
-            )}
+            <div className="flex items-center gap-1">
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onMarkAllRead?.()}
+                  className="pw-press inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50"
+                >
+                  <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  Mark all read
+                </button>
+              )}
+              {(items || []).length > 0 && onClearAll && (
+                confirmClear ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmClear(false);
+                      onClearAll();
+                    }}
+                    className="pw-press inline-flex items-center gap-1 rounded-full border border-rose-300 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                  >
+                    Confirm
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClear(true)}
+                    className="pw-press inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold text-stone-500 hover:bg-stone-100 hover:text-stone-800"
+                  >
+                    <Trash2 className="h-3 w-3" aria-hidden="true" />
+                    Clear all
+                  </button>
+                )
+              )}
+            </div>
           </div>
 
           <div
@@ -364,13 +408,16 @@ export function NotificationBell({
                 const cleanMessage = normalizeNotifCopy(item.message);
                 const relTime = nowMs ? formatRelativeTimeAgo(item.created_at, nowMs) : '';
                 const exactTime = formatIstDateTimeTooltip(item.created_at);
-                const tintBg = !item.is_read
-                  ? meta.tone === 'rose'
-                    ? 'border-rose-200/80 bg-rose-50/50'
-                    : meta.tone === 'amber'
-                      ? 'border-amber-200/80 bg-amber-50/45'
-                      : 'border-emerald-200/80 bg-emerald-50/45'
-                  : 'border-stone-100 bg-white hover:bg-stone-50';
+                const tintBg =
+                  item.is_expired
+                    ? 'border-stone-100 bg-stone-50/70 opacity-80'
+                    : !item.is_read
+                      ? meta.tone === 'rose'
+                        ? 'border-rose-200/80 bg-rose-50/50'
+                        : meta.tone === 'amber'
+                          ? 'border-amber-200/80 bg-amber-50/45'
+                          : 'border-emerald-200/80 bg-emerald-50/45'
+                      : 'border-stone-100 bg-white hover:bg-stone-50';
 
                 return (
                   <li key={item.id}>
@@ -426,6 +473,7 @@ export function NotificationBell({
 
                       {(item.notif_type === 'meal_confirmation_nudge' ||
                         item.notif_type === 'cutoff_reminder_30m') &&
+                        !item.is_expired &&
                         !item.is_read &&
                         item.related_id &&
                         onConfirmMeal && (
@@ -444,7 +492,7 @@ export function NotificationBell({
                               }}
                               className={`min-h-[30px] px-3 text-[11px] font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
                             >
-                              {confirmingId === item.id ? 'Saving...' : "I'm Eating"}
+                              {confirmingId === item.id ? 'Saving...' : 'Keep Eating'}
                             </button>
                             <button
                               type="button"

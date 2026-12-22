@@ -57,6 +57,7 @@ class TodayPrepSlot:
     checked_in_count: int
     pending_nudged_recently_count: int
     unresponsive_ready_count: int
+    dietary_counts: dict[str, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -225,6 +226,18 @@ def build_prep_slot_for_meal(
     # Active guest passes cover unserved guests; used passes are guests who already ate.
     plates_to_prepare = confirmed_eating + active_guest_passes + used_guest_passes
 
+    # Compute live dietary counts from current User.diet_preference excluding skipped students.
+    skipped_ids = {int(uid) for uid, st in pref_rows if st == "skipped"}
+    student_diets = db.execute(
+        select(User.id, User.diet_preference).where(User.role == "student")
+    ).all()
+    dietary_counts = {"veg": 0, "non_veg": 0, "eggetarian": 0, "jain": 0, "unspecified": 0}
+    for uid, diet_pref in student_diets:
+        if int(uid) in skipped_ids:
+            continue
+        key = diet_pref if diet_pref in ("veg", "non_veg", "eggetarian", "jain") else "unspecified"
+        dietary_counts[key] += 1
+
     return TodayPrepSlot(
         meal_id=meal.id,
         meal_date=meal.meal_date,
@@ -244,6 +257,7 @@ def build_prep_slot_for_meal(
         checked_in_count=checked_in_count,
         pending_nudged_recently_count=pending_nudged_recently,
         unresponsive_ready_count=unresponsive_ready,
+        dietary_counts=dietary_counts,
     )
 
 
@@ -262,9 +276,10 @@ def get_today_prep_slots(db: Session, now_utc: datetime) -> list[TodayPrepSlot]:
     meal_ids = [m.id for m in meals]
     cooldown_cutoff = effective_now - timedelta(minutes=NUDGE_COOLDOWN_MINUTES)
 
-    total_students = int(
-        db.execute(select(func.count(User.id)).where(User.role == "student")).scalar_one()
-    )
+    total_students_rows = db.execute(
+        select(User.id, User.diet_preference).where(User.role == "student")
+    ).all()
+    total_students = len(total_students_rows)
     student_ids_subq = select(User.id).where(User.role == "student")
 
     pref_rows = db.execute(
@@ -274,15 +289,18 @@ def get_today_prep_slots(db: Session, now_utc: datetime) -> list[TodayPrepSlot]:
         )
     ).all()
     responded_by_meal: dict[int, set[int]] = {mid: set() for mid in meal_ids}
+    skipped_ids_by_meal: dict[int, set[int]] = {mid: set() for mid in meal_ids}
     eating_by_meal: dict[int, int] = {mid: 0 for mid in meal_ids}
     skipped_by_meal: dict[int, int] = {mid: 0 for mid in meal_ids}
     for mid, uid, st in pref_rows:
         mid_i = int(mid)
-        responded_by_meal[mid_i].add(int(uid))
+        uid_i = int(uid)
+        responded_by_meal[mid_i].add(uid_i)
         if st == "eating":
             eating_by_meal[mid_i] += 1
         elif st == "skipped":
             skipped_by_meal[mid_i] += 1
+            skipped_ids_by_meal[mid_i].add(uid_i)
 
     guest_rows = db.execute(
         select(GuestPass.meal_id, GuestPass.status, func.count(GuestPass.id))
@@ -332,6 +350,13 @@ def get_today_prep_slots(db: Session, now_utc: datetime) -> list[TodayPrepSlot]:
         pending_nudged_recently = sum(
             1 for uid in nudged_by_meal.get(meal.id, set()) if uid not in responded_ids
         )
+        skipped_ids = skipped_ids_by_meal.get(meal.id, set())
+        dietary_counts = {"veg": 0, "non_veg": 0, "eggetarian": 0, "jain": 0, "unspecified": 0}
+        for uid, diet_pref in total_students_rows:
+            if int(uid) in skipped_ids:
+                continue
+            key = diet_pref if diet_pref in ("veg", "non_veg", "eggetarian", "jain") else "unspecified"
+            dietary_counts[key] += 1
         slots.append(
             TodayPrepSlot(
                 meal_id=meal.id,
@@ -352,6 +377,7 @@ def get_today_prep_slots(db: Session, now_utc: datetime) -> list[TodayPrepSlot]:
                 checked_in_count=checkins_by_meal.get(meal.id, 0),
                 pending_nudged_recently_count=pending_nudged_recently,
                 unresponsive_ready_count=max(0, not_responded_count - pending_nudged_recently),
+                dietary_counts=dietary_counts,
             )
         )
     return slots
