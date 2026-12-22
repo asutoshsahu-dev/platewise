@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
@@ -190,12 +191,36 @@ def _fetch_logs_map(
     return grouped
 
 
+_ESCALATE_TTL_SECONDS = 15.0
+_last_escalate_mono: float = 0.0
+
+
 def auto_escalate_overdue_complaints(
     db: Session, now_utc: datetime | None = None
 ) -> int:
     """Auto-transition complaints unresolved past 7 days to escalated_overdue with audit log."""
+    global _last_escalate_mono
+    if os.getenv("VERCEL"):
+        mono = time.monotonic()
+        if (mono - _last_escalate_mono) < _ESCALATE_TTL_SECONDS:
+            return 0
+        _last_escalate_mono = mono
+
     effective_now = ensure_utc(now_utc or datetime.now(timezone.utc))
     cutoff = effective_now - timedelta(days=SLA_ESCALATION_DAYS)
+
+    # Fast non-locking probe so normal Complaints reads skip SELECT ... FOR UPDATE.
+    has_overdue = db.execute(
+        select(Complaint.id)
+        .where(
+            Complaint.status.in_(AUTO_ESCALATABLE_STATUSES),
+            Complaint.created_at <= cutoff,
+        )
+        .limit(1)
+    ).scalar_one_or_none()
+    if has_overdue is None:
+        return 0
+
     stmt = (
         select(Complaint)
         .where(

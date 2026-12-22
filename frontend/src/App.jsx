@@ -15,6 +15,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { api, isAbortError } from './api';
+import { readCacheData, userCacheKey, writeCache } from './cache';
 import { AccountModal } from './components/AccountModal';
 import { DesktopSidebar } from './components/DesktopSidebar';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -24,48 +25,47 @@ import { Navbar } from './components/Navbar';
 import { useAuth } from './context/AuthContext';
 import { useToast } from './context/ToastContext';
 import { DEFAULT_TAB, useAppRoute } from './hooks/useAppRoute';
+import { prefetchTab, routeLoaders, scheduleRolePrefetch } from './routePrefetch';
 
 const AnalyticsPage = lazy(() =>
-  import('./pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })),
+  routeLoaders.analytics().then((m) => ({ default: m.AnalyticsPage })),
 );
 const ComplaintsPage = lazy(() =>
-  import('./pages/ComplaintsPage').then((m) => ({ default: m.ComplaintsPage })),
+  routeLoaders.complaints().then((m) => ({ default: m.ComplaintsPage })),
 );
 const CounterScanner = lazy(() =>
-  import('./pages/CounterScanner').then((m) => ({ default: m.CounterScanner })),
+  routeLoaders.scanner().then((m) => ({ default: m.CounterScanner })),
 );
 const DayScholarDashboard = lazy(() =>
-  import('./pages/DayScholarDashboard').then((m) => ({ default: m.DayScholarDashboard })),
+  routeLoaders.dayScholar().then((m) => ({ default: m.DayScholarDashboard })),
 );
-const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+const LoginPage = lazy(() => routeLoaders.login().then((m) => ({ default: m.LoginPage })));
 const ManagerPrepBoard = lazy(() =>
-  import('./pages/ManagerPrepBoard').then((m) => ({ default: m.ManagerPrepBoard })),
+  routeLoaders.prep().then((m) => ({ default: m.ManagerPrepBoard })),
 );
 const ManagerUsersPage = lazy(() =>
-  import('./pages/ManagerUsersPage').then((m) => ({ default: m.ManagerUsersPage })),
+  routeLoaders.users().then((m) => ({ default: m.ManagerUsersPage })),
 );
 const MenuManagerPage = lazy(() =>
-  import('./pages/MenuManagerPage').then((m) => ({ default: m.MenuManagerPage })),
+  routeLoaders.menu().then((m) => ({ default: m.MenuManagerPage })),
 );
 const NotFoundPage = lazy(() =>
-  import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })),
+  routeLoaders.notFound().then((m) => ({ default: m.NotFoundPage })),
 );
-const PollsPage = lazy(() => import('./pages/PollsPage').then((m) => ({ default: m.PollsPage })));
+const PollsPage = lazy(() => routeLoaders.polls().then((m) => ({ default: m.PollsPage })));
 const SetNewPasswordPage = lazy(() =>
-  import('./pages/SetNewPasswordPage').then((m) => ({ default: m.SetNewPasswordPage })),
+  routeLoaders.setNewPassword().then((m) => ({ default: m.SetNewPasswordPage })),
 );
 const SpecialRequestsPage = lazy(() =>
-  import('./pages/SpecialRequestsPage').then((m) => ({ default: m.SpecialRequestsPage })),
+  routeLoaders.requests().then((m) => ({ default: m.SpecialRequestsPage })),
 );
 const StudentDashboard = lazy(() =>
-  import('./pages/StudentDashboard').then((m) => ({ default: m.StudentDashboard })),
+  routeLoaders.meals().then((m) => ({ default: m.StudentDashboard })),
 );
 const StudentMyQrView = lazy(() =>
-  import('./pages/StudentMyQrView').then((m) => ({ default: m.StudentMyQrView })),
+  routeLoaders.qr().then((m) => ({ default: m.StudentMyQrView })),
 );
-const WalletPage = lazy(() =>
-  import('./pages/WalletPage').then((m) => ({ default: m.WalletPage })),
-);
+const WalletPage = lazy(() => routeLoaders.wallet().then((m) => ({ default: m.WalletPage })));
 
 function RouteLoadingFallback() {
   return (
@@ -98,9 +98,24 @@ export default function App() {
   const [qrModalMeal, setQrModalMeal] = useState(null);
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [mealRefreshKey, setMealRefreshKey] = useState(0);
-  const [notifications, setNotifications] = useState({ unread_count: 0, items: [] });
+  const [notifications, setNotifications] = useState(
+    () => (token && readCacheData(userCacheKey(token, 'notifications'))) || { unread_count: 0, items: [] },
+  );
   const [liveBalancePaise, setLiveBalancePaise] = useState(null);
   const [canteenStatus, setCanteenStatus] = useState(null);
+
+  // Prefetch role route chunks while /api/auth/me verifies or right after mount so tab switches are instant.
+  useEffect(() => {
+    if (!user?.role) return undefined;
+    return scheduleRolePrefetch(user.role);
+  }, [user?.role]);
+
+  const handlePrefetchTab = useCallback(
+    (tabId) => {
+      if (user?.role) prefetchTab(tabId, user.role);
+    },
+    [user?.role],
+  );
 
   const notifReqIdRef = useRef(0);
   const balanceReqIdRef = useRef(0);
@@ -111,6 +126,7 @@ export default function App() {
     try {
       const data = await api.getNotifications(token, { signal });
       if (reqId === notifReqIdRef.current && data) {
+        writeCache(userCacheKey(token, 'notifications'), data);
         setNotifications(data);
       }
     } catch (err) {
@@ -504,6 +520,7 @@ export default function App() {
         navGroups={navConfig.groups}
         activeTab={activeTab}
         onSelectTab={(tabId) => navigate(tabId)}
+        onPrefetchTab={handlePrefetchTab}
         onOpenAccount={() => setShowAccountModal(true)}
         onLogout={handleLogout}
         balancePaise={liveBalancePaise}
@@ -517,6 +534,7 @@ export default function App() {
           user={user}
           activeMeta={activeMeta}
           onNavigate={(tabId, opts) => navigate(tabId, opts)}
+          onPrefetchTab={handlePrefetchTab}
           onOpenAccount={() => setShowAccountModal(true)}
           notifications={notifications}
           onMarkNotifRead={handleMarkNotifRead}
@@ -649,6 +667,7 @@ export default function App() {
         overflowTabs={navConfig.mobileOverflow}
         activeTab={activeTab}
         onSelectTab={(tabId) => navigate(tabId)}
+        onPrefetchTab={handlePrefetchTab}
         onOpenAccount={() => setShowAccountModal(true)}
         onLogout={handleLogout}
         user={user}

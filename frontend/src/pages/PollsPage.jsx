@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { api, isAbortError } from '../api';
+import { readCacheData, userCacheKey, writeCache } from '../cache';
 import { Collapsible } from '../components/Collapsible';
 import {
   GLASS_NEUTRAL_BTN_CLS,
@@ -81,10 +82,12 @@ function DietBadge({ tag }) {
 export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange }) {
   const { showToast } = useToast();
   const isManager = user.role === 'manager';
-  const [polls, setPolls] = useState([]);
   const [scope, setScope] = useState('today');
+  const pollsKey = userCacheKey(token, `polls:${isManager ? scope : 'all'}`);
+  const initialPolls = readCacheData(pollsKey);
+  const [polls, setPolls] = useState(() => initialPolls ?? []);
   const [schedules, setSchedules] = useState(FALLBACK_STANDARD_SCHEDULES);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => initialPolls === undefined);
   const [loadError, setLoadError] = useState('');
   const [busyId, setBusyId] = useState(null);
   const [tieChoices, setTieChoices] = useState({});
@@ -122,11 +125,12 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
       setLoadError('');
       try {
         const [pollData, scheduleData, timeData] = await Promise.all([
-          api.getPolls(token, isManager ? scope : 'all'),
+          api.getPolls(token, isManager ? scope : 'all', { signal }),
           api.getStandardSchedules().catch(() => FALLBACK_STANDARD_SCHEDULES),
           api.getServerTime().catch(() => null),
         ]);
         if (signal?.aborted) return;
+        writeCache(pollsKey, pollData);
         const serverIso = timeData?.now_utc || pollData[0]?.server_now || null;
         if (serverIso) {
           const serverMs = new Date(serverIso).getTime();
@@ -156,7 +160,7 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [token, isManager, scope, onNotificationsChange, showToast],
+    [token, isManager, scope, pollsKey, onNotificationsChange, showToast],
   );
 
   useEffect(() => {

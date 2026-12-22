@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BellRing, CalendarDays, CalendarOff, ChevronDown, Info, QrCode, RefreshCw } from 'lucide-react';
-import { api } from '../api';
+import { api, isAbortError } from '../api';
+import { readCacheData, userCacheKey, writeCache } from '../cache';
 import { BulkSkipModal } from '../components/BulkSkipModal';
 import { Collapsible } from '../components/Collapsible';
 import {
@@ -46,16 +47,18 @@ export function StudentDashboard({
   mealRefreshKey = 0,
 }) {
   const { showToast } = useToast();
-  const [meals, setMeals] = useState([]);
-  const [polls, setPolls] = useState([]);
-  const [walletBalancePaise, setWalletBalancePaise] = useState(0);
-  const [monthlySavedPaise, setMonthlySavedPaise] = useState(0);
-  const [monthlySkippedCount, setMonthlySkippedCount] = useState(0);
+  const cacheKey = userCacheKey(token, 'student-meals-bundle');
+  const initialBundle = readCacheData(cacheKey);
+  const [meals, setMeals] = useState(() => initialBundle?.meals ?? []);
+  const [polls, setPolls] = useState(() => initialBundle?.polls ?? []);
+  const [walletBalancePaise, setWalletBalancePaise] = useState(() => initialBundle?.walletBalancePaise ?? 0);
+  const [monthlySavedPaise, setMonthlySavedPaise] = useState(() => initialBundle?.monthlySavedPaise ?? 0);
+  const [monthlySkippedCount, setMonthlySkippedCount] = useState(() => initialBundle?.monthlySkippedCount ?? 0);
   const [selectedDate, setSelectedDate] = useState(null);
   const [guideOpen, setGuideOpen] = useState(false);
   const [showBulkSkip, setShowBulkSkip] = useState(false);
   const [transferMeal, setTransferMeal] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => initialBundle === undefined);
   const [error, setError] = useState('');
   const [updatingId, setUpdatingId] = useState(null);
   const [cancellingTransferId, setCancellingTransferId] = useState(null);
@@ -63,15 +66,16 @@ export function StudentDashboard({
   const prevMealBoundaryRef = useRef('');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const loadMeals = useCallback(async () => {
+  const loadMeals = useCallback(async (signal) => {
     setError('');
     try {
       const [upcoming, wallet, timeData, pollList] = await Promise.all([
-        api.getUpcomingMeals(token),
-        api.getWallet(token),
+        api.getUpcomingMeals(token, { signal }),
+        api.getWallet(token, { signal }),
         api.getServerTime().catch(() => null),
-        api.getPolls(token, 'all').catch(() => []),
+        api.getPolls(token, 'all', { signal }).catch(() => []),
       ]);
+      if (signal?.aborted) return;
       let effectiveNowMs = Date.now() + clockOffsetRef.current;
       if (timeData?.now_utc) {
         const serverMs = new Date(timeData.now_utc).getTime();
@@ -81,11 +85,22 @@ export function StudentDashboard({
           setNowMs(serverMs);
         }
       }
+      const nextPolls = Array.isArray(pollList) ? pollList : [];
+      const nextBal = Number(wallet.balance_paise || 0);
+      const nextSaved = computeMonthlySaved(wallet, effectiveNowMs);
+      const nextSkipped = Number(wallet.skipped_meals_this_month || 0);
+      writeCache(cacheKey, {
+        meals: upcoming,
+        polls: nextPolls,
+        walletBalancePaise: nextBal,
+        monthlySavedPaise: nextSaved,
+        monthlySkippedCount: nextSkipped,
+      });
       setMeals(upcoming);
-      setPolls(Array.isArray(pollList) ? pollList : []);
-      setWalletBalancePaise(Number(wallet.balance_paise || 0));
-      setMonthlySavedPaise(computeMonthlySaved(wallet, effectiveNowMs));
-      setMonthlySkippedCount(Number(wallet.skipped_meals_this_month || 0));
+      setPolls(nextPolls);
+      setWalletBalancePaise(nextBal);
+      setMonthlySavedPaise(nextSaved);
+      setMonthlySkippedCount(nextSkipped);
       onBalanceChange?.(wallet.balance_paise);
       setSelectedDate((prev) => {
         if (prev) return prev;
@@ -94,19 +109,24 @@ export function StudentDashboard({
         return hasToday ? todayStr : 'all';
       });
     } catch (err) {
+      if (isAbortError(err) || signal?.aborted) return;
       setError(err.message || 'Failed to load upcoming meals.');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  }, [token, onBalanceChange]);
+  }, [token, onBalanceChange, cacheKey]);
 
   useEffect(() => {
-    loadMeals();
+    const controller = new AbortController();
+    loadMeals(controller.signal);
+    return () => controller.abort();
   }, [loadMeals, mealRefreshKey]);
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now() + clockOffsetRef.current), 1000);
-    const sync = setInterval(() => loadMeals(), 60000);
+    const sync = setInterval(() => {
+      if (document.visibilityState === 'visible') loadMeals();
+    }, 60000);
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
         loadMeals();
@@ -256,7 +276,7 @@ export function StudentDashboard({
           )}
           <button
             type="button"
-            onClick={loadMeals}
+            onClick={() => loadMeals()}
             aria-label="Refresh meals"
             className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
           >
@@ -414,7 +434,7 @@ export function StudentDashboard({
           <p className="text-sm font-medium text-rose-700">{error}</p>
           <button
             type="button"
-            onClick={loadMeals}
+            onClick={() => loadMeals()}
             className={`mt-3 inline-flex min-h-[40px] items-center gap-2 px-4 text-sm font-medium ${GLASS_NEUTRAL_BTN_CLS}`}
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />

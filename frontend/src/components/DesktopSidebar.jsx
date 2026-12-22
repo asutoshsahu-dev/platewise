@@ -6,6 +6,7 @@ export function DesktopSidebar({
   navGroups,
   activeTab,
   onSelectTab,
+  onPrefetchTab,
   onOpenAccount,
   onLogout,
   balancePaise = null,
@@ -69,6 +70,8 @@ export function DesktopSidebar({
                       <button
                         type="button"
                         aria-current={active ? 'page' : undefined}
+                        onMouseEnter={() => onPrefetchTab?.(item.id)}
+                        onFocus={() => onPrefetchTab?.(item.id)}
                         onClick={() => onSelectTab(item.id)}
                         className={`pw-press flex min-h-[40px] w-full items-center gap-3 rounded-xl px-3 text-left text-sm transition-colors ${
                           active

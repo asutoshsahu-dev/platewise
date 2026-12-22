@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { CalendarDays, Check, Copy, RefreshCw, Send } from 'lucide-react';
-import { api } from '../api';
+import { api, isAbortError } from '../api';
+import { readCacheData, userCacheKey, writeCache } from '../cache';
 import {
   GLASS_NEUTRAL_BTN_CLS,
   GlassSelect,
@@ -33,34 +34,41 @@ function pickDefaultMealId(meals) {
 
 export function StudentMyQrView({ token, user }) {
   const { showToast } = useToast();
-  const [meals, setMeals] = useState([]);
-  const [transfers, setTransfers] = useState({ sent: [], received: [] });
-  const [selectedId, setSelectedId] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = userCacheKey(token, 'student-qr-bundle');
+  const initialBundle = readCacheData(cacheKey);
+  const [meals, setMeals] = useState(() => initialBundle?.meals ?? []);
+  const [transfers, setTransfers] = useState(() => initialBundle?.transfers ?? { sent: [], received: [] });
+  const [selectedId, setSelectedId] = useState(() => pickDefaultMealId(initialBundle?.meals ?? []));
+  const [loading, setLoading] = useState(() => initialBundle === undefined);
   const [error, setError] = useState('');
   const [copiedKey, setCopiedKey] = useState('');
   const [cancellingId, setCancellingId] = useState(null);
 
-  const loadAll = useCallback(async () => {
+  const loadAll = useCallback(async (signal) => {
     try {
       const [upcoming, trData] = await Promise.all([
-        api.getUpcomingMeals(token),
-        api.getTransfers(token).catch(() => ({ sent: [], received: [] })),
+        api.getUpcomingMeals(token, { signal }),
+        api.getTransfers(token, { signal }).catch(() => ({ sent: [], received: [] })),
       ]);
+      if (signal?.aborted) return;
+      writeCache(cacheKey, { meals: upcoming, transfers: trData });
       setMeals(upcoming);
       setTransfers(trData);
       setSelectedId((prev) =>
         prev && upcoming.some((m) => m.id === prev) ? prev : pickDefaultMealId(upcoming),
       );
     } catch (err) {
+      if (isAbortError(err) || signal?.aborted) return;
       setError(err.message || 'Failed to load meal QR codes.');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  }, [token]);
+  }, [token, cacheKey]);
 
   useEffect(() => {
-    loadAll();
+    const controller = new AbortController();
+    loadAll(controller.signal);
+    return () => controller.abort();
   }, [loadAll]);
 
   const selected = meals.find((m) => m.id === selectedId) ?? meals[0] ?? null;
@@ -104,7 +112,7 @@ export function StudentMyQrView({ token, user }) {
         </div>
         <button
           type="button"
-          onClick={loadAll}
+          onClick={() => loadAll()}
           aria-label="Refresh QR codes"
           className={`inline-flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
         >
@@ -122,7 +130,7 @@ export function StudentMyQrView({ token, user }) {
           <p className="text-sm font-medium text-rose-700">{error}</p>
           <button
             type="button"
-            onClick={loadAll}
+            onClick={() => loadAll()}
             className={`mt-3 inline-flex min-h-[40px] items-center gap-2 px-4 text-sm font-medium ${GLASS_NEUTRAL_BTN_CLS}`}
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />

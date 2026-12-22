@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from ..auth import require_hostel_or_manager, require_manager, require_student
@@ -68,7 +68,8 @@ def _to_out(view: CareRequestView) -> CareRequestOut:
 
 
 @router.get("/welfare/charter", response_model=WelfareCharterOut)
-def get_charter() -> WelfareCharterOut:
+def get_charter(response: Response) -> WelfareCharterOut:
+    response.headers["Cache-Control"] = "public, max-age=3600, s-maxage=86400"
     return WelfareCharterOut(
         title="PlateWise Hostel Mess Standards & Student Care Charter",
         medical_disclaimer=MEDICAL_DISCLAIMER,
@@ -79,7 +80,8 @@ def get_charter() -> WelfareCharterOut:
 
 
 @router.get("/welfare/medical-guide", response_model=MedicalGuideOut)
-def get_medical_guide() -> MedicalGuideOut:
+def get_medical_guide(response: Response) -> MedicalGuideOut:
+    response.headers["Cache-Control"] = "public, max-age=3600, s-maxage=86400"
     return MedicalGuideOut(
         title="Basic Food-Related Care & Emergency Doctor Guide",
         disclaimer=MEDICAL_DISCLAIMER,

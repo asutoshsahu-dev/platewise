@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api, isAbortError, setUnauthorizedHandler } from '../api';
+import { clearAllCache } from '../cache';
 
 const STORAGE_KEY = 'platewise_session_v1';
 const AuthContext = createContext(null);
@@ -18,10 +19,11 @@ function loadStoredSession() {
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(loadStoredSession);
-  const [sessionReady, setSessionReady] = useState(() => !loadStoredSession()?.token);
+  const [sessionReady, setSessionReady] = useState(() => !session?.token);
   const [authNotice, setAuthNotice] = useState('');
 
   const persist = useCallback((authResp) => {
+    clearAllCache();
     const next = { token: authResp.access_token, user: authResp.user };
     setSession(next);
     setSessionReady(true);
@@ -60,6 +62,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const logout = useCallback((noticeMessage = '') => {
+    clearAllCache();
     setSession(null);
     setSessionReady(true);
     setAuthNotice(typeof noticeMessage === 'string' ? noticeMessage : '');

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Plus, RefreshCw, Ticket, Wallet as WalletIcon } from 'lucide-react';
-import { api } from '../api';
+import { api, isAbortError } from '../api';
+import { readCacheData, userCacheKey, writeCache } from '../cache';
 import { AddBalanceModal } from '../components/AddBalanceModal';
 import {
   GLASS_NEUTRAL_BTN_CLS,
@@ -27,11 +28,13 @@ import { useValueChangeFlash } from '../hooks/useValueChangeFlash';
 
 export function WalletPage({ token, user, onBalanceChange, onNotificationsChange }) {
   const { showToast } = useToast();
-  const [wallet, setWallet] = useState(null);
-  const [passes, setPasses] = useState([]);
-  const [meals, setMeals] = useState([]);
-  const [topups, setTopups] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = userCacheKey(token, 'wallet-page-bundle');
+  const initialBundle = readCacheData(cacheKey);
+  const [wallet, setWallet] = useState(() => initialBundle?.wallet ?? null);
+  const [passes, setPasses] = useState(() => initialBundle?.passes ?? []);
+  const [meals, setMeals] = useState(() => initialBundle?.meals ?? []);
+  const [topups, setTopups] = useState(() => initialBundle?.topups ?? []);
+  const [loading, setLoading] = useState(() => initialBundle === undefined);
   const [error, setError] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [showTopupModal, setShowTopupModal] = useState(false);
@@ -39,29 +42,39 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
   const [cancellingTopupId, setCancellingTopupId] = useState(null);
   const balanceFlash = useValueChangeFlash(wallet?.balance_paise);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (signal) => {
     setError('');
     try {
       const [walletData, passData, upcomingMeals, topupData] = await Promise.all([
-        api.getWallet(token),
-        api.getGuestPasses(token),
-        api.getUpcomingMeals(token),
-        api.getWalletTopups(token),
+        api.getWallet(token, { signal }),
+        api.getGuestPasses(token, { signal }),
+        api.getUpcomingMeals(token, { signal }),
+        api.getWalletTopups(token, { signal }),
       ]);
+      if (signal?.aborted) return;
+      writeCache(cacheKey, {
+        wallet: walletData,
+        passes: passData,
+        meals: upcomingMeals,
+        topups: topupData,
+      });
       setWallet(walletData);
       setPasses(passData);
       setMeals(upcomingMeals);
       setTopups(topupData);
       onBalanceChange?.(walletData.balance_paise);
     } catch (err) {
+      if (isAbortError(err) || signal?.aborted) return;
       setError(err.message || 'Failed to load wallet ledger.');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  }, [token, onBalanceChange]);
+  }, [token, onBalanceChange, cacheKey]);
 
   useEffect(() => {
-    loadData();
+    const controller = new AbortController();
+    loadData(controller.signal);
+    return () => controller.abort();
   }, [loadData]);
 
   const handleCreatePass = async (mealId, guestName, qty = 1) => {
@@ -135,7 +148,7 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
         </div>
         <button
           type="button"
-          onClick={loadData}
+          onClick={() => loadData()}
           aria-label="Refresh wallet"
           className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
         >
@@ -153,7 +166,7 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
           <p className="text-sm font-medium text-rose-700">{error}</p>
           <button
             type="button"
-            onClick={loadData}
+            onClick={() => loadData()}
             className={`mt-3 inline-flex min-h-[44px] items-center gap-2 px-4 text-sm font-medium ${GLASS_NEUTRAL_BTN_CLS}`}
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />

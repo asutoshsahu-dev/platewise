@@ -7,6 +7,7 @@ export function MobileBottomNav({
   overflowTabs = [],
   activeTab,
   onSelectTab,
+  onPrefetchTab,
   onOpenAccount,
   onLogout,
   user,
@@ -50,6 +51,8 @@ export function MobileBottomNav({
               <button
                 key={tab.id}
                 type="button"
+                onTouchStart={() => onPrefetchTab?.(tab.id)}
+                onMouseEnter={() => onPrefetchTab?.(tab.id)}
                 onClick={() => {
                   setMoreOpen(false);
                   onSelectTab(tab.id);
@@ -82,6 +85,8 @@ export function MobileBottomNav({
           {overflowTabs.length > 0 && (
             <button
               type="button"
+              onTouchStart={() => overflowTabs.forEach((t) => onPrefetchTab?.(t.id))}
+              onMouseEnter={() => overflowTabs.forEach((t) => onPrefetchTab?.(t.id))}
               onClick={() => setMoreOpen((v) => !v)}
               aria-expanded={moreOpen}
               aria-label={overflowBadgeTotal > 0 ? `More menu (${overflowBadgeTotal} unread)` : 'More menu'}
@@ -153,6 +158,8 @@ export function MobileBottomNav({
                   <li key={tab.id}>
                     <button
                       type="button"
+                      onTouchStart={() => onPrefetchTab?.(tab.id)}
+                      onMouseEnter={() => onPrefetchTab?.(tab.id)}
                       onClick={() => handleSelectOverflow(tab.id)}
                       aria-current={active ? 'page' : undefined}
                       className={`pw-press flex min-h-[52px] w-full items-center gap-2.5 rounded-2xl border px-3.5 text-left text-sm ${

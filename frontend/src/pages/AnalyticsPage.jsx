@@ -12,7 +12,8 @@ import {
   YAxis,
 } from 'recharts';
 import { FileDown, Leaf, RefreshCw, TrendingDown, Vote } from 'lucide-react';
-import { api } from '../api';
+import { api, isAbortError } from '../api';
+import { readCacheData, userCacheKey, writeCache } from '../cache';
 import { ExportPdfModal } from '../components/ExportPdfModal';
 import {
   GLASS_NEUTRAL_BTN_CLS,
@@ -37,25 +38,26 @@ export function AnalyticsPage({ token, onNavigatePolls }) {
   const { showToast } = useToast();
   const [range, setRange] = useState('30');
   const [appliedBuffers, setAppliedBuffers] = useState(() => new Set());
-  const [forecast, setForecast] = useState([]);
-  const [analytics, setAnalytics] = useState(null);
-  const [meals, setMeals] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const analyticsKey = userCacheKey(token, 'analytics-bundle');
+  const initialBundle = readCacheData(analyticsKey);
+  const [forecast, setForecast] = useState(() => initialBundle?.forecast ?? []);
+  const [analytics, setAnalytics] = useState(() => initialBundle?.analytics ?? null);
+  const [meals, setMeals] = useState(() => initialBundle?.meals ?? []);
+  const [loading, setLoading] = useState(() => initialBundle === undefined);
   const [error, setError] = useState('');
   const [wasteForm, setWasteForm] = useState({ mealId: '', cookedKg: '', leftoverKg: '', notes: '' });
   const [saving, setSaving] = useState(false);
   const [showExportPdf, setShowExportPdf] = useState(false);
 
-  const loadAll = useCallback(async () => {
+  const loadAll = useCallback(async (signal) => {
     setError('');
     try {
       const [fc, an, mealList] = await Promise.all([
-        api.getForecast(token, 7),
-        api.getAnalytics(token),
-        api.getManagerMeals(token, 'all'),
+        api.getForecast(token, 7, { signal }),
+        api.getAnalytics(token, { signal }),
+        api.getManagerMeals(token, 'all', { signal }),
       ]);
-      setForecast(fc);
-      setAnalytics(an);
+      if (signal?.aborted) return;
       const sortedPastFirst = [...mealList].sort((a, b) => {
         const now = Date.now();
         const aPast = new Date(a.ends_at).getTime() <= now ? 0 : 1;
@@ -63,20 +65,26 @@ export function AnalyticsPage({ token, onNavigatePolls }) {
         if (aPast !== bPast) return aPast - bPast;
         return new Date(b.starts_at).getTime() - new Date(a.starts_at).getTime();
       });
+      writeCache(analyticsKey, { forecast: fc, analytics: an, meals: sortedPastFirst });
+      setForecast(fc);
+      setAnalytics(an);
       setMeals(sortedPastFirst);
       setWasteForm((prev) => ({
         ...prev,
         mealId: prev.mealId || String(sortedPastFirst[0]?.id ?? ''),
       }));
     } catch (err) {
+      if (isAbortError(err) || signal?.aborted) return;
       setError(err.message || 'Failed to load analytics.');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  }, [token]);
+  }, [token, analyticsKey]);
 
   useEffect(() => {
-    loadAll();
+    const controller = new AbortController();
+    loadAll(controller.signal);
+    return () => controller.abort();
   }, [loadAll]);
 
   const handleLogWaste = async (event) => {

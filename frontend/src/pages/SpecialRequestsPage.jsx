@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ChefHat, Plus, RefreshCw, Wallet, X } from 'lucide-react';
-import { api } from '../api';
+import { api, isAbortError } from '../api';
+import { readCacheData, userCacheKey, writeCache } from '../cache';
 import { Collapsible } from '../components/Collapsible';
 import {
   GLASS_NEUTRAL_BTN_CLS,
@@ -49,11 +50,19 @@ export function SpecialRequestsPage({
     isManager && sectionParam === 'topups' ? 'topups' : 'dishes',
   );
   const [showForm, setShowForm] = useState(false);
-  const [requests, setRequests] = useState([]);
-  const [walletBalance, setWalletBalance] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const reqKey = userCacheKey(token, 'special-requests');
+  const topupsKey = userCacheKey(token, 'wallet-topups');
+  const walletKey = userCacheKey(token, 'wallet');
+  const initialRequests = readCacheData(reqKey);
+  const initialTopups = readCacheData(topupsKey);
+  const initialWallet = readCacheData(walletKey);
+  const [requests, setRequests] = useState(() => initialRequests ?? []);
+  const [walletBalance, setWalletBalance] = useState(() => initialWallet?.balance_paise ?? null);
+  const [loading, setLoading] = useState(() => initialRequests === undefined);
   const [busyId, setBusyId] = useState(null);
-  const [pendingTopupCount, setPendingTopupCount] = useState(0);
+  const [pendingTopupCount, setPendingTopupCount] = useState(() =>
+    Array.isArray(initialTopups) ? initialTopups.filter((t) => t.status === 'pending').length : 0,
+  );
   const balanceFlash = useValueChangeFlash(walletBalance);
   const [form, setForm] = useState({
     requestType: 'Off-Menu Dish',
@@ -77,30 +86,47 @@ export function SpecialRequestsPage({
     onSectionChange?.(next);
   };
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (signal) => {
     try {
-      const reqList = await api.getSpecialRequests(token);
-      setRequests(reqList);
-      if (!isManager && reqList.length === 0) {
-        setShowForm(true);
-      }
       if (!isManager) {
-        const wallet = await api.getWallet(token);
+        const [reqList, wallet] = await Promise.all([
+          api.getSpecialRequests(token, { signal }),
+          api.getWallet(token, { signal }),
+        ]);
+        if (signal?.aborted) return;
+        writeCache(reqKey, reqList);
+        writeCache(walletKey, wallet);
+        setRequests(reqList);
+        if (reqList.length === 0) {
+          setShowForm(true);
+        }
         setWalletBalance(wallet.balance_paise);
         onBalanceChange?.(wallet.balance_paise);
       } else {
-        const topups = await api.getWalletTopups(token).catch(() => []);
-        setPendingTopupCount(topups.filter((t) => t.status === 'pending').length);
+        const [reqList, topups] = await Promise.all([
+          api.getSpecialRequests(token, { signal }),
+          api.getWalletTopups(token, { signal }).catch(() => []),
+        ]);
+        if (signal?.aborted) return;
+        writeCache(reqKey, reqList);
+        if (Array.isArray(topups)) {
+          writeCache(topupsKey, topups);
+          setPendingTopupCount(topups.filter((t) => t.status === 'pending').length);
+        }
+        setRequests(reqList);
       }
     } catch (err) {
+      if (isAbortError(err) || signal?.aborted) return;
       showToast({ tone: 'rose', text: err.message || 'Failed to load requests.' });
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  }, [token, isManager, showToast, onBalanceChange]);
+  }, [token, isManager, showToast, onBalanceChange, reqKey, walletKey, topupsKey]);
 
   useEffect(() => {
-    loadData();
+    const controller = new AbortController();
+    loadData(controller.signal);
+    return () => controller.abort();
   }, [loadData]);
 
   const handleCreate = async (event) => {
@@ -185,7 +211,7 @@ export function SpecialRequestsPage({
           )}
           <button
             type="button"
-            onClick={loadData}
+            onClick={() => loadData()}
             aria-label="Refresh requests"
             className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
           >

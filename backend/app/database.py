@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import time
 from collections.abc import Generator
 from datetime import datetime, timezone
 from typing import Any
@@ -57,12 +58,24 @@ def utc_now_default() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def get_db_utc_now(db: Session) -> datetime:
-    """Return authoritative UTC time from PostgreSQL NOW() when available."""
+_PG_CLOCK_TTL_SECONDS = 60.0
+_pg_clock_cache: dict[str, tuple[float, float]] = {}
+
+
+def get_db_utc_now(db: Session, *, force_fresh: bool = False) -> datetime:
+    """Return authoritative UTC time from PostgreSQL NOW(), cached 60s to avoid per-GET round-trips."""
     bind = db.get_bind()
     if bind is not None and bind.dialect.name == "postgresql":
-        db_now = db.execute(select(func.now())).scalar_one()
-        return ensure_utc(db_now)
+        cache_key = str(bind.url)
+        now_mono = time.monotonic()
+        if not force_fresh:
+            cached = _pg_clock_cache.get(cache_key)
+            if cached is not None and (now_mono - cached[0]) < _PG_CLOCK_TTL_SECONDS:
+                return datetime.fromtimestamp(time.time() + cached[1], tz=timezone.utc)
+        db_now = ensure_utc(db.execute(select(func.now())).scalar_one())
+        offset = db_now.timestamp() - time.time()
+        _pg_clock_cache[cache_key] = (now_mono, offset)
+        return db_now
     return datetime.now(timezone.utc)
 
 
@@ -100,6 +113,7 @@ def create_db_engine(database_url: str) -> Engine:
     if not is_sqlite and os.getenv("VERCEL"):
         engine_kwargs["pool_size"] = 3
         engine_kwargs["max_overflow"] = 2
+        engine_kwargs["pool_recycle"] = 180
 
     engine = create_engine(database_url, **engine_kwargs)
 
@@ -173,10 +187,44 @@ def _ensure_compat_columns(target_engine: Engine) -> None:
             )
 
 
+_REQUIRED_COMPAT_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("users", "must_change_password"),
+    ("users", "token_version"),
+    ("credit_ledger", "actor_label"),
+    ("credit_ledger", "previous_balance_paise"),
+    ("credit_ledger", "new_balance_paise"),
+    ("canteen_transactions", "previous_balance_paise"),
+    ("canteen_transactions", "actor_label"),
+    ("meals", "is_poll_slot"),
+    ("meal_polls", "auto_apply_winner"),
+    ("meal_polls", "applied_to_menu"),
+    ("meal_polls", "closed_early"),
+    ("meal_polls", "poll_kind"),
+    ("meal_polls", "is_flex_slot"),
+    ("meal_poll_options", "diet_tag"),
+    ("escalation_settings", "mess_name"),
+    ("escalation_settings", "default_pickup_gate"),
+    ("escalation_settings", "notify_7day_escalations"),
+    ("escalation_settings", "notify_new_complaints"),
+    ("escalation_settings", "notify_topup_requests"),
+)
+
+
 def _schema_is_current(target_engine: Engine) -> bool:
-    """Fast single-check guard to avoid 15-20 metadata round-trips on warm serverless starts."""
+    """Single round-trip schema guard to avoid repeated metadata checks on cold serverless starts."""
     try:
         with target_engine.connect() as conn:
+            if target_engine.dialect.name == "postgresql":
+                rows = conn.execute(
+                    text(
+                        "SELECT table_name, column_name FROM information_schema.columns "
+                        "WHERE table_schema = current_schema() AND table_name IN ("
+                        "'users', 'credit_ledger', 'canteen_transactions', 'meals', "
+                        "'meal_polls', 'meal_poll_options', 'escalation_settings')"
+                    )
+                ).all()
+                present = {(str(t), str(c)) for t, c in rows}
+                return all(pair in present for pair in _REQUIRED_COMPAT_COLUMNS)
             conn.execute(text("SELECT must_change_password, token_version FROM users LIMIT 0"))
             conn.execute(
                 text(

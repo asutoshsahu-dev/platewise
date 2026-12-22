@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronDown, HeartPulse, ImagePlus, Plus, RefreshCw, Scale, ShieldAlert, X } from 'lucide-react';
-import { api } from '../api';
+import { api, isAbortError } from '../api';
+import { readCacheData, userCacheKey, writeCache } from '../cache';
 import { Collapsible } from '../components/Collapsible';
 import { ComplaintCard } from '../components/ComplaintCard';
 import { EscalationContactsPanel } from '../components/EscalationContactsPanel';
@@ -53,11 +54,14 @@ export function ComplaintsPage({
   const [statusFilter, setStatusFilter] = useState('all');
   const [showForm, setShowForm] = useState(false);
   const [showEscalation, setShowEscalation] = useState(false);
-  const [contacts, setContacts] = useState(null);
+  const contactsKey = userCacheKey(token, 'complaint-contacts');
+  const complaintsKey = userCacheKey(token, 'complaints');
+  const initialComplaints = readCacheData(complaintsKey);
+  const [contacts, setContacts] = useState(() => readCacheData(contactsKey) ?? null);
   const [charter, setCharter] = useState(null);
   const [medicalGuide, setMedicalGuide] = useState(null);
-  const [complaints, setComplaints] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [complaints, setComplaints] = useState(() => initialComplaints ?? []);
+  const [loading, setLoading] = useState(() => initialComplaints === undefined);
   const [busyId, setBusyId] = useState(null);
   const [form, setForm] = useState({
     category: 'food_quality',
@@ -79,30 +83,43 @@ export function ComplaintsPage({
     onSectionChange?.(next);
   };
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (signal) => {
     try {
-      const [contactData, list, charterData, guideData] = await Promise.all([
-        api.getComplaintContacts(token),
-        api.getComplaints(token),
-        api.getCharter(),
-        api.getMedicalGuide(),
+      // Load complaints + contacts without blocking on static charter/guide docs.
+      const staticPromise = Promise.all([
+        api.getCharter().catch(() => null),
+        api.getMedicalGuide().catch(() => null),
       ]);
+      const [contactData, list] = await Promise.all([
+        api.getComplaintContacts(token, { signal }),
+        api.getComplaints(token, { signal }),
+      ]);
+      if (signal?.aborted) return;
+      writeCache(contactsKey, contactData);
+      writeCache(complaintsKey, list);
       setContacts(contactData);
       setComplaints(list);
       if (!isManager && list.length === 0) {
         setShowForm(true);
       }
-      setCharter(charterData);
-      setMedicalGuide(guideData);
+      setLoading(false);
+      staticPromise.then(([charterData, guideData]) => {
+        if (signal?.aborted) return;
+        if (charterData) setCharter(charterData);
+        if (guideData) setMedicalGuide(guideData);
+      });
     } catch (err) {
+      if (isAbortError(err) || signal?.aborted) return;
       showToast({ tone: 'rose', text: err.message || 'Failed to load complaints.' });
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  }, [token, isManager, showToast]);
+  }, [token, isManager, showToast, contactsKey, complaintsKey]);
 
   useEffect(() => {
-    loadData();
+    const controller = new AbortController();
+    loadData(controller.signal);
+    return () => controller.abort();
   }, [loadData]);
 
   const handleSubmit = async (event) => {
@@ -133,6 +150,7 @@ export function ComplaintsPage({
 
   const handleSaveContacts = async (payload) => {
     const updated = await api.updateComplaintContacts(token, payload);
+    writeCache(contactsKey, updated);
     setContacts(updated);
     showToast({ tone: 'emerald', text: 'Escalation contacts updated.' });
   };
@@ -198,7 +216,7 @@ export function ComplaintsPage({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={loadData}
+            onClick={() => loadData()}
             aria-label="Refresh complaints"
             className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
           >

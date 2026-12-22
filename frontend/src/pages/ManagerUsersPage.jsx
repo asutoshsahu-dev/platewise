@@ -15,7 +15,8 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { api } from '../api';
+import { api, isAbortError } from '../api';
+import { readCacheData, userCacheKey, writeCache } from '../cache';
 import { Collapsible } from '../components/Collapsible';
 import { ImportCsvModal } from '../components/ImportCsvModal';
 import {
@@ -83,8 +84,10 @@ function roleBadgeCls(role) {
 
 export function ManagerUsersPage({ token }) {
   const { showToast } = useToast();
-  const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const usersKey = userCacheKey(token, 'managed-users');
+  const initialUsers = readCacheData(usersKey);
+  const [users, setUsers] = useState(() => initialUsers ?? []);
+  const [loading, setLoading] = useState(() => initialUsers === undefined);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [showCsvImport, setShowCsvImport] = useState(false);
   const [roleFilter, setRoleFilter] = useState('all');
@@ -100,23 +103,28 @@ export function ManagerUsersPage({ token }) {
   const [createdCredentials, setCreatedCredentials] = useState(null);
   const [copiedCreds, setCopiedCreds] = useState(false);
 
-  const loadUsers = useCallback(async () => {
+  const loadUsers = useCallback(async (signal) => {
     try {
       // Always fetch 'all' once so filter pills display live counts without extra round-trips.
-      const list = await api.getManagedUsers(token, 'all');
+      const list = await api.getManagedUsers(token, 'all', { signal });
+      if (signal?.aborted) return;
+      writeCache(usersKey, list);
       setUsers(list);
       if (list.length === 0) {
         setShowCreateForm(true);
       }
     } catch (err) {
+      if (isAbortError(err) || signal?.aborted) return;
       showToast({ tone: 'rose', text: err.message || 'Could not load accounts.' });
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  }, [token, showToast]);
+  }, [token, showToast, usersKey]);
 
   useEffect(() => {
-    loadUsers();
+    const controller = new AbortController();
+    loadUsers(controller.signal);
+    return () => controller.abort();
   }, [loadUsers]);
 
   const validate = () => {
@@ -284,7 +292,7 @@ export function ManagerUsersPage({ token }) {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={loadUsers}
+            onClick={() => loadUsers()}
             aria-label="Refresh accounts"
             className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
           >

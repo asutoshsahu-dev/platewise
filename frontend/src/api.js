@@ -1,3 +1,5 @@
+import { cachedFetch, publicCacheKey } from './cache';
+
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
 const DEFAULT_TIMEOUT_MS = 15000;
 const PDF_TIMEOUT_MS = 30000;
@@ -43,14 +45,18 @@ export async function apiRequest(
         }, timeoutMs)
       : null;
 
+  const validSignal =
+    signal && typeof AbortSignal !== 'undefined' && signal instanceof AbortSignal
+      ? signal
+      : null;
   const onExternalAbort = () => controller.abort();
-  if (signal) {
-    if (signal.aborted) {
+  if (validSignal) {
+    if (validSignal.aborted) {
       if (timeoutId) clearTimeout(timeoutId);
       const abortErr = new DOMException('Request aborted', 'AbortError');
       throw abortErr;
     }
-    signal.addEventListener('abort', onExternalAbort, { once: true });
+    validSignal.addEventListener('abort', onExternalAbort, { once: true });
   }
 
   let response;
@@ -71,7 +77,7 @@ export async function apiRequest(
     throw new ApiError('Unable to reach PlateWise server. Please try again.', 0);
   } finally {
     if (timeoutId) clearTimeout(timeoutId);
-    if (signal) signal.removeEventListener('abort', onExternalAbort);
+    if (validSignal) validSignal.removeEventListener('abort', onExternalAbort);
   }
 
   const text = await response.text();
@@ -132,8 +138,8 @@ export const api = {
         ...(skipNote ? { skip_note: skipNote } : {}),
       },
     }),
-  getWallet: (token) => apiRequest('/api/wallet', { token }),
-  getGuestPasses: (token) => apiRequest('/api/guest-passes', { token }),
+  getWallet: (token, opts = {}) => apiRequest('/api/wallet', { token, ...opts }),
+  getGuestPasses: (token, opts = {}) => apiRequest('/api/guest-passes', { token, ...opts }),
   createGuestPass: (token, mealId, guestName) =>
     apiRequest('/api/guest-passes', {
       method: 'POST',
@@ -144,19 +150,19 @@ export const api = {
     apiRequest(`/api/guest-passes/${passId}/cancel`, { method: 'POST', token }),
 
   // Manager
-  getManagerMeals: (token, scope = 'upcoming_7') =>
-    apiRequest(`/api/manager/meals?scope=${encodeURIComponent(scope)}`, { token }),
+  getManagerMeals: (token, scope = 'upcoming_7', opts = {}) =>
+    apiRequest(`/api/manager/meals?scope=${encodeURIComponent(scope)}`, { token, ...opts }),
   createMeal: (token, payload) =>
     apiRequest('/api/manager/meals', { method: 'POST', token, body: payload }),
   updateMeal: (token, mealId, payload) =>
     apiRequest(`/api/manager/meals/${mealId}`, { method: 'PATCH', token, body: payload }),
   applyMenuPreset: (token, payload) =>
     apiRequest('/api/manager/meals/apply-preset', { method: 'POST', token, body: payload }),
-  getPrepSummary: (token, mealId) =>
-    apiRequest(`/api/manager/prep-summary?meal_id=${encodeURIComponent(mealId)}`, { token }),
-  getTodayPrep: (token) => apiRequest('/api/manager/today-prep', { token }),
-  getUnresponsiveStudents: (token, mealId) =>
-    apiRequest(`/api/manager/meals/${mealId}/unresponsive`, { token }),
+  getPrepSummary: (token, mealId, opts = {}) =>
+    apiRequest(`/api/manager/prep-summary?meal_id=${encodeURIComponent(mealId)}`, { token, ...opts }),
+  getTodayPrep: (token, opts = {}) => apiRequest('/api/manager/today-prep', { token, ...opts }),
+  getUnresponsiveStudents: (token, mealId, opts = {}) =>
+    apiRequest(`/api/manager/meals/${mealId}/unresponsive`, { token, ...opts }),
   nudgeStudents: (token, mealId, userIds, channel = 'message') =>
     apiRequest(`/api/manager/meals/${mealId}/nudge`, {
       method: 'POST',
@@ -186,11 +192,11 @@ export const api = {
       token,
       body: { meal_id: mealId, user_id: userId },
     }),
-  getForecast: (token, days = 7) =>
-    apiRequest(`/api/manager/forecast?days=${encodeURIComponent(days)}`, { token }),
+  getForecast: (token, days = 7, opts = {}) =>
+    apiRequest(`/api/manager/forecast?days=${encodeURIComponent(days)}`, { token, ...opts }),
   logWaste: (token, payload) =>
     apiRequest('/api/manager/waste', { method: 'POST', token, body: payload }),
-  getAnalytics: (token) => apiRequest('/api/manager/analytics', { token }),
+  getAnalytics: (token, opts = {}) => apiRequest('/api/manager/analytics', { token, ...opts }),
 
   // Notifications
   getNotifications: (token, opts = {}) => apiRequest('/api/notifications', { token, ...opts }),
@@ -200,10 +206,19 @@ export const api = {
     apiRequest('/api/notifications/read-all', { method: 'POST', token }),
 
   // Real-Time Server Clock, Standard Schedules & Daily Meal Polls
-  getServerTime: () => apiRequest('/api/time'),
-  getStandardSchedules: () => apiRequest('/api/schedules/standard'),
-  getPolls: (token, scope = 'today') =>
-    apiRequest(`/api/polls?scope=${encodeURIComponent(scope)}`, { token }),
+  getServerTime: ({ force = false } = {}) =>
+    cachedFetch(publicCacheKey('server-time'), () => apiRequest('/api/time'), {
+      ttlMs: 30000,
+      force,
+    }),
+  getStandardSchedules: () =>
+    cachedFetch(
+      publicCacheKey('standard-schedules'),
+      () => apiRequest('/api/schedules/standard'),
+      { ttlMs: 30 * 60 * 1000 },
+    ),
+  getPolls: (token, scope = 'today', opts = {}) =>
+    apiRequest(`/api/polls?scope=${encodeURIComponent(scope)}`, { token, ...opts }),
   createPoll: (token, payload) =>
     apiRequest('/api/manager/polls', { method: 'POST', token, body: payload }),
   updatePoll: (token, pollId, payload) =>
@@ -229,7 +244,7 @@ export const api = {
     }),
 
   // Special Meal Requests
-  getSpecialRequests: (token) => apiRequest('/api/special-requests', { token }),
+  getSpecialRequests: (token, opts = {}) => apiRequest('/api/special-requests', { token, ...opts }),
   createSpecialRequest: (token, payload) =>
     apiRequest('/api/special-requests', { method: 'POST', token, body: payload }),
   cancelSpecialRequest: (token, requestId) =>
@@ -250,14 +265,15 @@ export const api = {
     }),
 
   // Complaints & Escalation
-  getComplaintContacts: (token) => apiRequest('/api/complaints/contacts', { token }),
+  getComplaintContacts: (token, opts = {}) =>
+    apiRequest('/api/complaints/contacts', { token, ...opts }),
   updateComplaintContacts: (token, payload) =>
     apiRequest('/api/manager/complaints/contacts', {
       method: 'PATCH',
       token,
       body: payload,
     }),
-  getComplaints: (token) => apiRequest('/api/complaints', { token }),
+  getComplaints: (token, opts = {}) => apiRequest('/api/complaints', { token, ...opts }),
   createComplaint: (token, payload) =>
     apiRequest('/api/complaints', { method: 'POST', token, body: payload }),
   respondComplaint: (token, complaintId, payload) =>
@@ -280,8 +296,8 @@ export const api = {
     }),
 
   // Admin / Manager User Provisioning
-  getManagedUsers: (token, role = 'all') =>
-    apiRequest(`/api/manager/users?role=${encodeURIComponent(role)}`, { token }),
+  getManagedUsers: (token, role = 'all', opts = {}) =>
+    apiRequest(`/api/manager/users?role=${encodeURIComponent(role)}`, { token, ...opts }),
   provisionUser: (token, payload) =>
     apiRequest('/api/manager/users', { method: 'POST', token, body: payload }),
   updateManagedUser: (token, userId, payload) =>
@@ -373,9 +389,17 @@ export const api = {
   },
 
   // Strict Charter, Missed-Meal Care & Welfare Summary
-  getCharter: () => apiRequest('/api/welfare/charter'),
-  getMedicalGuide: () => apiRequest('/api/welfare/medical-guide'),
-  getCareRequests: (token) => apiRequest('/api/care-requests', { token }),
+  getCharter: () =>
+    cachedFetch(publicCacheKey('welfare-charter'), () => apiRequest('/api/welfare/charter'), {
+      ttlMs: 30 * 60 * 1000,
+    }),
+  getMedicalGuide: () =>
+    cachedFetch(
+      publicCacheKey('welfare-medical-guide'),
+      () => apiRequest('/api/welfare/medical-guide'),
+      { ttlMs: 30 * 60 * 1000 },
+    ),
+  getCareRequests: (token, opts = {}) => apiRequest('/api/care-requests', { token, ...opts }),
   createCareRequest: (token, payload) =>
     apiRequest('/api/care-requests', { method: 'POST', token, body: payload }),
   resolveCareRequest: (token, requestId, payload) =>
@@ -387,7 +411,7 @@ export const api = {
   getWelfareSummary: (token) => apiRequest('/api/manager/welfare/summary', { token }),
 
   // Wallet Top-Ups (Add Balance)
-  getWalletTopups: (token) => apiRequest('/api/wallet/topups', { token }),
+  getWalletTopups: (token, opts = {}) => apiRequest('/api/wallet/topups', { token, ...opts }),
   createWalletTopup: (token, payload) =>
     apiRequest('/api/wallet/topups', { method: 'POST', token, body: payload }),
   cancelWalletTopup: (token, topupId) =>
@@ -400,16 +424,16 @@ export const api = {
     }),
 
   // Meal Transfers, Surplus Alerts & Gentle No-Show Nudge
-  getTransfers: (token) => apiRequest('/api/transfers', { token }),
+  getTransfers: (token, opts = {}) => apiRequest('/api/transfers', { token, ...opts }),
   createTransfer: (token, payload) =>
     apiRequest('/api/transfers', { method: 'POST', token, body: payload }),
   cancelTransfer: (token, transferId) =>
     apiRequest(`/api/transfers/${transferId}/cancel`, { method: 'POST', token }),
-  getNoShowStats: (token) => apiRequest('/api/student/no-show-stats', { token }),
-  getSurplusAlerts: (token, mealId = null) =>
+  getNoShowStats: (token, opts = {}) => apiRequest('/api/student/no-show-stats', { token, ...opts }),
+  getSurplusAlerts: (token, mealId = null, opts = {}) =>
     apiRequest(
       mealId ? `/api/manager/surplus-alerts?meal_id=${encodeURIComponent(mealId)}` : '/api/manager/surplus-alerts',
-      { token },
+      { token, ...opts },
     ),
   createSurplusAlert: (token, payload) =>
     apiRequest('/api/manager/surplus-alerts', { method: 'POST', token, body: payload }),

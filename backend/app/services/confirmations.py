@@ -255,12 +255,106 @@ def get_today_prep_slots(db: Session, now_utc: datetime) -> list[TodayPrepSlot]:
         .scalars()
         .all()
     )
+    if not meals:
+        return []
     order_index = {mt: idx for idx, mt in enumerate(MEAL_SLOT_ORDER)}
     meals.sort(key=lambda m: order_index.get(m.meal_type, 99))
+    meal_ids = [m.id for m in meals]
+    cooldown_cutoff = effective_now - timedelta(minutes=NUDGE_COOLDOWN_MINUTES)
+
     total_students = int(
         db.execute(select(func.count(User.id)).where(User.role == "student")).scalar_one()
     )
-    return [build_prep_slot_for_meal(db, m, effective_now, total_students) for m in meals]
+    student_ids_subq = select(User.id).where(User.role == "student")
+
+    pref_rows = db.execute(
+        select(MealPreference.meal_id, MealPreference.user_id, MealPreference.status).where(
+            MealPreference.meal_id.in_(meal_ids),
+            MealPreference.user_id.in_(student_ids_subq),
+        )
+    ).all()
+    responded_by_meal: dict[int, set[int]] = {mid: set() for mid in meal_ids}
+    eating_by_meal: dict[int, int] = {mid: 0 for mid in meal_ids}
+    skipped_by_meal: dict[int, int] = {mid: 0 for mid in meal_ids}
+    for mid, uid, st in pref_rows:
+        mid_i = int(mid)
+        responded_by_meal[mid_i].add(int(uid))
+        if st == "eating":
+            eating_by_meal[mid_i] += 1
+        elif st == "skipped":
+            skipped_by_meal[mid_i] += 1
+
+    guest_rows = db.execute(
+        select(GuestPass.meal_id, GuestPass.status, func.count(GuestPass.id))
+        .where(
+            GuestPass.meal_id.in_(meal_ids),
+            GuestPass.status.in_(("active", "used")),
+        )
+        .group_by(GuestPass.meal_id, GuestPass.status)
+    ).all()
+    active_guests_by_meal: dict[int, int] = {mid: 0 for mid in meal_ids}
+    used_guests_by_meal: dict[int, int] = {mid: 0 for mid in meal_ids}
+    for mid, g_st, cnt in guest_rows:
+        if g_st == "active":
+            active_guests_by_meal[int(mid)] = int(cnt)
+        elif g_st == "used":
+            used_guests_by_meal[int(mid)] = int(cnt)
+
+    checkin_rows = db.execute(
+        select(MealCheckin.meal_id, func.count(MealCheckin.id))
+        .where(MealCheckin.meal_id.in_(meal_ids))
+        .group_by(MealCheckin.meal_id)
+    ).all()
+    checkins_by_meal = {int(mid): int(cnt) for mid, cnt in checkin_rows}
+
+    nudge_rows = db.execute(
+        select(MealConfirmationNudge.meal_id, MealConfirmationNudge.user_id)
+        .where(
+            MealConfirmationNudge.meal_id.in_(meal_ids),
+            MealConfirmationNudge.created_at > cooldown_cutoff,
+            MealConfirmationNudge.user_id.in_(student_ids_subq),
+        )
+        .distinct()
+    ).all()
+    nudged_by_meal: dict[int, set[int]] = {mid: set() for mid in meal_ids}
+    for mid, uid in nudge_rows:
+        nudged_by_meal[int(mid)].add(int(uid))
+
+    slots: list[TodayPrepSlot] = []
+    for meal in meals:
+        cutoff_at = ensure_utc(meal.cutoff_at)
+        confirmed_eating = eating_by_meal.get(meal.id, 0)
+        confirmed_skipped = skipped_by_meal.get(meal.id, 0)
+        not_responded_count = max(0, total_students - confirmed_eating - confirmed_skipped)
+        active_guests = active_guests_by_meal.get(meal.id, 0)
+        used_guests = used_guests_by_meal.get(meal.id, 0)
+        responded_ids = responded_by_meal.get(meal.id, set())
+        pending_nudged_recently = sum(
+            1 for uid in nudged_by_meal.get(meal.id, set()) if uid not in responded_ids
+        )
+        slots.append(
+            TodayPrepSlot(
+                meal_id=meal.id,
+                meal_date=meal.meal_date,
+                meal_type=meal.meal_type,
+                menu_items=meal.menu_items,
+                starts_at=ensure_utc(meal.starts_at),
+                ends_at=ensure_utc(meal.ends_at),
+                cutoff_at=cutoff_at,
+                is_locked=not (effective_now < cutoff_at),
+                total_students=total_students,
+                confirmed_eating=confirmed_eating,
+                confirmed_skipped=confirmed_skipped,
+                not_responded_count=not_responded_count,
+                active_guest_passes=active_guests,
+                used_guest_passes=used_guests,
+                plates_to_prepare=confirmed_eating + active_guests + used_guests,
+                checked_in_count=checkins_by_meal.get(meal.id, 0),
+                pending_nudged_recently_count=pending_nudged_recently,
+                unresponsive_ready_count=max(0, not_responded_count - pending_nudged_recently),
+            )
+        )
+    return slots
 
 
 def get_unresponsive_students(

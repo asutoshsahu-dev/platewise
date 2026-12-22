@@ -19,7 +19,8 @@ import {
   Utensils,
   X,
 } from 'lucide-react';
-import { api } from '../api';
+import { api, isAbortError } from '../api';
+import { readCacheData, userCacheKey, writeCache } from '../cache';
 import {
   GLASS_NEUTRAL_BTN_CLS,
   GlassChips,
@@ -50,13 +51,37 @@ import { useValueChangeFlash } from '../hooks/useValueChangeFlash';
 
 export function ManagerPrepBoard({ token, user = null }) {
   const { showToast } = useToast();
-  const [meals, setMeals] = useState([]);
-  const [todaySlots, setTodaySlots] = useState([]);
-  const [selectedTodayMealId, setSelectedTodayMealId] = useState(null);
-  const [unresponsive, setUnresponsive] = useState([]);
-  const [selectedMealId, setSelectedMealId] = useState(null);
-  const [summary, setSummary] = useState(null);
-  const [surplusAlerts, setSurplusAlerts] = useState([]);
+  const boardCacheKey = userCacheKey(token, 'prep-board');
+  const initialBoard = readCacheData(boardCacheKey);
+  const [meals, setMeals] = useState(() => initialBoard?.meals ?? []);
+  const [todaySlots, setTodaySlots] = useState(() => initialBoard?.todaySlots ?? []);
+  const [selectedTodayMealId, setSelectedTodayMealId] = useState(() => {
+    const slots = initialBoard?.todaySlots ?? [];
+    const firstOpen = slots.find((s) => !s.is_locked) ?? slots[slots.length - 1] ?? null;
+    return firstOpen?.meal_id ?? null;
+  });
+  const [unresponsive, setUnresponsive] = useState(() => {
+    const slots = initialBoard?.todaySlots ?? [];
+    const firstOpen = slots.find((s) => !s.is_locked) ?? slots[slots.length - 1] ?? null;
+    return (firstOpen && readCacheData(userCacheKey(token, `unresponsive:${firstOpen.meal_id}`))) || [];
+  });
+  const [selectedMealId, setSelectedMealId] = useState(() => {
+    const slots = initialBoard?.todaySlots ?? [];
+    const firstOpen = slots.find((s) => !s.is_locked) ?? slots[slots.length - 1] ?? null;
+    return firstOpen?.meal_id ?? initialBoard?.meals?.[0]?.id ?? null;
+  });
+  const [summary, setSummary] = useState(() => {
+    const slots = initialBoard?.todaySlots ?? [];
+    const firstOpen = slots.find((s) => !s.is_locked) ?? slots[slots.length - 1] ?? null;
+    const mid = firstOpen?.meal_id ?? initialBoard?.meals?.[0]?.id ?? null;
+    return (mid && readCacheData(userCacheKey(token, `prep-summary:${mid}`))?.summary) || null;
+  });
+  const [surplusAlerts, setSurplusAlerts] = useState(() => {
+    const slots = initialBoard?.todaySlots ?? [];
+    const firstOpen = slots.find((s) => !s.is_locked) ?? slots[slots.length - 1] ?? null;
+    const mid = firstOpen?.meal_id ?? initialBoard?.meals?.[0]?.id ?? null;
+    return (mid && readCacheData(userCacheKey(token, `prep-summary:${mid}`))?.alerts) || [];
+  });
   const [alertTarget, setAlertTarget] = useState('both');
   const [alertPlates, setAlertPlates] = useState('');
   const [alertContactName, setAlertContactName] = useState('');
@@ -69,40 +94,54 @@ export function ManagerPrepBoard({ token, user = null }) {
   const [markingUserId, setMarkingUserId] = useState(null);
   const [busyAlertId, setBusyAlertId] = useState(null);
   const [copiedMsgKey, setCopiedMsgKey] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => initialBoard === undefined);
   const [closedNoResponseOpen, setClosedNoResponseOpen] = useState(false);
   const [pendingSearch, setPendingSearch] = useState('');
   const [showAllPending, setShowAllPending] = useState(false);
   const [showExportPdf, setShowExportPdf] = useState(false);
   const [showDonateModal, setShowDonateModal] = useState(false);
-  const [defaultPickupGate, setDefaultPickupGate] = useState('Dining Hall Gate 1');
-  const [specialDietCounts, setSpecialDietCounts] = useState({ fasting: 0, sick: 0 });
+  const [defaultPickupGate, setDefaultPickupGate] = useState(
+    () => initialBoard?.defaultPickupGate || 'Dining Hall Gate 1',
+  );
+  const [specialDietCounts, setSpecialDietCounts] = useState(
+    () => initialBoard?.specialDietCounts || { fasting: 0, sick: 0 },
+  );
   const [error, setError] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
   const surplusSectionRef = useRef(null);
 
-  const loadBoard = useCallback(async () => {
+  const loadBoard = useCallback(async (signal) => {
     setError('');
     try {
       const [list, slots, contacts, reqs] = await Promise.all([
-        api.getManagerMeals(token),
-        api.getTodayPrep(token),
-        api.getComplaintContacts(token).catch(() => null),
-        api.getSpecialRequests(token).catch(() => []),
+        api.getManagerMeals(token, 'upcoming_7', { signal }),
+        api.getTodayPrep(token, { signal }),
+        api.getComplaintContacts(token, { signal }).catch(() => null),
+        api.getSpecialRequests(token, { signal }).catch(() => []),
       ]);
+      if (signal?.aborted) return;
       setMeals(list);
       setTodaySlots(slots);
+      const nextGate = contacts?.default_pickup_gate || 'Dining Hall Gate 1';
       if (contacts?.default_pickup_gate) {
         setDefaultPickupGate(contacts.default_pickup_gate);
       }
+      let nextDiet = { fasting: 0, sick: 0 };
       if (Array.isArray(reqs)) {
         const activeReqs = reqs.filter((r) =>
           ['pending_approval', 'awaiting_payment', 'paid', 'preparing', 'prepared'].includes(r.status),
         );
         const fasting = activeReqs.filter((r) => /fast|vrat/i.test(`${r.dish_name} ${r.notes || ''}`)).length;
         const sick = activeReqs.filter((r) => /sick|khichdi|bland|fever|diet/i.test(`${r.dish_name} ${r.notes || ''}`)).length;
-        setSpecialDietCounts({ fasting, sick });
+        nextDiet = { fasting, sick };
+        setSpecialDietCounts(nextDiet);
       }
+      writeCache(boardCacheKey, {
+        meals: list,
+        todaySlots: slots,
+        defaultPickupGate: nextGate,
+        specialDietCounts: nextDiet,
+      });
       setNowMs(Date.now());
 
       const firstOpenToday = slots.find((s) => !s.is_locked) ?? slots[slots.length - 1] ?? null;
@@ -118,43 +157,52 @@ export function ManagerPrepBoard({ token, user = null }) {
       const initialMealId = defaultTodayId ?? fallbackUpcoming[0]?.id ?? list[0]?.id ?? null;
       setSelectedMealId((prev) => prev ?? initialMealId);
     } catch (err) {
+      if (isAbortError(err) || signal?.aborted) return;
       setError(err.message || 'Failed to load kitchen prep board.');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  }, [token]);
+  }, [token, boardCacheKey]);
 
   useEffect(() => {
-    loadBoard();
+    const controller = new AbortController();
+    loadBoard(controller.signal);
+    return () => controller.abort();
   }, [loadBoard]);
 
-  const loadUnresponsive = useCallback(async () => {
+  const loadUnresponsive = useCallback(async (signal) => {
     if (!selectedTodayMealId) {
       setUnresponsive([]);
       return;
     }
     try {
-      const rows = await api.getUnresponsiveStudents(token, selectedTodayMealId);
+      const rows = await api.getUnresponsiveStudents(token, selectedTodayMealId, { signal });
+      if (signal?.aborted) return;
+      writeCache(userCacheKey(token, `unresponsive:${selectedTodayMealId}`), rows);
       setUnresponsive(rows);
       setNowMs(Date.now());
     } catch (err) {
+      if (isAbortError(err) || signal?.aborted) return;
       setError(err.message || 'Failed to load pending students.');
     }
   }, [token, selectedTodayMealId]);
 
-  const loadSummary = useCallback(async () => {
+  const loadSummary = useCallback(async (signal) => {
     if (!selectedMealId) return;
     try {
       const [prep, alerts] = await Promise.all([
-        api.getPrepSummary(token, selectedMealId),
-        api.getSurplusAlerts(token, selectedMealId).catch(() => []),
+        api.getPrepSummary(token, selectedMealId, { signal }),
+        api.getSurplusAlerts(token, selectedMealId, { signal }).catch(() => []),
       ]);
+      if (signal?.aborted) return;
+      writeCache(userCacheKey(token, `prep-summary:${selectedMealId}`), { summary: prep, alerts });
       setSummary(prep);
       setSurplusAlerts(alerts);
       const prepared = prep.confirmed_plates_to_prepare ?? prep.plates_to_cook ?? 0;
       const unclaimedPreparedCount = Math.max(0, prepared - (prep.checked_in_count || 0));
       setAlertPlates((prev) => prev || String(Math.max(1, unclaimedPreparedCount || 1)));
     } catch (err) {
+      if (isAbortError(err) || signal?.aborted) return;
       setError(err.message || 'Failed to load kitchen prep summary.');
     }
   }, [token, selectedMealId]);
@@ -165,18 +213,24 @@ export function ManagerPrepBoard({ token, user = null }) {
   }, [loadBoard, loadUnresponsive, loadSummary, showToast]);
 
   useEffect(() => {
-    loadUnresponsive();
+    const controller = new AbortController();
+    loadUnresponsive(controller.signal);
+    return () => controller.abort();
   }, [loadUnresponsive]);
 
   useEffect(() => {
-    loadSummary();
+    const controller = new AbortController();
+    loadSummary(controller.signal);
+    return () => controller.abort();
   }, [loadSummary]);
 
   useEffect(() => {
     const sync = setInterval(() => {
-      loadBoard();
-      loadUnresponsive();
-      loadSummary();
+      if (document.visibilityState === 'visible') {
+        loadBoard();
+        loadUnresponsive();
+        loadSummary();
+      }
     }, 30000);
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {

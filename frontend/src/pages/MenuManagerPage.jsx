@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CalendarDays, Plus, RefreshCw, Save, Sparkles, Vote, X } from 'lucide-react';
 import { api, isAbortError } from '../api';
+import { readCacheData, userCacheKey, writeCache } from '../cache';
 import { Collapsible } from '../components/Collapsible';
 import {
   GLASS_NEUTRAL_BTN_CLS,
@@ -45,9 +46,11 @@ const DIET_TAG_CHIPS = [
 
 export function MenuManagerPage({ token }) {
   const { showToast } = useToast();
-  const [meals, setMeals] = useState([]);
+  const menuCacheKey = userCacheKey(token, 'manager-meals:upcoming_7');
+  const initialMeals = readCacheData(menuCacheKey);
+  const [meals, setMeals] = useState(() => initialMeals ?? []);
   const [schedules, setSchedules] = useState(FALLBACK_STANDARD_SCHEDULES);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => initialMeals === undefined);
   const [loadError, setLoadError] = useState('');
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [dayFilter, setDayFilter] = useState('all');
@@ -94,10 +97,11 @@ export function MenuManagerPage({ token }) {
       setLoadError('');
       try {
         const [mealRows, scheduleRows] = await Promise.all([
-          api.getManagerMeals(token, 'upcoming_7'),
+          api.getManagerMeals(token, 'upcoming_7', { signal }),
           api.getStandardSchedules().catch(() => FALLBACK_STANDARD_SCHEDULES),
         ]);
         if (signal?.aborted) return;
+        writeCache(menuCacheKey, mealRows);
         setMeals(mealRows);
         if (mealRows.length === 0) {
           setShowCreateForm(true);
@@ -114,7 +118,7 @@ export function MenuManagerPage({ token }) {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [token, showToast],
+    [token, showToast, menuCacheKey],
   );
 
   useEffect(() => {

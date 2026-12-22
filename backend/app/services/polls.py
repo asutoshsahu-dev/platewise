@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
+import time
 from datetime import date, datetime, timedelta, timezone
 from typing import Literal
 
@@ -113,21 +115,27 @@ def _build_poll_view(
     poll: MealPoll,
     viewer_user_id: int,
     effective_now: datetime,
+    *,
+    votes_by_option: dict[int, int] | None = None,
+    my_option_id: int | None = None,
+    is_user_skipping: bool | None = None,
 ) -> PollView:
-    counts_rows = db.execute(
-        select(MealPollVote.option_id, func.count(MealPollVote.id))
-        .where(MealPollVote.poll_id == poll.id)
-        .group_by(MealPollVote.option_id)
-    ).all()
-    votes_by_option = {int(opt_id): int(cnt) for opt_id, cnt in counts_rows}
+    if votes_by_option is None:
+        counts_rows = db.execute(
+            select(MealPollVote.option_id, func.count(MealPollVote.id))
+            .where(MealPollVote.poll_id == poll.id)
+            .group_by(MealPollVote.option_id)
+        ).all()
+        votes_by_option = {int(opt_id): int(cnt) for opt_id, cnt in counts_rows}
     total_votes = sum(votes_by_option.values())
 
-    my_option_id = db.execute(
-        select(MealPollVote.option_id).where(
-            MealPollVote.poll_id == poll.id,
-            MealPollVote.user_id == viewer_user_id,
-        )
-    ).scalar_one_or_none()
+    if my_option_id is None and is_user_skipping is None:
+        my_option_id = db.execute(
+            select(MealPollVote.option_id).where(
+                MealPollVote.poll_id == poll.id,
+                MealPollVote.user_id == viewer_user_id,
+            )
+        ).scalar_one_or_none()
 
     max_votes = max(votes_by_option.values(), default=0)
     top_option_ids = (
@@ -178,7 +186,10 @@ def _build_poll_view(
         is_not_open_yet = False
         is_locked = True
 
-    is_user_skipping = _is_user_skipping_meal(db, viewer_user_id, poll.meal_date, poll.meal_type)
+    if is_user_skipping is None:
+        is_user_skipping = _is_user_skipping_meal(
+            db, viewer_user_id, poll.meal_date, poll.meal_type
+        )
 
     return PollView(
         id=poll.id,
@@ -460,6 +471,10 @@ def _apply_poll_winner(
     )
 
 
+_POLL_FINALIZE_TTL_SECONDS = 15.0
+_last_poll_finalize_mono: float = 0.0
+
+
 def auto_finalize_expired_polls(
     db: Session,
     now_utc: datetime | None = None,
@@ -471,6 +486,13 @@ def auto_finalize_expired_polls(
     - Exact tie: keeps poll locked/open for manager tie-break and alerts managers once.
     - Zero votes: keeps poll locked/open so manager keeps the default menu or picks manually.
     """
+    global _last_poll_finalize_mono
+    if os.getenv("VERCEL"):
+        mono = time.monotonic()
+        if (mono - _last_poll_finalize_mono) < _POLL_FINALIZE_TTL_SECONDS:
+            return 0
+        _last_poll_finalize_mono = mono
+
     effective_now = ensure_utc(now_utc or datetime.now(timezone.utc))
     auto_closed_count = 0
     dirty = False
@@ -571,7 +593,52 @@ def list_polls(
             .scalars()
             .all()
         )
-    return [_build_poll_view(db, p, viewer_user_id, effective_now) for p in polls]
+    if not polls:
+        return []
+
+    poll_ids = [p.id for p in polls]
+    poll_dates = {p.meal_date for p in polls}
+
+    vote_rows = db.execute(
+        select(MealPollVote.poll_id, MealPollVote.option_id, func.count(MealPollVote.id))
+        .where(MealPollVote.poll_id.in_(poll_ids))
+        .group_by(MealPollVote.poll_id, MealPollVote.option_id)
+    ).all()
+    votes_by_poll: dict[int, dict[int, int]] = {}
+    for pid, oid, cnt in vote_rows:
+        votes_by_poll.setdefault(int(pid), {})[int(oid)] = int(cnt)
+
+    my_vote_rows = db.execute(
+        select(MealPollVote.poll_id, MealPollVote.option_id).where(
+            MealPollVote.poll_id.in_(poll_ids),
+            MealPollVote.user_id == viewer_user_id,
+        )
+    ).all()
+    my_votes_by_poll = {int(pid): int(oid) for pid, oid in my_vote_rows}
+
+    skipped_rows = db.execute(
+        select(Meal.meal_date, Meal.meal_type)
+        .join(MealPreference, MealPreference.meal_id == Meal.id)
+        .where(
+            MealPreference.user_id == viewer_user_id,
+            MealPreference.status == "skipped",
+            Meal.meal_date.in_(poll_dates),
+        )
+    ).all()
+    skipped_slots = {(m_date, m_type) for m_date, m_type in skipped_rows}
+
+    return [
+        _build_poll_view(
+            db,
+            p,
+            viewer_user_id,
+            effective_now,
+            votes_by_option=votes_by_poll.get(p.id, {}),
+            my_option_id=my_votes_by_poll.get(p.id),
+            is_user_skipping=(p.meal_date, p.meal_type) in skipped_slots,
+        )
+        for p in polls
+    ]
 
 
 def cast_vote(

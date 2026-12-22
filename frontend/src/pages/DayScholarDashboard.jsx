@@ -17,7 +17,8 @@ import {
   X,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
-import { api } from '../api';
+import { api, isAbortError } from '../api';
+import { readCacheData, userCacheKey, writeCache } from '../cache';
 import {
   GLASS_NEUTRAL_BTN_CLS,
   GlassChips,
@@ -63,9 +64,11 @@ export function DayScholarDashboard({
   onBalanceChange,
 }) {
   const { showToast } = useToast();
-  const [pass, setPass] = useState(null);
-  const [topups, setTopups] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = userCacheKey(token, 'day-scholar-bundle');
+  const initialBundle = readCacheData(cacheKey);
+  const [pass, setPass] = useState(() => initialBundle?.pass ?? null);
+  const [topups, setTopups] = useState(() => initialBundle?.topups ?? []);
+  const [loading, setLoading] = useState(() => initialBundle === undefined);
   const [busy, setBusy] = useState('');
   const [customTopup, setCustomTopup] = useState('');
   const [topupStep, setTopupStep] = useState(1);
@@ -83,25 +86,31 @@ export function DayScholarDashboard({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const balanceFlash = useValueChangeFlash(pass?.balance_paise);
 
-  const loadPass = useCallback(async () => {
+  const loadPass = useCallback(async (signal) => {
     try {
       const [data, topupRows] = await Promise.all([
-        api.getCanteenPass(token),
-        api.getWalletTopups(token).catch(() => []),
+        api.getCanteenPass(token, { signal }),
+        api.getWalletTopups(token, { signal }).catch(() => []),
       ]);
+      if (signal?.aborted) return;
+      const nextTopups = Array.isArray(topupRows) ? topupRows : [];
+      writeCache(cacheKey, { pass: data, topups: nextTopups });
       setPass(data);
-      setTopups(Array.isArray(topupRows) ? topupRows : []);
+      setTopups(nextTopups);
       onBalanceChange?.(data.balance_paise, data.pass_status);
       setNowMs(Date.now());
     } catch (err) {
+      if (isAbortError(err) || signal?.aborted) return;
       showToast({ tone: 'rose', text: err.message || 'Could not load Canteen QR Pass.' });
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  }, [token, showToast, onBalanceChange]);
+  }, [token, showToast, onBalanceChange, cacheKey]);
 
   useEffect(() => {
-    loadPass();
+    const controller = new AbortController();
+    loadPass(controller.signal);
+    return () => controller.abort();
   }, [loadPass]);
 
   useEffect(() => {
@@ -282,7 +291,7 @@ export function DayScholarDashboard({
         <p className="text-sm text-stone-600">Could not load your Canteen QR Pass.</p>
         <button
           type="button"
-          onClick={loadPass}
+          onClick={() => loadPass()}
           className={`mt-3 min-h-[40px] px-4 text-sm font-medium ${GLASS_NEUTRAL_BTN_CLS}`}
         >
           Retry
@@ -335,7 +344,7 @@ export function DayScholarDashboard({
           </span>
           <button
             type="button"
-            onClick={loadPass}
+            onClick={() => loadPass()}
             aria-label="Refresh canteen pass"
             className={`inline-flex min-h-[38px] min-w-[38px] items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
           >

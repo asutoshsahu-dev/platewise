@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
@@ -280,8 +280,9 @@ def get_server_time(now_utc: datetime = Depends(get_utc_now)) -> ServerTimeRespo
 
 
 @router.get("/schedules/standard", response_model=list[StandardSlotScheduleOut])
-def get_standard_schedules() -> list[StandardSlotScheduleOut]:
+def get_standard_schedules(response: Response) -> list[StandardSlotScheduleOut]:
     """Return canonical Indian hostel/PG meal serving, cutoff, and poll windows (IST)."""
+    response.headers["Cache-Control"] = "public, max-age=3600, s-maxage=86400"
     return [StandardSlotScheduleOut(**item) for item in get_standard_schedule_reference()]
 
 

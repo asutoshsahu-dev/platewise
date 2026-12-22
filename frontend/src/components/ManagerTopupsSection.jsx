@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, CheckCircle2, Clock, Copy, Wallet, X, XOctagon } from 'lucide-react';
-import { api } from '../api';
+import { api, isAbortError } from '../api';
+import { readCacheData, userCacheKey, writeCache } from '../cache';
 import { useToast } from '../context/ToastContext';
 import {
   ROLE_LABELS,
@@ -169,30 +170,37 @@ function TopupCard({ item, busy, onApprove, onOpenDecline }) {
 
 export function ManagerTopupsSection({ token, onNotificationsChange, onPendingCountChange }) {
   const { showToast } = useToast();
-  const [items, setItems] = useState([]);
+  const topupsKey = userCacheKey(token, 'wallet-topups');
+  const initialItems = readCacheData(topupsKey);
+  const [items, setItems] = useState(() => initialItems ?? []);
   const [statusFilter, setStatusFilter] = useState('all');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => initialItems === undefined);
   const [busyId, setBusyId] = useState(null);
   const [declineTarget, setDeclineTarget] = useState(null);
   const [declinePreset, setDeclinePreset] = useState('');
   const [declineCustom, setDeclineCustom] = useState('');
   const [declineError, setDeclineError] = useState('');
 
-  const loadTopups = useCallback(async () => {
+  const loadTopups = useCallback(async (signal) => {
     try {
-      const data = await api.getWalletTopups(token);
+      const data = await api.getWalletTopups(token, { signal });
+      if (signal?.aborted) return;
+      writeCache(topupsKey, data);
       setItems(data);
       const pending = data.filter((t) => t.status === 'pending').length;
       onPendingCountChange?.(pending);
     } catch (err) {
+      if (isAbortError(err) || signal?.aborted) return;
       showToast({ tone: 'rose', text: err.message || 'Failed to load wallet top-ups.' });
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  }, [token, showToast, onPendingCountChange]);
+  }, [token, showToast, onPendingCountChange, topupsKey]);
 
   useEffect(() => {
-    loadTopups();
+    const controller = new AbortController();
+    loadTopups(controller.signal);
+    return () => controller.abort();
   }, [loadTopups]);
 
   const handleReview = async (id, payload) => {

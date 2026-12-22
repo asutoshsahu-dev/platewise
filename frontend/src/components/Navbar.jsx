@@ -7,6 +7,7 @@ export function Navbar({
   user,
   activeMeta,
   onNavigate,
+  onPrefetchTab,
   onOpenAccount,
   notifications,
   onMarkNotifRead,
@@ -64,6 +65,8 @@ export function Navbar({
           {isManager && activeMeta?.id !== 'scanner' && (
             <button
               type="button"
+              onMouseEnter={() => onPrefetchTab?.('scanner')}
+              onFocus={() => onPrefetchTab?.('scanner')}
               onClick={() => onNavigate?.('scanner')}
               className={`hidden min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap px-3.5 text-xs font-semibold lg:inline-flex ${SEMANTIC_GREEN_SUBMIT_CLS}`}
             >
@@ -75,6 +78,8 @@ export function Navbar({
           {!isManager && !isDayScholar && activeMeta?.id !== 'qr' && (
             <button
               type="button"
+              onMouseEnter={() => onPrefetchTab?.('qr')}
+              onFocus={() => onPrefetchTab?.('qr')}
               onClick={() => onNavigate?.('qr')}
               className="pw-press hidden min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-3.5 text-xs font-semibold text-emerald-800 backdrop-blur-sm hover:border-emerald-500/40 hover:bg-emerald-500/25 lg:inline-flex"
             >
