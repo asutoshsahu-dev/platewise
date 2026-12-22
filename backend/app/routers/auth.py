@@ -86,12 +86,24 @@ def update_my_profile(
     db: Session = Depends(get_db),
 ) -> UserOut:
     provided = payload.model_fields_set
-    if "name" in provided and payload.name is not None:
-        current_user.name = payload.name
-    if "hostel_block" in provided:
-        current_user.hostel_block = payload.hostel_block
-    if "room_no" in provided:
-        current_user.room_no = payload.room_no
+    # Hostel Student & Day Scholar identity fields (name, hostel_block, room_no) are read-only
+    # and can only be updated by the Mess Manager / Admin.
+    if current_user.role == "manager":
+        if "name" in provided and payload.name is not None:
+            current_user.name = payload.name
+        if "hostel_block" in provided:
+            current_user.hostel_block = payload.hostel_block
+        if "room_no" in provided:
+            current_user.room_no = payload.room_no
+    else:
+        if "phone" in provided:
+            current_user.phone = payload.phone
+        if "diet_preference" in provided:
+            current_user.diet_preference = payload.diet_preference
+        db.commit()
+        db.refresh(current_user)
+        return UserOut.model_validate(current_user)
+
     if "phone" in provided:
         current_user.phone = payload.phone
     if "diet_preference" in provided:
@@ -99,6 +111,16 @@ def update_my_profile(
     db.commit()
     db.refresh(current_user)
     return UserOut.model_validate(current_user)
+
+
+@router.post("/logout-all")
+def logout_all_devices(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    current_user.token_version = int(current_user.token_version or 1) + 1
+    db.commit()
+    return {"message": "Signed out of all devices. Please sign in again."}
 
 
 @router.post("/change-password")

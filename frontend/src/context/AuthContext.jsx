@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api, setUnauthorizedHandler } from '../api';
+import { api, isAbortError, setUnauthorizedHandler } from '../api';
 
 const STORAGE_KEY = 'platewise_session_v1';
 const AuthContext = createContext(null);
@@ -85,9 +85,10 @@ export function AuthProvider({ children }) {
       setSessionReady(true);
       return undefined;
     }
+    const controller = new AbortController();
     let cancelled = false;
     api
-      .getMe(initial.token)
+      .getMe(initial.token, { signal: controller.signal, timeoutMs: 12000 })
       .then((verifiedUser) => {
         if (cancelled) return;
         setSession((prev) => {
@@ -102,7 +103,7 @@ export function AuthProvider({ children }) {
         });
       })
       .catch((err) => {
-        if (cancelled) return;
+        if (cancelled || isAbortError(err)) return;
         if (err?.status === 401) {
           logout('Your session expired — please sign in again.');
         }
@@ -113,6 +114,7 @@ export function AuthProvider({ children }) {
       });
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [logout]);
 

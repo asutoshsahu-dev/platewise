@@ -9,9 +9,92 @@ export function formatRupeesFromPaise(paise, { showSign = false } = {}) {
 }
 
 export function formatRupeesWhole(paise) {
-  const num = Math.abs(Number(paise || 0));
-  if (num % 100 === 0) return `₹${num / 100}`;
+  const num = Number(paise || 0);
+  const abs = Math.abs(num);
+  if (abs % 100 === 0) {
+    const sign = num < 0 ? '-' : '';
+    return `${sign}₹${Math.round(abs / 100).toLocaleString('en-IN')}`;
+  }
   return formatRupeesFromPaise(paise);
+}
+
+export function formatPlural(count, singular, plural = `${singular}s`) {
+  const n = Number(count || 0);
+  return `${n.toLocaleString('en-IN')} ${n === 1 ? singular : plural}`;
+}
+
+export function formatPlates(count) {
+  return formatPlural(count, 'plate', 'plates');
+}
+
+export function formatHumanEnum(raw) {
+  const str = String(raw || '').trim();
+  if (!str) return '';
+  return str
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+export const SURPLUS_TARGET_LABELS = {
+  staff_guards: 'Staff & Guards',
+  ngo_volunteers: 'NGO Volunteers',
+  both: 'Staff & NGOs',
+};
+
+export function formatSurplusTarget(target) {
+  return SURPLUS_TARGET_LABELS[target] || formatHumanEnum(target);
+}
+
+export const DAY_TAG_META = {
+  normal: null,
+  exam_week: { label: 'Exam Week', tone: 'amber' },
+  festive_special: { label: 'Festive Special', tone: 'emerald' },
+  campus_special: { label: 'Campus Special', tone: 'emerald' },
+  holiday: { label: 'Holiday', tone: 'amber' },
+};
+
+export function formatDayTagLabel(dayTag) {
+  return DAY_TAG_META[dayTag]?.label || (dayTag && dayTag !== 'normal' ? formatHumanEnum(dayTag) : '');
+}
+
+export const DIET_OPTION_LABELS = {
+  veg: 'Veg',
+  egg: 'Egg',
+  non_veg: 'Non-Veg',
+  veg_egg: 'Veg / Egg',
+  veg_non_veg: 'Veg / Non-Veg',
+  mixed: 'Mixed',
+};
+
+export function formatDietLabel(tag) {
+  return DIET_OPTION_LABELS[tag] || formatHumanEnum(tag);
+}
+
+export const MEAL_SLOT_RATES_PAISE = {
+  breakfast: 3000,
+  lunch: 4500,
+  snacks: 2000,
+  dinner: 4500,
+};
+
+export function formatIstDateTimeTooltip(isoString) {
+  if (!isoString) return '';
+  const dt = new Date(isoString);
+  if (Number.isNaN(dt.getTime())) return '';
+  const datePart = dt.toLocaleDateString('en-IN', {
+    timeZone: IST_TIMEZONE,
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+  const timePart = dt.toLocaleTimeString('en-IN', {
+    timeZone: IST_TIMEZONE,
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+  return `${datePart} · ${timePart} IST`;
 }
 
 export function formatMealType(mealType) {

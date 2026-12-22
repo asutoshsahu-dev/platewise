@@ -26,6 +26,7 @@ from ..schemas import (
     PollCreateRequest,
     PollOptionOut,
     PollOut,
+    PollUpdateRequest,
     PollVoteRequest,
     ServerTimeResponse,
     SpecialRequestCreate,
@@ -48,8 +49,10 @@ from ..services.polls import (
     cast_vote,
     close_poll_and_apply_winner,
     create_poll,
+    delete_poll,
     list_polls,
     reapply_poll_winner_to_menu,
+    update_poll,
 )
 from ..services.special_requests import (
     SpecialRequestView,
@@ -84,6 +87,11 @@ def _to_poll_out(view: PollView) -> PollOut:
         winning_option_id=view.winning_option_id,
         winning_label=view.winning_label,
         auto_closed=view.auto_closed,
+        auto_apply_winner=view.auto_apply_winner,
+        applied_to_menu=view.applied_to_menu,
+        closed_early=view.closed_early,
+        poll_kind=view.poll_kind,
+        is_flex_slot=view.is_flex_slot,
         server_now=view.server_now,
         total_votes=view.total_votes,
         my_option_id=view.my_option_id,
@@ -92,6 +100,7 @@ def _to_poll_out(view: PollView) -> PollOut:
             PollOptionOut(
                 id=opt.id,
                 label=opt.label,
+                diet_tag=opt.diet_tag,
                 votes=opt.votes,
                 percentage=opt.percentage,
                 is_winner=opt.is_winner,
@@ -304,9 +313,12 @@ def create_meal_poll(
             meal_date=payload.meal_date,
             meal_type=payload.meal_type,
             title=payload.title,
-            option_labels=payload.options,
+            option_items=[(opt.label, opt.diet_tag) for opt in payload.options],
             opens_at=payload.opens_at,
             closes_at=payload.closes_at,
+            auto_apply_winner=payload.auto_apply_winner,
+            is_flex_slot=payload.is_flex_slot,
+            poll_kind=payload.poll_kind,
             now_utc=ensure_utc(now_utc),
         )
     except PollConflictError as exc:
@@ -314,6 +326,50 @@ def create_meal_poll(
     except InvalidStateError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
     return _to_poll_out(view)
+
+
+@router.patch("/manager/polls/{poll_id}", response_model=PollOut)
+def update_meal_poll(
+    poll_id: int,
+    payload: PollUpdateRequest,
+    manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> PollOut:
+    try:
+        view = update_poll(
+            db=db,
+            manager_id=manager.id,
+            poll_id=poll_id,
+            title=payload.title,
+            opens_at=payload.opens_at,
+            closes_at=payload.closes_at,
+            auto_apply_winner=payload.auto_apply_winner,
+            option_items=(
+                [(opt.label, opt.diet_tag) for opt in payload.options]
+                if payload.options is not None
+                else None
+            ),
+            now_utc=ensure_utc(now_utc),
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from None
+    except InvalidStateError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+    return _to_poll_out(view)
+
+
+@router.delete("/manager/polls/{poll_id}")
+def delete_meal_poll(
+    poll_id: int,
+    _manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    try:
+        delete_poll(db, poll_id)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from None
+    return {"deleted_poll_id": poll_id, "message": "Poll deleted."}
 
 
 @router.post("/polls/{poll_id}/vote", response_model=PollOut)

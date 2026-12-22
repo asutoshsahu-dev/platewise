@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AlertTriangle, KeyRound, Pencil, Trash2, X } from 'lucide-react';
-import { ROLE_LABELS } from '../format';
+import { ROLE_LABELS, formatRupeesFromPaise } from '../format';
 import {
   GLASS_NEUTRAL_BTN_CLS,
   GlassChips,
@@ -18,9 +18,9 @@ const DIET_CHIPS = [
 ];
 
 export function EditUserModal({ user, onSave, onClose }) {
-  const isStudent = user.role === 'student';
   const [form, setForm] = useState({
-    studentId: user.student_id || '',
+    role: user.role === 'day_scholar' ? 'day_scholar' : 'student',
+    isFrozen: Boolean(user.canteen_frozen),
     name: user.name || '',
     email: user.email || '',
     hostelBlock: user.hostel_block || '',
@@ -28,6 +28,7 @@ export function EditUserModal({ user, onSave, onClose }) {
     phone: user.phone || '',
     dietPreference: user.diet_preference || '',
   });
+  const isStudent = form.role === 'student';
   const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -41,9 +42,6 @@ export function EditUserModal({ user, onSave, onClose }) {
   const handleSubmit = async (event, requestClose) => {
     event.preventDefault();
     const errs = {};
-    if (form.studentId.trim().length < 2) {
-      errs.studentId = 'Enter a Student ID (at least 2 characters).';
-    }
     if (!form.name.trim()) {
       errs.name = 'Full name is required.';
     }
@@ -57,7 +55,8 @@ export function EditUserModal({ user, onSave, onClose }) {
     setError('');
     try {
       await onSave(user.id, {
-        student_id: form.studentId.trim().toUpperCase(),
+        role: form.role,
+        canteen_frozen: Boolean(form.isFrozen),
         name: form.name.trim(),
         email: form.email.trim().toLowerCase(),
         hostel_block: isStudent ? form.hostelBlock.trim() || null : null,
@@ -104,24 +103,47 @@ export function EditUserModal({ user, onSave, onClose }) {
           <form onSubmit={(e) => handleSubmit(e, requestClose)} noValidate className="mt-4 space-y-3.5">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
+                <p className="text-xs font-medium text-stone-600">Account Type</p>
+                <GlassChips
+                  ariaLabel="Edit account type"
+                  size="sm"
+                  value={form.role}
+                  onChange={(val) => updateField('role', val)}
+                  options={[
+                    { value: 'student', label: 'Hostel Student', tone: 'emerald' },
+                    { value: 'day_scholar', label: 'Day Scholar', tone: 'amber' },
+                  ]}
+                  className="mt-1.5"
+                />
+              </div>
+              <div>
+                <p className="text-xs font-medium text-stone-600">Account Status</p>
+                <GlassChips
+                  ariaLabel="Edit account status"
+                  size="sm"
+                  value={form.isFrozen ? 'frozen' : 'active'}
+                  onChange={(val) => updateField('isFrozen', val === 'frozen')}
+                  options={[
+                    { value: 'active', label: 'Active', tone: 'emerald' },
+                    { value: 'frozen', label: 'Frozen', tone: 'rose' },
+                  ]}
+                  className="mt-1.5"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
                 <label htmlFor="eu-sid" className="block text-xs font-medium text-stone-600">
-                  {isStudent ? 'Student ID' : 'Day Scholar ID'}
+                  Student ID (Read-Only)
                 </label>
                 <input
                   id="eu-sid"
                   type="text"
-                  required
-                  value={form.studentId}
-                  onChange={(e) => updateField('studentId', e.target.value)}
-                  className={`mt-1 min-h-[42px] w-full rounded-xl border bg-white px-3 text-sm font-mono text-stone-900 ${
-                    fieldErrors.studentId ? 'border-rose-300 bg-rose-50/30' : 'border-stone-200'
-                  }`}
+                  readOnly
+                  value={user.student_id || `USR-${user.id}`}
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 bg-stone-100 px-3 font-mono text-sm font-semibold text-stone-600"
                 />
-                {fieldErrors.studentId && (
-                  <p role="alert" className="mt-1 text-xs font-medium text-rose-700">
-                    {fieldErrors.studentId}
-                  </p>
-                )}
               </div>
 
               <div>
@@ -401,8 +423,14 @@ export function ResetUserPasswordModal({ user, onReset, onClose }) {
 export function DeleteUserModal({ user, onConfirm, onClose }) {
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
+  const balancePaise =
+    user.role === 'day_scholar'
+      ? Number(user.canteen_balance_paise || 0)
+      : Number(user.wallet_balance_paise || 0);
+  const hasBalance = balancePaise > 0;
 
   const handleConfirm = async (requestClose) => {
+    if (hasBalance) return;
     setDeleting(true);
     setError('');
     try {
@@ -446,15 +474,25 @@ export function DeleteUserModal({ user, onConfirm, onClose }) {
             <p className="font-semibold text-stone-900">{user.name}</p>
             <p className="text-xs text-stone-600">{user.email}</p>
             <p className="mt-1 font-mono text-xs font-semibold text-stone-700">
-              {user.student_id || `USR-${user.id}`}
+              {user.student_id || `USR-${user.id}`} · Balance: {formatRupeesFromPaise(balancePaise)}
             </p>
           </div>
 
-          <p className="mt-3 text-xs leading-relaxed text-rose-800">
-            This permanently removes the account along with its meal preferences, wallet credits,
-            passes, requests, and complaints, and immediately invalidates their login session. This
-            cannot be undone.
-          </p>
+          {hasBalance ? (
+            <p
+              role="alert"
+              className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900"
+            >
+              Deletion blocked: this account has a wallet balance of{' '}
+              <strong>{formatRupeesFromPaise(balancePaise)}</strong>. Freeze the account instead or
+              settle the balance to ₹0 first.
+            </p>
+          ) : (
+            <p className="mt-3 text-xs leading-relaxed text-rose-800">
+              This permanently removes the account along with its meal preferences, passes, requests,
+              and complaints, and immediately invalidates their login session. This cannot be undone.
+            </p>
+          )}
 
           {error && (
             <p
@@ -477,8 +515,8 @@ export function DeleteUserModal({ user, onConfirm, onClose }) {
             <button
               type="button"
               onClick={() => handleConfirm(requestClose)}
-              disabled={deleting}
-              className="pw-press inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-rose-600 px-5 text-sm font-semibold text-white shadow-xs hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={deleting || hasBalance}
+              className="pw-press inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-rose-600 px-5 text-sm font-semibold text-white shadow-xs hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Trash2 className="h-4 w-4" aria-hidden="true" />
               {deleting ? 'Deleting...' : 'Delete Account'}

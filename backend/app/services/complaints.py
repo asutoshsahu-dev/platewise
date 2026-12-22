@@ -77,6 +77,11 @@ def update_escalation_settings(
     portal_name: str | None = None,
     portal_url: str | None = None,
     escalation_hours: int | None = None,
+    mess_name: str | None = None,
+    default_pickup_gate: str | None = None,
+    notify_7day_escalations: bool | None = None,
+    notify_new_complaints: bool | None = None,
+    notify_topup_requests: bool | None = None,
     update_phone: bool = False,
     update_email: bool = False,
     update_doctor_phone: bool = False,
@@ -107,6 +112,16 @@ def update_escalation_settings(
         settings.portal_url = portal_url.strip()
     if escalation_hours is not None:
         settings.escalation_hours = escalation_hours
+    if mess_name is not None:
+        settings.mess_name = mess_name.strip()
+    if default_pickup_gate is not None:
+        settings.default_pickup_gate = default_pickup_gate.strip()
+    if notify_7day_escalations is not None:
+        settings.notify_7day_escalations = bool(notify_7day_escalations)
+    if notify_new_complaints is not None:
+        settings.notify_new_complaints = bool(notify_new_complaints)
+    if notify_topup_requests is not None:
+        settings.notify_topup_requests = bool(notify_topup_requests)
     settings.updated_at = effective_now
     db.commit()
     db.refresh(settings)
@@ -224,7 +239,7 @@ def auto_escalate_overdue_complaints(
                 db,
                 role="manager",
                 notif_type="complaint_escalated",
-                title=f"OVERDUE SLA #{complaint.id}: {complaint.title}",
+                title=f"7-Day Overdue · Issue #{complaint.id}: {complaint.title}",
                 message=sla_msg,
                 related_id=complaint.id,
                 now_utc=effective_now,

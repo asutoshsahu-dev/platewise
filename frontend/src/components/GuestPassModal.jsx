@@ -1,18 +1,24 @@
 import { useState } from 'react';
-import { X } from 'lucide-react';
-import { formatMealType, formatRupeesFromPaise, formatShortDate } from '../format';
-import { GlassSelect, SEMANTIC_GREEN_SUBMIT_CLS, SEMANTIC_RED_BTN_CLS } from './GlassControls';
+import { Minus, Plus, X } from 'lucide-react';
+import { formatIstTime, formatMealType, formatRupeesFromPaise, formatShortDate } from '../format';
+import {
+  GLASS_NEUTRAL_BTN_CLS,
+  GlassSelect,
+  SEMANTIC_GREEN_SUBMIT_CLS,
+} from './GlassControls';
 import { ModalShell } from './ModalShell';
 
 export function GuestPassModal({ meals, balancePaise, onClose, onSubmit }) {
   const openMeals = meals.filter((m) => !m.is_locked);
   const [mealId, setMealId] = useState(openMeals[0]?.id ?? '');
   const [guestName, setGuestName] = useState('');
+  const [qty, setQty] = useState(1);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const selectedMeal = openMeals.find((m) => String(m.id) === String(mealId));
-  const cannotAfford = selectedMeal ? balancePaise < selectedMeal.guest_price_paise : false;
+  const totalCostPaise = selectedMeal ? selectedMeal.guest_price_paise * qty : 0;
+  const cannotAfford = selectedMeal ? balancePaise < totalCostPaise : false;
 
   const handleSubmit = async (event, requestClose) => {
     event.preventDefault();
@@ -27,7 +33,7 @@ export function GuestPassModal({ meals, balancePaise, onClose, onSubmit }) {
     }
     setSubmitting(true);
     try {
-      await onSubmit(selectedMeal.id, guestName.trim());
+      await onSubmit(selectedMeal.id, guestName.trim(), qty);
       requestClose();
     } catch (err) {
       setError(err.message || 'Could not issue guest pass.');
@@ -65,7 +71,7 @@ export function GuestPassModal({ meals, balancePaise, onClose, onSubmit }) {
               type="button"
               onClick={requestClose}
               aria-label="Close guest pass dialog"
-              className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center ${SEMANTIC_RED_BTN_CLS}`}
+              className={`inline-flex min-h-[38px] min-w-[38px] items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -110,14 +116,50 @@ export function GuestPassModal({ meals, balancePaise, onClose, onSubmit }) {
                 />
               </div>
 
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5">
+                <div>
+                  <p className="text-xs font-semibold text-stone-800">Number of Passes</p>
+                  <p className="text-[11px] text-stone-500">1 to 3 guests for this meal</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-label="Decrease guest pass quantity"
+                    disabled={qty <= 1}
+                    onClick={() => setQty((q) => Math.max(1, q - 1))}
+                    className={`inline-flex h-8 w-8 items-center justify-center disabled:opacity-40 ${GLASS_NEUTRAL_BTN_CLS}`}
+                  >
+                    <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <span className="min-w-[1.5rem] text-center text-sm font-bold tabular-nums text-stone-900">
+                    {qty}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Increase guest pass quantity"
+                    disabled={qty >= 3}
+                    onClick={() => setQty((q) => Math.min(3, q + 1))}
+                    className={`inline-flex h-8 w-8 items-center justify-center disabled:opacity-40 ${GLASS_NEUTRAL_BTN_CLS}`}
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+
+              {selectedMeal && (
+                <p className="text-[11px] leading-relaxed text-stone-500">
+                  Full refund if cancelled before cutoff ({formatIstTime(selectedMeal.cutoff_at)} IST).
+                </p>
+              )}
+
               {cannotAfford && (
                 <p
                   role="alert"
                   className="animate-fade-in-up rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700"
                 >
-                  Insufficient credits for this pass (
-                  {formatRupeesFromPaise(selectedMeal.guest_price_paise)} required). Skip an upcoming
-                  meal first to earn rebate credits.
+                  Insufficient credits for {qty} {qty === 1 ? 'pass' : 'passes'} (
+                  {formatRupeesFromPaise(totalCostPaise)} required). Add balance or skip an upcoming
+                  meal first.
                 </p>
               )}
 
@@ -134,7 +176,7 @@ export function GuestPassModal({ meals, balancePaise, onClose, onSubmit }) {
                 <button
                   type="button"
                   onClick={requestClose}
-                  className={`min-h-[42px] px-4 text-sm font-semibold ${SEMANTIC_RED_BTN_CLS}`}
+                  className={`min-h-[42px] px-4 text-sm font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
                 >
                   Cancel
                 </button>
@@ -145,7 +187,7 @@ export function GuestPassModal({ meals, balancePaise, onClose, onSubmit }) {
                 >
                   {submitting
                     ? 'Issuing...'
-                    : `Create Pass (${formatRupeesFromPaise(selectedMeal?.guest_price_paise || 0)})`}
+                    : `Create ${qty === 1 ? 'Pass' : `${qty} Passes`} (${formatRupeesFromPaise(totalCostPaise)})`}
                 </button>
               </div>
             </form>

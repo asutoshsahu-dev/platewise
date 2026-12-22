@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Literal
 
 from sqlalchemy import func, select
@@ -50,6 +50,7 @@ class PollConflictError(Exception):
 class PollOptionView:
     id: int
     label: str
+    diet_tag: str | None
     votes: int
     percentage: float
     is_winner: bool
@@ -75,6 +76,11 @@ class PollView:
     winning_option_id: int | None
     winning_label: str | None
     auto_closed: bool
+    auto_apply_winner: bool
+    applied_to_menu: bool
+    closed_early: bool
+    poll_kind: str
+    is_flex_slot: bool
     server_now: datetime
     total_votes: int
     my_option_id: int | None
@@ -143,6 +149,7 @@ def _build_poll_view(
             PollOptionView(
                 id=opt.id,
                 label=opt.label,
+                diet_tag=opt.diet_tag,
                 votes=cnt,
                 percentage=pct,
                 is_winner=is_winner,
@@ -152,7 +159,7 @@ def _build_poll_view(
     opens_at = ensure_utc(poll.opens_at)
     closes_at = ensure_utc(poll.closes_at)
     meal_window = get_meal_window_utc(poll.meal_date, poll.meal_type)
-    poll_window = get_poll_window_utc(poll.meal_date, poll.meal_type)
+    duration_hours = round(max(0.25, (closes_at - opens_at).total_seconds() / 3600.0), 1)
 
     if poll.status == "closed":
         window_state: Literal["upcoming", "open", "closed_time", "finalized"] = "finalized"
@@ -183,7 +190,7 @@ def _build_poll_view(
         closes_at=closes_at,
         serving_starts_at=meal_window.starts_at,
         serving_ends_at=meal_window.ends_at,
-        duration_hours=poll_window.duration_hours,
+        duration_hours=duration_hours,
         status=poll.status,
         window_state=window_state,
         is_not_open_yet=is_not_open_yet,
@@ -192,6 +199,11 @@ def _build_poll_view(
         winning_option_id=poll.winning_option_id,
         winning_label=winning_label,
         auto_closed=bool(poll.auto_closed),
+        auto_apply_winner=bool(poll.auto_apply_winner),
+        applied_to_menu=bool(poll.applied_to_menu),
+        closed_early=bool(poll.closed_early),
+        poll_kind=poll.poll_kind or "slot",
+        is_flex_slot=bool(poll.is_flex_slot),
         server_now=effective_now,
         total_votes=total_votes,
         my_option_id=int(my_option_id) if my_option_id is not None else None,
@@ -208,46 +220,60 @@ def create_poll(
     meal_date: date,
     meal_type: str,
     title: str,
-    option_labels: list[str],
+    option_items: list[tuple[str, str | None]],
     opens_at: datetime | None = None,
     closes_at: datetime | None = None,
+    auto_apply_winner: bool = True,
+    is_flex_slot: bool = False,
+    poll_kind: str = "slot",
     now_utc: datetime | None = None,
 ) -> PollView:
     effective_now = ensure_utc(now_utc or datetime.now(timezone.utc))
     today_ist = ist_today(effective_now)
-    expected_meal_date = meal_date_for_poll_day(today_ist, meal_type)
     spec = MEAL_SLOT_SPECS[meal_type]
+    allow_flex = bool(is_flex_slot or poll_kind == "weekly_swap")
 
-    if meal_date != expected_meal_date:
-        raise InvalidStateError(
-            f"Dish Choice Polls open 1 day before serving ({today_ist.isoformat()} voting "
-            f"window is for tomorrow, {expected_meal_date.isoformat()}, 6:00 PM – 10:00 PM IST)."
-        )
-
-    std_window = get_poll_window_utc(meal_date, meal_type)
-
-    if opens_at is not None:
-        supplied_open = ensure_utc(opens_at)
-        if abs((supplied_open - std_window.opens_at).total_seconds()) > _WINDOW_TOLERANCE_SECONDS:
+    if allow_flex:
+        if meal_date < today_ist or meal_date > today_ist + timedelta(days=7):
+            raise InvalidStateError("Flex slot polls must target a date from today up to 7 days ahead.")
+        std_window = get_poll_window_utc(meal_date, meal_type)
+        effective_open = ensure_utc(opens_at) if opens_at is not None else max(effective_now, std_window.opens_at - timedelta(hours=24))
+        effective_close = ensure_utc(closes_at) if closes_at is not None else (effective_open + timedelta(hours=24))
+        if effective_open >= effective_close:
+            raise InvalidStateError("Poll opening time must be before closing time.")
+        if effective_close <= effective_now:
+            raise InvalidStateError("Poll closing time must be in the future.")
+    else:
+        expected_meal_date = meal_date_for_poll_day(today_ist, meal_type)
+        if meal_date != expected_meal_date:
             raise InvalidStateError(
-                f"{spec.display_name} poll must open at the standard hostel time: "
-                f"{format_ist_time(std_window.opens_at)} "
-                f"({spec.poll_window_summary})."
+                f"Dish Choice Polls open 1 day before serving ({today_ist.isoformat()} voting "
+                f"window is for tomorrow, {expected_meal_date.isoformat()}, 6:00 PM – 10:00 PM IST)."
             )
-    if closes_at is not None:
-        supplied_close = ensure_utc(closes_at)
-        if abs((supplied_close - std_window.closes_at).total_seconds()) > _WINDOW_TOLERANCE_SECONDS:
+        std_window = get_poll_window_utc(meal_date, meal_type)
+        if opens_at is not None:
+            supplied_open = ensure_utc(opens_at)
+            if abs((supplied_open - std_window.opens_at).total_seconds()) > _WINDOW_TOLERANCE_SECONDS:
+                raise InvalidStateError(
+                    f"{spec.display_name} poll must open at the standard hostel time: "
+                    f"{format_ist_time(std_window.opens_at)} "
+                    f"({spec.poll_window_summary})."
+                )
+        if closes_at is not None:
+            supplied_close = ensure_utc(closes_at)
+            if abs((supplied_close - std_window.closes_at).total_seconds()) > _WINDOW_TOLERANCE_SECONDS:
+                raise InvalidStateError(
+                    f"{spec.display_name} poll must close at the standard hostel cutoff: "
+                    f"{format_ist_time(std_window.closes_at)} "
+                    f"({spec.poll_window_summary})."
+                )
+        if std_window.closes_at <= effective_now:
             raise InvalidStateError(
-                f"{spec.display_name} poll must close at the standard hostel cutoff: "
-                f"{format_ist_time(std_window.closes_at)} "
-                f"({spec.poll_window_summary})."
+                f"Today's {spec.display_name} poll window ({spec.poll_window_summary}) "
+                f"has already closed at {format_ist_time(std_window.closes_at)}."
             )
-
-    if std_window.closes_at <= effective_now:
-        raise InvalidStateError(
-            f"Today's {spec.display_name} poll window ({spec.poll_window_summary}) "
-            f"has already closed at {format_ist_time(std_window.closes_at)}."
-        )
+        effective_open = std_window.opens_at
+        effective_close = std_window.closes_at
 
     try:
         poll = MealPoll(
@@ -255,17 +281,28 @@ def create_poll(
             meal_type=meal_type,
             title=title.strip(),
             created_by=manager_id,
-            opens_at=std_window.opens_at,
-            closes_at=std_window.closes_at,
+            opens_at=effective_open,
+            closes_at=effective_close,
             status="open",
+            auto_apply_winner=bool(auto_apply_winner),
+            applied_to_menu=False,
+            closed_early=False,
+            poll_kind=poll_kind,
+            is_flex_slot=allow_flex,
             created_at=effective_now,
         )
         db.add(poll)
         db.flush()
 
-        for label in option_labels:
-            db.add(MealPollOption(poll_id=poll.id, label=label.strip()))
+        for label, diet_tag in option_items:
+            db.add(MealPollOption(poll_id=poll.id, label=label.strip(), diet_tag=diet_tag))
         db.flush()
+
+        linked_meal = db.execute(
+            select(Meal).where(Meal.meal_date == meal_date, Meal.meal_type == meal_type)
+        ).scalar_one_or_none()
+        if linked_meal is not None:
+            linked_meal.is_poll_slot = True
 
         notify_role(
             db,
@@ -273,8 +310,8 @@ def create_poll(
             notif_type="poll_opened",
             title=f"Poll: {spec.display_name} ({meal_date.isoformat()})",
             message=(
-                f"{poll.title} — vote between {format_ist_time(std_window.opens_at)} and "
-                f"{format_ist_time(std_window.closes_at)}."
+                f"{poll.title} — vote between {format_ist_time(effective_open)} and "
+                f"{format_ist_time(effective_close)}."
             ),
             related_id=poll.id,
             now_utc=effective_now,
@@ -295,6 +332,75 @@ def create_poll(
     return _build_poll_view(db, loaded, manager_id, effective_now)
 
 
+def update_poll(
+    db: Session,
+    manager_id: int,
+    poll_id: int,
+    *,
+    title: str | None = None,
+    opens_at: datetime | None = None,
+    closes_at: datetime | None = None,
+    auto_apply_winner: bool | None = None,
+    option_items: list[tuple[str, str | None]] | None = None,
+    now_utc: datetime | None = None,
+) -> PollView:
+    effective_now = ensure_utc(now_utc or datetime.now(timezone.utc))
+    poll = db.execute(
+        select(MealPoll).options(selectinload(MealPoll.options)).where(MealPoll.id == poll_id)
+    ).scalar_one_or_none()
+    if poll is None:
+        raise NotFoundError("Poll not found.")
+    if poll.status == "closed":
+        raise InvalidStateError("Closed polls cannot be edited.")
+
+    if title is not None:
+        poll.title = title.strip()
+    if auto_apply_winner is not None:
+        poll.auto_apply_winner = bool(auto_apply_winner)
+    if opens_at is not None:
+        poll.opens_at = ensure_utc(opens_at)
+    if closes_at is not None:
+        poll.closes_at = ensure_utc(closes_at)
+    if ensure_utc(poll.opens_at) >= ensure_utc(poll.closes_at):
+        db.rollback()
+        raise InvalidStateError("Poll opening time must be before closing time.")
+
+    if option_items is not None:
+        vote_count = int(
+            db.execute(
+                select(func.count(MealPollVote.id)).where(MealPollVote.poll_id == poll.id)
+            ).scalar_one()
+        )
+        if vote_count > 0:
+            # Allow updating diet tags / labels cleanly only when vote count is 0.
+            db.rollback()
+            raise InvalidStateError("Cannot replace poll options after students have started voting.")
+        for existing_opt in list(poll.options):
+            db.delete(existing_opt)
+        db.flush()
+        for label, diet_tag in option_items:
+            db.add(MealPollOption(poll_id=poll.id, label=label.strip(), diet_tag=diet_tag))
+
+    db.commit()
+    loaded = db.execute(
+        select(MealPoll).options(selectinload(MealPoll.options)).where(MealPoll.id == poll_id)
+    ).scalar_one()
+    return _build_poll_view(db, loaded, manager_id, effective_now)
+
+
+def delete_poll(db: Session, poll_id: int) -> None:
+    poll = db.get(MealPoll, poll_id)
+    if poll is None:
+        raise NotFoundError("Poll not found.")
+    linked_meal = db.execute(
+        select(Meal).where(Meal.meal_date == poll.meal_date, Meal.meal_type == poll.meal_type)
+    ).scalar_one_or_none()
+    if linked_meal is not None:
+        linked_meal.is_poll_slot = False
+    db.delete(poll)
+    db.commit()
+
+
 def _apply_poll_winner(
     db: Session,
     poll: MealPoll,
@@ -302,36 +408,41 @@ def _apply_poll_winner(
     effective_now: datetime,
     *,
     auto_closed: bool,
+    apply_to_menu: bool | None = None,
 ) -> None:
+    should_apply = bool(poll.auto_apply_winner) if apply_to_menu is None else bool(apply_to_menu)
     poll.status = "closed"
     poll.winning_option_id = winner.id
     poll.auto_closed = auto_closed
+    poll.closed_early = (not auto_closed) and (effective_now < ensure_utc(poll.closes_at))
+    poll.applied_to_menu = should_apply
     poll.closed_at = effective_now
 
-    # Apply the winning dish straight onto the matching meal schedule row.
-    meal = db.execute(
-        select(Meal).where(
-            Meal.meal_date == poll.meal_date,
-            Meal.meal_type == poll.meal_type,
-        )
-    ).scalar_one_or_none()
-    if meal is not None:
-        meal.menu_items = winner.label
-    else:
-        mw = get_meal_window_utc(poll.meal_date, poll.meal_type)
-        db.add(
-            Meal(
-                meal_date=poll.meal_date,
-                meal_type=poll.meal_type,
-                menu_items=winner.label,
-                starts_at=mw.starts_at,
-                ends_at=mw.ends_at,
-                cutoff_at=mw.cutoff_at,
-                credit_value_paise=mw.credit_value_paise,
-                guest_price_paise=mw.guest_price_paise,
-                day_tag="normal",
+    if should_apply:
+        meal = db.execute(
+            select(Meal).where(
+                Meal.meal_date == poll.meal_date,
+                Meal.meal_type == poll.meal_type,
             )
-        )
+        ).scalar_one_or_none()
+        if meal is not None:
+            meal.menu_items = winner.label
+        else:
+            mw = get_meal_window_utc(poll.meal_date, poll.meal_type)
+            db.add(
+                Meal(
+                    meal_date=poll.meal_date,
+                    meal_type=poll.meal_type,
+                    menu_items=winner.label,
+                    starts_at=mw.starts_at,
+                    ends_at=mw.ends_at,
+                    cutoff_at=mw.cutoff_at,
+                    credit_value_paise=mw.credit_value_paise,
+                    guest_price_paise=mw.guest_price_paise,
+                    day_tag="normal",
+                    is_poll_slot=True,
+                )
+            )
 
     spec = MEAL_SLOT_SPECS[poll.meal_type]
     label_prefix = "Auto-approved winner" if auto_closed else "Most voted dish selected"
@@ -584,7 +695,14 @@ def close_poll_and_apply_winner(
                 )
             winner = tied[0]
 
-        _apply_poll_winner(db, poll, winner, effective_now, auto_closed=False)
+        _apply_poll_winner(
+            db,
+            poll,
+            winner,
+            effective_now,
+            auto_closed=False,
+            apply_to_menu=None,
+        )
         db.commit()
     except Exception:
         db.rollback()
@@ -646,6 +764,7 @@ def reapply_poll_winner_to_menu(
         db.add(meal)
         db.flush()
 
+    poll.applied_to_menu = True
     db.commit()
     db.refresh(meal)
     return poll, meal, winner.label

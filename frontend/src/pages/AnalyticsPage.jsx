@@ -11,20 +11,32 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { FileDown, Leaf, RefreshCw, TrendingDown } from 'lucide-react';
+import { FileDown, Leaf, RefreshCw, TrendingDown, Vote } from 'lucide-react';
 import { api } from '../api';
 import { ExportPdfModal } from '../components/ExportPdfModal';
 import {
   GLASS_NEUTRAL_BTN_CLS,
+  GlassSegmented,
   GlassSelect,
+  SEMANTIC_GREEN_BTN_CLS,
   SEMANTIC_GREEN_SUBMIT_CLS,
 } from '../components/GlassControls';
 import { AnalyticsSkeleton } from '../components/Skeletons';
 import { useToast } from '../context/ToastContext';
-import { formatMealType, formatRupeesFromPaise, formatShortDate } from '../format';
+import { formatMealType, formatRupeesFromPaise, formatShortDate, getIstDateStr } from '../format';
 
-export function AnalyticsPage({ token }) {
+const RANGE_OPTIONS = [
+  { value: '7', label: '7 Days' },
+  { value: '30', label: '30 Days' },
+  { value: 'all', label: 'All Time' },
+];
+
+const WASTE_REASON_CHIPS = ['Rainy evening', 'Exam week', 'Low turnout', 'Taste issue'];
+
+export function AnalyticsPage({ token, onNavigatePolls }) {
   const { showToast } = useToast();
+  const [range, setRange] = useState('30');
+  const [appliedBuffers, setAppliedBuffers] = useState(() => new Set());
   const [forecast, setForecast] = useState([]);
   const [analytics, setAnalytics] = useState(null);
   const [meals, setMeals] = useState([]);
@@ -87,18 +99,45 @@ export function AnalyticsPage({ token }) {
     }
   };
 
-  const forecastData = forecast.slice(0, 12).map((item) => ({
-    label: `${item.meal_date.slice(5)} ${item.meal_type[0].toUpperCase()}`,
+  const todayIst = getIstDateStr(0);
+  const istHm = new Date().toLocaleTimeString('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  const [istH, istM] = istHm.split(':').map(Number);
+  const nowIstMins = (istH || 0) * 60 + (istM || 0);
+  const slotEndMinsIst = { breakfast: 9 * 60 + 30, lunch: 14 * 60 + 30, snacks: 18 * 60, dinner: 22 * 60 };
+  const upcomingForecast = forecast.filter((item) => {
+    if (item.meal_date > todayIst) return true;
+    if (item.meal_date < todayIst) return false;
+    const endMins = slotEndMinsIst[item.meal_type] ?? 22 * 60;
+    return nowIstMins < endMins;
+  });
+  const forecastData = upcomingForecast.slice(0, 12).map((item) => ({
+    label: `${formatShortDate(item.meal_date).split(',')[0]} ${item.meal_type[0].toUpperCase()}`,
     estimated: item.estimated_plates,
     capacity: item.full_capacity,
     pct: item.predicted_turnout_pct,
   }));
-  const maxCapacity = forecast[0]?.full_capacity || 0;
+  const maxCapacity = upcomingForecast[0]?.full_capacity || forecast[0]?.full_capacity || 0;
 
-  const wasteData = (analytics?.waste_trend || []).slice(-16).map((item) => ({
+  const cutoffDateStr = range === 'all' ? '' : getIstDateStr(-Number(range));
+  const filteredWasteRows = (analytics?.waste_trend || []).filter((w) =>
+    cutoffDateStr ? w.meal_date >= cutoffDateStr : true,
+  );
+  const wasteData = filteredWasteRows.slice(-20).map((item) => ({
     label: `${item.meal_date.slice(5)} ${item.meal_type[0].toUpperCase()}`,
     wastePct: item.waste_pct,
   }));
+
+  const cookedVal = Number(wasteForm.cookedKg);
+  const leftoverVal = Number(wasteForm.leftoverKg);
+  const liveWastePct =
+    wasteForm.cookedKg !== '' && wasteForm.leftoverKg !== '' && cookedVal > 0 && leftoverVal >= 0
+      ? Math.round((leftoverVal / cookedVal) * 1000) / 10
+      : null;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
@@ -112,6 +151,13 @@ export function AnalyticsPage({ token }) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <GlassSegmented
+            ariaLabel="Analytics date range"
+            size="sm"
+            value={range}
+            onChange={setRange}
+            options={RANGE_OPTIONS}
+          />
           <button
             type="button"
             onClick={() => setShowExportPdf(true)}
@@ -181,7 +227,7 @@ export function AnalyticsPage({ token }) {
                 Logged Meals Tracked
               </p>
               <p className="pw-heading mt-2 text-3xl font-extrabold tabular-nums text-stone-900">
-                {analytics?.waste_trend.length ?? 0}
+                {filteredWasteRows.length}
               </p>
               <p className="mt-1 text-xs text-stone-600">Post-meal cooked vs leftover records</p>
             </div>
@@ -262,6 +308,17 @@ export function AnalyticsPage({ token }) {
                       <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#57534e' }} />
                       <YAxis tick={{ fontSize: 11, fill: '#57534e' }} unit="%" />
                       <Tooltip />
+                      <ReferenceLine
+                        y={5}
+                        stroke="#059669"
+                        strokeDasharray="5 4"
+                        label={{
+                          value: '5% Target',
+                          position: 'insideTopRight',
+                          fontSize: 11,
+                          fill: '#047857',
+                        }}
+                      />
                       <Area
                         type="monotone"
                         dataKey="wastePct"
@@ -278,43 +335,50 @@ export function AnalyticsPage({ token }) {
           </section>
 
           {/* Smart No-Show Buffer Suggestions */}
-          {forecast.length > 0 && (
+          {upcomingForecast.length > 0 && (
             <section className="mt-6 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xs">
               <div className="border-b border-stone-200 bg-stone-50 px-6 py-4">
                 <h2 className="text-base font-bold text-stone-900">
                   Smart No-Show Buffer
                 </h2>
                 <p className="mt-1 text-xs leading-relaxed text-stone-600">
-                  Auto-trims prep using recent QR no-show rates (capped at 20%).
+                  Auto-trims upcoming prep using recent QR no-show rates (capped at 20%).
                 </p>
               </div>
               {/* Mobile Stacked Buffer Cards */}
               <ul className="divide-y divide-stone-100 md:hidden">
-                {forecast.slice(0, 8).map((item) => (
+                {upcomingForecast.slice(0, 8).map((item) => {
+                  const applied = appliedBuffers.has(item.meal_id);
+                  return (
                   <li key={`bm-${item.meal_id}`} className="space-y-1.5 px-4 py-3.5 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-stone-900">
                         {formatShortDate(item.meal_date)} · {formatMealType(item.meal_type)}
                       </span>
-                      <span
-                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${
-                          item.recommended_buffer_pct > 0
-                            ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
-                            : 'border-stone-200/70 bg-stone-900/[0.04] text-stone-600'
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAppliedBuffers((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(item.meal_id)) next.delete(item.meal_id);
+                            else next.add(item.meal_id);
+                            return next;
+                          });
+                        }}
+                        className={`min-h-[28px] px-2.5 text-[11px] font-semibold ${
+                          applied ? SEMANTIC_GREEN_BTN_CLS : GLASS_NEUTRAL_BTN_CLS
                         }`}
                       >
-                        {item.recommended_buffer_pct > 0
-                          ? `-${item.recommended_buffer_pct}% trim`
-                          : '0% trim'}
-                      </span>
+                        {applied ? 'Active' : 'Apply to Prep'}
+                      </button>
                     </div>
                     <p className="tabular-nums text-stone-700">
                       Booked <strong>{item.booked_baseline_plates}</strong> → Safe Prep{' '}
                       <strong>{item.safe_prep_plates}</strong> plates · {item.historical_no_show_pct}% no-show
                     </p>
-                    <p className="text-stone-500">{item.buffer_suggestion}</p>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
               <div className="hidden overflow-x-auto md:block">
                 <table className="w-full text-left text-xs">
@@ -324,11 +388,13 @@ export function AnalyticsPage({ token }) {
                       <th className="px-4 py-2.5 font-semibold">Avg No-Show</th>
                       <th className="px-4 py-2.5 font-semibold">Buffer Trim</th>
                       <th className="px-4 py-2.5 font-semibold">Booked → Safe Prep</th>
-                      <th className="px-4 py-2.5 font-semibold">Kitchen Recommendation</th>
+                      <th className="px-4 py-2.5 text-right font-semibold">Prep Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-stone-100 text-stone-700">
-                    {forecast.slice(0, 8).map((item) => (
+                    {upcomingForecast.slice(0, 8).map((item) => {
+                      const applied = appliedBuffers.has(item.meal_id);
+                      return (
                       <tr key={item.meal_id}>
                         <td className="whitespace-nowrap px-4 py-2.5 font-semibold text-stone-900">
                           {formatShortDate(item.meal_date)} · {formatMealType(item.meal_type)}
@@ -338,10 +404,10 @@ export function AnalyticsPage({ token }) {
                         </td>
                         <td className="whitespace-nowrap px-4 py-2.5">
                           <span
-                            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tabular-nums backdrop-blur-sm ${
+                            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${
                               item.recommended_buffer_pct > 0
                                 ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
-                                : 'border-stone-200/70 bg-stone-900/[0.04] text-stone-600'
+                                : 'border-stone-200 bg-stone-100 text-stone-600'
                             }`}
                           >
                             {item.recommended_buffer_pct > 0
@@ -357,9 +423,33 @@ export function AnalyticsPage({ token }) {
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-2.5 text-stone-600">{item.buffer_suggestion}</td>
+                        <td className="px-4 py-2.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAppliedBuffers((prev) => {
+                                const next = new Set(prev);
+                                if (next.has(item.meal_id)) next.delete(item.meal_id);
+                                else next.add(item.meal_id);
+                                return next;
+                              });
+                              showToast({
+                                tone: 'emerald',
+                                text: applied
+                                  ? 'Removed buffer from prep view.'
+                                  : `Buffer applied to ${formatMealType(item.meal_type)}.`,
+                              });
+                            }}
+                            className={`min-h-[30px] px-3 text-[11px] font-semibold ${
+                              applied ? SEMANTIC_GREEN_BTN_CLS : GLASS_NEUTRAL_BTN_CLS
+                            }`}
+                          >
+                            {applied ? 'Active' : 'Apply to Prep'}
+                          </button>
+                        </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -382,9 +472,24 @@ export function AnalyticsPage({ token }) {
                         </p>
                         <p className="text-xs text-stone-600">{item.menu_items}</p>
                       </div>
-                      <span className="shrink-0 rounded-full border border-amber-500/25 bg-amber-500/12 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-amber-800 backdrop-blur-sm">
-                        {item.skipped_count} skipped
-                      </span>
+                      <div className="flex shrink-0 flex-col items-end gap-1.5">
+                        <span className="rounded-full border border-amber-500/25 bg-amber-500/12 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-amber-800">
+                          {item.skipped_count} skipped
+                          {maxCapacity > 0
+                            ? ` · ${Math.round((item.skipped_count / maxCapacity) * 100)}%`
+                            : ''}
+                        </span>
+                        {onNavigatePolls && (
+                          <button
+                            type="button"
+                            onClick={onNavigatePolls}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:underline"
+                          >
+                            <Vote className="h-3 w-3" aria-hidden="true" />
+                            Run Poll →
+                          </button>
+                        )}
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -452,17 +557,49 @@ export function AnalyticsPage({ token }) {
                     />
                   </div>
                 </div>
+                {liveWastePct !== null && (
+                  <div className="flex items-center justify-between rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs">
+                    <span className="font-medium text-stone-600">Calculated Waste %</span>
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 font-bold tabular-nums ${
+                        liveWastePct < 5
+                          ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                          : liveWastePct <= 10
+                            ? 'border-amber-300 bg-amber-50 text-amber-800'
+                            : 'border-rose-300 bg-rose-50 text-rose-700'
+                      }`}
+                    >
+                      {liveWastePct}% {liveWastePct < 5 ? '· On Target' : liveWastePct <= 10 ? '· Watch' : '· High'}
+                    </span>
+                  </div>
+                )}
                 <div>
                   <label htmlFor="waste-notes" className="block text-sm font-medium text-stone-700">
                     Reason / Notes
                   </label>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {WASTE_REASON_CHIPS.map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() => setWasteForm((p) => ({ ...p, notes: chip }))}
+                        className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                          wasteForm.notes === chip
+                            ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                            : 'border-stone-200 bg-white text-stone-600 hover:bg-stone-50'
+                        }`}
+                      >
+                        {chip}
+                      </button>
+                    ))}
+                  </div>
                   <input
                     id="waste-notes"
                     type="text"
                     value={wasteForm.notes}
                     onChange={(e) => setWasteForm((p) => ({ ...p, notes: e.target.value }))}
-                    placeholder="e.g. Rainy evening"
-                    className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900 transition-colors duration-150 hover:border-stone-300"
+                    placeholder="Or write a short reason..."
+                    className="mt-2 min-h-[42px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900"
                   />
                 </div>
                 <button

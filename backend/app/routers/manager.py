@@ -23,9 +23,11 @@ from ..models import (
     User,
     WasteLog,
 )
-from ..schedules import ist_today
+from ..menu_presets import get_preset_slot
+from ..schedules import MEAL_SLOT_ORDER, get_meal_window_utc, ist_today
 from ..schemas import (
     AnalyticsResponse,
+    ApplyMenuPresetRequest,
     CheckinVerifyRequest,
     CheckinVerifyResponse,
     EmergencyWalkinRequest,
@@ -182,6 +184,7 @@ def list_meals(
                 guest_price_paise=meal.guest_price_paise,
                 day_tag=meal.day_tag,
                 dietary_options=meal.dietary_options,
+                is_poll_slot=bool(meal.is_poll_slot),
                 is_locked=not (effective_now < ensure_utc(meal.cutoff_at)),
                 is_ended=effective_now >= ensure_utc(meal.ends_at),
                 confirmed_eating_count=confirmed_eating,
@@ -213,6 +216,7 @@ def create_meal(
         guest_price_paise=payload.guest_price_paise,
         day_tag=payload.day_tag,
         dietary_options=payload.dietary_options,
+        is_poll_slot=bool(payload.is_poll_slot),
     )
     db.add(meal)
     try:
@@ -248,10 +252,60 @@ def update_meal(
         meal.day_tag = payload.day_tag
     if "dietary_options" in payload.model_fields_set:
         meal.dietary_options = payload.dietary_options
+    if payload.is_poll_slot is not None:
+        meal.is_poll_slot = bool(payload.is_poll_slot)
 
     db.commit()
     db.refresh(meal)
     return MealOut.model_validate(meal)
+
+
+@router.post("/meals/apply-preset", response_model=list[MealOut])
+def apply_menu_preset(
+    payload: ApplyMenuPresetRequest,
+    _manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+) -> list[MealOut]:
+    """Apply Regular, Exam Week, Festive Special, or Campus Special preset to a day or 7-day week."""
+    dates = (
+        [payload.target_date + timedelta(days=i) for i in range(7)]
+        if payload.scope == "week"
+        else [payload.target_date]
+    )
+    updated_meals: list[Meal] = []
+    for day in dates:
+        for slot in MEAL_SLOT_ORDER:
+            preset = get_preset_slot(day, slot, payload.mode)
+            meal = db.execute(
+                select(Meal).where(Meal.meal_date == day, Meal.meal_type == slot)
+            ).scalar_one_or_none()
+            if meal is None:
+                mw = get_meal_window_utc(day, slot)
+                meal = Meal(
+                    meal_date=day,
+                    meal_type=slot,
+                    menu_items=preset.menu_items,
+                    starts_at=mw.starts_at,
+                    ends_at=mw.ends_at,
+                    cutoff_at=mw.cutoff_at,
+                    credit_value_paise=mw.credit_value_paise,
+                    guest_price_paise=mw.guest_price_paise,
+                    day_tag=payload.mode,
+                    dietary_options=preset.dietary_options,
+                    is_poll_slot=preset.is_poll_slot if payload.mode == "normal" else False,
+                )
+                db.add(meal)
+            else:
+                meal.menu_items = preset.menu_items
+                meal.day_tag = payload.mode
+                meal.dietary_options = preset.dietary_options
+                if payload.mode == "normal":
+                    meal.is_poll_slot = preset.is_poll_slot
+            updated_meals.append(meal)
+    db.commit()
+    for m in updated_meals:
+        db.refresh(m)
+    return [MealOut.model_validate(m) for m in updated_meals]
 
 
 def _serialize_today_prep_slot(slot: TodayPrepSlot) -> TodayPrepSlotOut:

@@ -1940,7 +1940,7 @@ def test_account_profile_diet_preference_and_date_windows(
     # Default diet_preference is None (optional — no sensitive personal data required).
     assert client.get("/api/auth/me", headers=_auth_header(stu_token)).json()["diet_preference"] is None
 
-    # Profile update persists name, block, room, and optional diet_preference.
+    # Profile update keeps name, block, and room read-only for students; diet_preference persists.
     me = client.patch(
         "/api/auth/me",
         headers=_auth_header(stu_token),
@@ -1952,11 +1952,11 @@ def test_account_profile_diet_preference_and_date_windows(
         },
     )
     assert me.status_code == 200
-    assert me.json()["name"] == "Updated Student"
-    assert me.json()["hostel_block"] == "Block C"
-    assert me.json()["room_no"] == "305"
+    assert me.json()["name"] == "Initial Name"
+    assert me.json()["hostel_block"] is None
+    assert me.json()["room_no"] is None
     assert me.json()["diet_preference"] == "jain"
-    assert client.get("/api/auth/me", headers=_auth_header(stu_token)).json()["name"] == "Updated Student"
+    assert client.get("/api/auth/me", headers=_auth_header(stu_token)).json()["name"] == "Initial Name"
 
     # Password change guards: wrong current (401), mismatch (422).
     assert (
@@ -2437,7 +2437,12 @@ def test_no_show_rescue_transfers_surplus_buffer_and_nudge(env: dict[str, object
 
     # 3. Gentle No-Show Nudge after serving ends (09:05Z):
     # - Sender (s1) transferred & friend USED the pass -> 0 no-shows!
-    # - Friend (s2) didn't scan their own meal -> 1 no-show (~0.3 kg food waste).
+    # - Friend (s2) enrolled before the meal didn't scan their own meal -> 1 no-show (~0.3 kg food waste).
+    with session_factory() as db:
+        s2_user = db.get(User, s2_id)
+        assert s2_user is not None
+        s2_user.created_at = datetime(2026, 12, 1, 0, 0, 0, tzinfo=timezone.utc)
+        db.commit()
     clock.set(datetime(2026, 12, 20, 9, 5, 0, tzinfo=timezone.utc))
     s1_nudge = client.get("/api/student/no-show-stats", headers=_auth_header(s1_token)).json()
     s2_nudge = client.get("/api/student/no-show-stats", headers=_auth_header(s2_token)).json()
@@ -3163,6 +3168,7 @@ def test_provisioning_day_scholar_canteen_sla_and_pdf_export(env: dict[str, obje
     )
 
     # 3. Strict RBAC separation between Day Scholar and Hostel Student.
+    # Note: /api/wallet/topups is intentionally open to Day Scholars for manager-verified UPI top-ups.
     for hostel_path in (
         "/api/meals/upcoming",
         "/api/wallet",
@@ -3171,7 +3177,6 @@ def test_provisioning_day_scholar_canteen_sla_and_pdf_export(env: dict[str, obje
         "/api/complaints",
         "/api/complaints/contacts",
         "/api/care-requests",
-        "/api/wallet/topups",
     ):
         assert client.get(hostel_path, headers=_auth_header(ds_token)).status_code == 403, hostel_path
     assert client.get("/api/canteen/pass", headers=_auth_header(hs_token)).status_code == 403
@@ -3654,7 +3659,27 @@ def test_manager_edit_reset_password_after_student_change_and_delete(
     assert len(pw_notifs) == 1
     assert "ManagerOverride7" not in pw_notifs[0]["message"]
 
-    # Delete student WITH existing CreditLedger + Complaint + MealPreference rows.
+    # Deleting student WITH positive balance is blocked (400) until balance is settled.
+    del_stu_blocked = client.delete(f"/api/manager/users/{stu_id}", headers=_auth_header(mgr_token))
+    assert del_stu_blocked.status_code == 400, del_stu_blocked.text
+    with SessionLocal() as db:
+        stu_bal = sum(
+            db.execute(
+                select(CreditLedger.delta_paise).where(CreditLedger.user_id == stu_id)
+            ).scalars().all()
+        )
+        if stu_bal > 0:
+            db.add(
+                CreditLedger(
+                    user_id=stu_id,
+                    delta_paise=-stu_bal,
+                    tx_type="guest_pass_debit",
+                    note="Settlement before account deletion",
+                )
+            )
+            db.commit()
+
+    # Delete student WITH settled CreditLedger + Complaint + MealPreference rows.
     del_stu = client.delete(f"/api/manager/users/{stu_id}", headers=_auth_header(mgr_token))
     assert del_stu.status_code == 200, del_stu.text
     assert del_stu.json()["deleted_user_id"] == stu_id
@@ -3672,6 +3697,15 @@ def test_manager_edit_reset_password_after_student_change_and_delete(
         assert db.get(User, stu_id) is None
         assert db.execute(select(CreditLedger).where(CreditLedger.user_id == stu_id)).all() == []
         assert db.execute(select(Complaint).where(Complaint.student_id == stu_id)).all() == []
+
+    # Deleting Day Scholar WITH positive canteen balance is blocked (400) until settled.
+    del_ds_blocked = client.delete(f"/api/manager/users/{ds_id}", headers=_auth_header(mgr_token))
+    assert del_ds_blocked.status_code == 400, del_ds_blocked.text
+    with SessionLocal() as db:
+        ds_row = db.get(User, ds_id)
+        assert ds_row is not None
+        ds_row.canteen_balance_paise = 0
+        db.commit()
 
     # Delete Day Scholar WITH existing CanteenTransaction row.
     del_ds = client.delete(f"/api/manager/users/{ds_id}", headers=_auth_header(mgr_token))

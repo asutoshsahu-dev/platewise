@@ -40,11 +40,14 @@ export function StudentDashboard({
   onShowQr,
   onBalanceChange,
   onNavigateWallet,
+  onNavigatePolls,
+  onNavigateRequests,
   onNotificationsChange,
   mealRefreshKey = 0,
 }) {
   const { showToast } = useToast();
   const [meals, setMeals] = useState([]);
+  const [polls, setPolls] = useState([]);
   const [walletBalancePaise, setWalletBalancePaise] = useState(0);
   const [monthlySavedPaise, setMonthlySavedPaise] = useState(0);
   const [monthlySkippedCount, setMonthlySkippedCount] = useState(0);
@@ -63,10 +66,11 @@ export function StudentDashboard({
   const loadMeals = useCallback(async () => {
     setError('');
     try {
-      const [upcoming, wallet, timeData] = await Promise.all([
+      const [upcoming, wallet, timeData, pollList] = await Promise.all([
         api.getUpcomingMeals(token),
         api.getWallet(token),
         api.getServerTime().catch(() => null),
+        api.getPolls(token, 'all').catch(() => []),
       ]);
       let effectiveNowMs = Date.now() + clockOffsetRef.current;
       if (timeData?.now_utc) {
@@ -78,6 +82,7 @@ export function StudentDashboard({
         }
       }
       setMeals(upcoming);
+      setPolls(Array.isArray(pollList) ? pollList : []);
       setWalletBalancePaise(Number(wallet.balance_paise || 0));
       setMonthlySavedPaise(computeMonthlySaved(wallet, effectiveNowMs));
       setMonthlySkippedCount(Number(wallet.skipped_meals_this_month || 0));
@@ -287,7 +292,7 @@ export function StudentDashboard({
               {formatRupeesFromPaise(walletBalancePaise)}
             </p>
             <p className="mt-0.5 truncate text-[11px] tabular-nums text-stone-500">
-              {formatRupeesWhole(monthlySavedPaise)} saved · {monthlySkippedCount}{' '}
+              {formatRupeesWhole(monthlySavedPaise)} from skips · {monthlySkippedCount}{' '}
               {monthlySkippedCount === 1 ? 'skip' : 'skips'}
             </p>
           </button>
@@ -310,7 +315,7 @@ export function StudentDashboard({
               {skippedCount}
             </p>
             <p className="mt-0.5 truncate text-[11px] tabular-nums text-stone-500">
-              {formatRupeesWhole(skippedRebatePaise)} rebated
+              {formatRupeesWhole(skippedRebatePaise)} from skips
             </p>
           </div>
           <div className="flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
@@ -459,19 +464,30 @@ export function StudentDashboard({
                 </div>
 
                 <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-                  {group.meals.map((meal) => (
-                    <MealCard
-                      key={meal.id}
-                      meal={meal}
-                      nowMs={nowMs}
-                      isUpdating={updatingId === meal.id}
-                      onToggle={handleToggle}
-                      onShowQr={onShowQr}
-                      onTransfer={setTransferMeal}
-                      onCancelTransfer={handleCancelTransfer}
-                      isCancellingTransfer={cancellingTransferId === meal.active_transfer_id}
-                    />
-                  ))}
+                  {group.meals.map((meal) => {
+                    const matchedPoll =
+                      polls.find(
+                        (p) =>
+                          p.meal_date === meal.meal_date &&
+                          p.meal_type === meal.meal_type &&
+                          p.poll_kind !== 'weekly_swap',
+                      ) || null;
+                    return (
+                      <MealCard
+                        key={meal.id}
+                        meal={meal}
+                        poll={matchedPoll}
+                        nowMs={nowMs}
+                        isUpdating={updatingId === meal.id}
+                        onToggle={handleToggle}
+                        onShowQr={onShowQr}
+                        onTransfer={setTransferMeal}
+                        onCancelTransfer={handleCancelTransfer}
+                        onNavigatePolls={onNavigatePolls}
+                        isCancellingTransfer={cancellingTransferId === meal.active_transfer_id}
+                      />
+                    );
+                  })}
                 </div>
               </section>
               );
@@ -493,6 +509,7 @@ export function StudentDashboard({
             loadMeals();
             onNotificationsChange?.();
           }}
+          onNavigateRequests={onNavigateRequests}
           onClose={() => setShowBulkSkip(false)}
         />
       )}

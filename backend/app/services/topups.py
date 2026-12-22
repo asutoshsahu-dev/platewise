@@ -1,4 +1,4 @@
-"""Wallet balance top-up service (manager-verified requests)."""
+"""Wallet & Canteen balance top-up service (manager-verified requests)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..database import ensure_utc
-from ..models import CreditLedger, User, WalletTopupRequest
+from ..models import CanteenTransaction, User, WalletTopupRequest
 from .ledger import (
     ForbiddenError,
     InvalidStateError,
@@ -26,10 +26,15 @@ from .notifications import notify_role, notify_user
 class TopupView:
     topup: WalletTopupRequest
     student_name: str
+    student_code: str | None = None
+    student_role: str | None = None
+    reviewed_by_label: str | None = None
     balance_paise: int | None = None
 
 
 def _rupees_text(paise: int) -> str:
+    if paise % 100 == 0:
+        return f"₹{paise // 100}"
     return f"₹{paise // 100}.{paise % 100:02d}"
 
 
@@ -45,7 +50,7 @@ def create_topup_request(
     try:
         student = db.get(User, student_id)
         if student is None:
-            raise NotFoundError("Student not found.")
+            raise NotFoundError("Account not found.")
 
         topup = WalletTopupRequest(
             student_id=student_id,
@@ -58,36 +63,59 @@ def create_topup_request(
         db.add(topup)
         db.flush()
 
+        role_label = "Day Scholar" if student.role == "day_scholar" else "Hostel Student"
         notify_role(
             db,
             role="manager",
             notif_type="wallet_topup_requested",
-            title=f"Wallet Top-Up Request: {_rupees_text(amount_paise)}",
+            title=f"Top-Up Request: {_rupees_text(amount_paise)}",
             message=(
-                f"{student.name} requested {_rupees_text(amount_paise)} via "
-                f"{payment_method.replace('_', ' ').upper()}"
-                f"{f' (Ref: {topup.reference_note})' if topup.reference_note else ''}."
+                f"{student.name} ({student.student_id or role_label}) requested "
+                f"{_rupees_text(amount_paise)} via {payment_method.replace('_', ' ').upper()}"
+                f"{f' (UTR: {topup.reference_note})' if topup.reference_note else ''}."
             ),
             related_id=topup.id,
             now_utc=effective_now,
         )
         db.commit()
         db.refresh(topup)
-        return TopupView(topup=topup, student_name=student.name)
+        return TopupView(
+            topup=topup,
+            student_name=student.name,
+            student_code=student.student_id,
+            student_role=student.role,
+        )
     except Exception:
         db.rollback()
         raise
 
 
 def list_topups(db: Session, viewer: User) -> list[TopupView]:
-    stmt = select(WalletTopupRequest, User.name).join(
+    stmt = select(WalletTopupRequest, User).join(
         User, User.id == WalletTopupRequest.student_id
     )
     if viewer.role != "manager":
         stmt = stmt.where(WalletTopupRequest.student_id == viewer.id)
     stmt = stmt.order_by(WalletTopupRequest.created_at.desc(), WalletTopupRequest.id.desc())
     rows = db.execute(stmt).all()
-    return [TopupView(topup=t, student_name=name) for t, name in rows]
+
+    reviewer_ids = {t.reviewed_by for t, _u in rows if t.reviewed_by is not None}
+    reviewer_map: dict[int, str] = {}
+    if reviewer_ids:
+        reviewers = db.execute(select(User).where(User.id.in_(reviewer_ids))).scalars().all()
+        for r in reviewers:
+            reviewer_map[r.id] = r.student_id or r.name
+
+    return [
+        TopupView(
+            topup=t,
+            student_name=u.name,
+            student_code=u.student_id,
+            student_role=u.role,
+            reviewed_by_label=reviewer_map.get(t.reviewed_by) if t.reviewed_by else None,
+        )
+        for t, u in rows
+    ]
 
 
 def cancel_topup_request(
@@ -111,7 +139,12 @@ def cancel_topup_request(
         topup.reviewed_at = effective_now
         db.commit()
         db.refresh(topup)
-        return TopupView(topup=topup, student_name=student.name)
+        return TopupView(
+            topup=topup,
+            student_name=student.name,
+            student_code=student.student_id,
+            student_role=student.role,
+        )
     except Exception:
         db.rollback()
         raise
@@ -141,30 +174,58 @@ def review_topup_request(
         if topup.status != "pending":
             raise InvalidStateError(f"Top-up request is already '{topup.status}'.")
 
+        manager = db.get(User, manager_id)
+        reviewer_label = (manager.student_id or manager.name) if manager else "Manager"
         topup.reviewed_by = manager_id
         topup.reviewed_at = effective_now
+
         if decision == "approve":
             topup.status = "approved"
-            manager = db.get(User, manager_id)
-            append_credit_ledger(
-                db,
-                user_id=topup.student_id,
-                meal_id=None,
-                delta_paise=topup.amount_paise,
-                tx_type="wallet_topup",
-                note=(
-                    f"Wallet top-up #{topup.id} "
-                    f"({topup.payment_method.replace('_', ' ').upper()})"
-                ),
-                actor_label=format_actor_label(manager, fallback="Manager"),
-                created_at=effective_now,
-            )
+            if student.role == "day_scholar":
+                prev_bal = int(student.canteen_balance_paise or 0)
+                new_bal = prev_bal + topup.amount_paise
+                student.canteen_balance_paise = new_bal
+                db.add(
+                    CanteenTransaction(
+                        user_id=student.id,
+                        delta_paise=topup.amount_paise,
+                        previous_balance_paise=prev_bal,
+                        balance_after_paise=new_bal,
+                        tx_type="topup",
+                        note=(
+                            f"Approved top-up #{topup.id}"
+                            f"{f' · UTR {topup.reference_note}' if topup.reference_note else ''}"
+                        ),
+                        actor_label=format_actor_label(manager, fallback="Manager"),
+                        performed_by=manager_id,
+                        created_at=effective_now,
+                    )
+                )
+                new_balance = new_bal
+            else:
+                append_credit_ledger(
+                    db,
+                    user_id=topup.student_id,
+                    meal_id=None,
+                    delta_paise=topup.amount_paise,
+                    tx_type="wallet_topup",
+                    note=(
+                        f"Wallet top-up #{topup.id} "
+                        f"({topup.payment_method.replace('_', ' ').upper()})"
+                        f"{f' · UTR {topup.reference_note}' if topup.reference_note else ''}"
+                    ),
+                    actor_label=format_actor_label(manager, fallback="Manager"),
+                    created_at=effective_now,
+                )
+                db.flush()
+                new_balance = get_user_balance_paise(db, topup.student_id)
+
             notify_user(
                 db,
                 user_id=topup.student_id,
                 notif_type="wallet_topup_approved",
                 title=f"Balance Added: {_rupees_text(topup.amount_paise)}",
-                message="Your wallet top-up was verified and credited to your ledger.",
+                message="Your top-up was verified and credited to your balance.",
                 related_id=topup.id,
                 now_utc=effective_now,
             )
@@ -174,11 +235,16 @@ def review_topup_request(
                 raise InvalidStateError("Rejection reason is required.")
             topup.status = "rejected"
             topup.rejection_reason = cleaned
+            new_balance = (
+                int(student.canteen_balance_paise or 0)
+                if student.role == "day_scholar"
+                else get_user_balance_paise(db, topup.student_id)
+            )
             notify_user(
                 db,
                 user_id=topup.student_id,
                 notif_type="wallet_topup_rejected",
-                title="Wallet Top-Up Declined",
+                title="Top-Up Declined",
                 message=f"Reason: {cleaned}",
                 related_id=topup.id,
                 now_utc=effective_now,
@@ -186,11 +252,16 @@ def review_topup_request(
         else:
             raise InvalidStateError(f"Unsupported review decision: {decision}")
 
-        db.flush()
-        new_balance = get_user_balance_paise(db, topup.student_id)
         db.commit()
         db.refresh(topup)
-        return TopupView(topup=topup, student_name=student.name, balance_paise=new_balance)
+        return TopupView(
+            topup=topup,
+            student_name=student.name,
+            student_code=student.student_id,
+            student_role=student.role,
+            reviewed_by_label=reviewer_label,
+            balance_paise=new_balance,
+        )
     except Exception:
         db.rollback()
         raise

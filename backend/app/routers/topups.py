@@ -7,7 +7,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from ..auth import require_hostel_or_manager, require_manager, require_student
+from ..auth import get_current_user, require_manager
 from ..database import ensure_utc, get_db, get_utc_now
 from ..models import User
 from ..schemas import (
@@ -34,12 +34,15 @@ def _to_out(view: TopupView) -> WalletTopupOut:
         id=t.id,
         student_id=t.student_id,
         student_name=view.student_name,
+        student_code=view.student_code,
+        student_role=view.student_role,
         amount_paise=t.amount_paise,
         amount_rupees=format_paise_rupees(t.amount_paise),
         payment_method=t.payment_method,
         reference_note=t.reference_note,
         status=t.status,
         rejection_reason=t.rejection_reason,
+        reviewed_by_label=view.reviewed_by_label,
         created_at=ensure_utc(t.created_at),
         reviewed_at=ensure_utc(t.reviewed_at) if t.reviewed_at else None,
         balance_paise=view.balance_paise,
@@ -51,7 +54,7 @@ def _to_out(view: TopupView) -> WalletTopupOut:
 
 @router.get("/wallet/topups", response_model=list[WalletTopupOut])
 def get_wallet_topups(
-    current_user: User = Depends(require_hostel_or_manager),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[WalletTopupOut]:
     return [_to_out(v) for v in list_topups(db, current_user)]
@@ -64,10 +67,15 @@ def get_wallet_topups(
 )
 def request_wallet_topup(
     payload: WalletTopupCreateRequest,
-    current_user: User = Depends(require_student),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     now_utc: datetime = Depends(get_utc_now),
 ) -> WalletTopupOut:
+    if current_user.role not in ("student", "day_scholar"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only student or day scholar accounts can request balance top-ups.",
+        )
     try:
         view = create_topup_request(
             db,
@@ -85,10 +93,15 @@ def request_wallet_topup(
 @router.post("/wallet/topups/{topup_id}/cancel", response_model=WalletTopupOut)
 def cancel_wallet_topup_route(
     topup_id: int,
-    current_user: User = Depends(require_student),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     now_utc: datetime = Depends(get_utc_now),
 ) -> WalletTopupOut:
+    if current_user.role not in ("student", "day_scholar"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only student or day scholar accounts can cancel top-up requests.",
+        )
     try:
         view = cancel_topup_request(
             db,

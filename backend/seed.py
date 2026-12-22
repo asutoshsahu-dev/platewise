@@ -33,6 +33,7 @@ from app.models import (
     WalletTopupRequest,
     WasteLog,
 )
+from app.menu_presets import get_preset_slot
 from app.schedules import (
     MEAL_SLOT_ORDER,
     MEAL_SLOT_SPECS,
@@ -312,14 +313,17 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                 )
             )
 
-        # Seed 14 days of past history + today + next 6 days (21 days total).
+        # Seed 14 days of past history + today + next 6 days (21 days total)
+        # using the exact Odisha Regular Weekly Menu, Exam Week, and Festive overlays.
         primary_skip_count = 0
         for offset in range(-14, 7):
             meal_day = today + timedelta(days=offset)
             day_tag = "normal"
-            if offset in (2, 3):
+            if meal_day.month == 12 and meal_day.day == 25:
+                day_tag = "festive_special"
+            elif offset in (2, 3):
                 day_tag = "exam_week"
-            elif offset in (-7, 5):
+            elif offset == -7:
                 day_tag = "holiday"
 
             for slot_idx, meal_type in enumerate(MEAL_SLOT_ORDER):
@@ -328,34 +332,20 @@ def seed_database(db: Session | None = None, base_now: datetime | None = None) -
                 ).scalar_one_or_none()
                 if meal is None:
                     mw = get_meal_window_utc(meal_day, meal_type)
-                    starts_at = mw.starts_at
-                    ends_at = mw.ends_at
-                    cutoff_at = mw.cutoff_at
-                    credit_p = mw.credit_value_paise
-                    guest_p = mw.guest_price_paise
-                    menu_options = MENU_CATALOG[meal_type]
-                    menu = menu_options[(meal_day.toordinal() + slot_idx) % len(menu_options)]
-                    dietary_options = None
-                    if offset == 1 and meal_type == "lunch":
-                        dietary_options = "Veg · Jain"
-                    elif offset == 2 and meal_type == "dinner":
-                        dietary_options = "Veg · Non-Veg · Eggetarian"
-                    elif offset == 3 and meal_type == "dinner":
-                        dietary_options = "Veg · Eggetarian"
-                    elif offset == 5 and meal_type == "lunch":
-                        dietary_options = "Veg · Jain"
+                    preset = get_preset_slot(meal_day, meal_type, day_tag)
 
                     meal = Meal(
                         meal_date=meal_day,
                         meal_type=meal_type,
-                        menu_items=menu,
-                        starts_at=starts_at,
-                        ends_at=ends_at,
-                        cutoff_at=cutoff_at,
-                        credit_value_paise=credit_p,
-                        guest_price_paise=guest_p,
+                        menu_items=preset.menu_items,
+                        starts_at=mw.starts_at,
+                        ends_at=mw.ends_at,
+                        cutoff_at=mw.cutoff_at,
+                        credit_value_paise=mw.credit_value_paise,
+                        guest_price_paise=mw.guest_price_paise,
                         day_tag=day_tag,
-                        dietary_options=dietary_options,
+                        dietary_options=preset.dietary_options,
+                        is_poll_slot=preset.is_poll_slot if day_tag == "normal" else False,
                     )
                     db.add(meal)
                     db.flush()

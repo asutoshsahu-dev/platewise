@@ -25,7 +25,7 @@ export function DesktopSidebar({
       ? user.student_id || 'Main Mess'
       : user.role === 'day_scholar'
         ? user.student_id || 'Day Scholar'
-        : `${user.hostel_block || 'Resident'}${user.room_no ? ` · Rm ${user.room_no}` : ''}`;
+        : `${user.hostel_block || 'Hostel Student'}${user.room_no ? ` · Rm ${user.room_no}` : ''}`;
 
   const statusDotCls =
     canteenStatus === 'frozen' || canteenStatus === 'empty'
@@ -102,7 +102,7 @@ export function DesktopSidebar({
       </nav>
 
       <div className="shrink-0 space-y-2.5 border-t border-stone-200/80 p-3">
-        {user.role === 'day_scholar' && balancePaise != null && (
+        {user.role === 'day_scholar' && activeTab !== 'pass' && balancePaise != null && (
           <button
             type="button"
             onClick={() => onSelectTab(balanceTargetTab)}

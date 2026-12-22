@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, HeartHandshake, MessageSquare, Share2, X } from 'lucide-react';
 import { api } from '../api';
 import { useToast } from '../context/ToastContext';
-import { formatIstTime, formatMealType, formatShortDate } from '../format';
+import { formatIstTime, formatMealType, formatPlates, formatShortDate } from '../format';
 import {
   GLASS_NEUTRAL_BTN_CLS,
+  GlassChips,
   GlassSelect,
   SEMANTIC_GREEN_BTN_CLS,
   SEMANTIC_GREEN_SUBMIT_CLS,
@@ -16,28 +17,39 @@ const RECIPIENT_OPTIONS = [
   {
     id: 'ngo_volunteers',
     label: 'NGO Volunteers',
-    targetGroup: 'ngo_volunteers',
-    notePrefix: '',
-    hint: 'Local food-rescue teams & community kitchens',
+    hint: 'Registered food-rescue teams & community kitchens',
   },
   {
     id: 'staff_guards',
     label: 'Workers & Staff',
-    targetGroup: 'staff_guards',
-    notePrefix: '',
-    hint: 'Hostel guards, housekeeping & campus workers',
+    hint: 'Campus security, housekeeping & mess support staff',
   },
   {
     id: 'families_in_need',
     label: 'Families in Need',
-    targetGroup: 'both',
-    notePrefix: 'For nearby families & workers in need. ',
-    hint: 'Low-income families, daily workers & NGOs',
+    hint: 'Nearby households & daily-wage families',
   },
 ];
 
+const FOOD_TYPE_OPTIONS = [
+  { value: 'Veg', label: 'Veg', tone: 'emerald' },
+  { value: 'Non-Veg', label: 'Non-Veg', tone: 'rose' },
+  { value: 'Mixed', label: 'Mixed', tone: 'amber' },
+];
+
+function inferFoodType(meal) {
+  const txt = `${meal?.dietary_options || ''} ${meal?.menu_items || ''}`.toLowerCase();
+  const hasNonVeg = /chicken|fish|mutton|non-veg|non veg|egg/.test(txt);
+  const hasVeg = /veg|paneer|dal|rice|pulao|khichdi|phulka|poha|chuda|idli/.test(txt);
+  if (hasNonVeg && hasVeg) return 'Mixed';
+  if (hasNonVeg) return 'Non-Veg';
+  return 'Veg';
+}
+
 export function DonateFoodModal({
   token,
+  user = null,
+  defaultPickupGate = 'Dining Hall Gate 1',
   meals = [],
   defaultMealId = null,
   defaultPlates = 1,
@@ -47,23 +59,62 @@ export function DonateFoodModal({
   const { showToast } = useToast();
   const initialMealId = defaultMealId ?? meals[0]?.id ?? '';
   const [mealId, setMealId] = useState(String(initialMealId));
-  const [recipientId, setRecipientId] = useState('families_in_need');
+  const [foodType, setFoodType] = useState(() =>
+    inferFoodType(meals.find((m) => String(m.id) === String(initialMealId))),
+  );
+  const [selectedRecipients, setSelectedRecipients] = useState(['ngo_volunteers', 'families_in_need']);
   const [plates, setPlates] = useState(String(Math.max(1, Number(defaultPlates) || 1)));
-  const [pickupNote, setPickupNote] = useState('');
-  const [contactName, setContactName] = useState('');
-  const [contactPhone, setContactPhone] = useState('');
+  const [pickupSpot, setPickupSpot] = useState(defaultPickupGate || 'Dining Hall Gate 1');
+  const [pickupBefore, setPickupBefore] = useState('10:30 PM IST');
+  const [contactName, setContactName] = useState(user?.name || '');
+  const [contactPhone, setContactPhone] = useState(user?.phone || '');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [createdAlert, setCreatedAlert] = useState(null);
+  const [customShareMsg, setCustomShareMsg] = useState('');
   const [copied, setCopied] = useState(false);
 
   const selectedMeal = useMemo(
     () => meals.find((m) => String(m.id) === String(mealId)) ?? null,
     [meals, mealId],
   );
-  const recipient = RECIPIENT_OPTIONS.find((r) => r.id === recipientId) || RECIPIENT_OPTIONS[0];
+
+  useEffect(() => {
+    if (selectedMeal) {
+      setFoodType(inferFoodType(selectedMeal));
+      setPickupBefore(`${formatIstTime(selectedMeal.ends_at)} IST`);
+    }
+  }, [selectedMeal]);
+
+  useEffect(() => {
+    if (defaultPickupGate) setPickupSpot(defaultPickupGate);
+  }, [defaultPickupGate]);
+
   const startsLater =
     selectedMeal && new Date(selectedMeal.starts_at).getTime() > Date.now();
+
+  const toggleRecipient = (id) => {
+    setSelectedRecipients((prev) => {
+      if (prev.includes(id)) {
+        return prev.length === 1 ? prev : prev.filter((item) => item !== id);
+      }
+      return [...prev, id];
+    });
+  };
+
+  const deriveTargetGroup = () => {
+    const hasNgo =
+      selectedRecipients.includes('ngo_volunteers') || selectedRecipients.includes('families_in_need');
+    const hasStaff = selectedRecipients.includes('staff_guards');
+    if (hasNgo && hasStaff) return 'both';
+    if (hasStaff) return 'staff_guards';
+    if (selectedRecipients.includes('families_in_need') && selectedRecipients.length === 1) return 'both';
+    return 'ngo_volunteers';
+  };
+
+  const bumpPlates = (delta) => {
+    setPlates((prev) => String(Math.max(1, Math.min(5000, (Number(prev) || 0) + delta))));
+  };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -77,21 +128,48 @@ export function DonateFoodModal({
       setError('Enter a whole number of plates between 1 and 5,000.');
       return;
     }
-    const combinedNote = `${recipient.notePrefix}${pickupNote.trim()}`.trim() || null;
+    const audienceNames = RECIPIENT_OPTIONS.filter((r) => selectedRecipients.includes(r.id))
+      .map((r) => r.label)
+      .join(', ');
+    const combinedNote = [
+      `Food type: ${foodType}.`,
+      `For: ${audienceNames}.`,
+      pickupSpot.trim() ? `Pickup spot: ${pickupSpot.trim()}.` : '',
+      pickupBefore.trim() ? `Pickup before: ${pickupBefore.trim()}.` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
     setSubmitting(true);
     try {
       const alert = await api.createSurplusAlert(token, {
         meal_id: Number(mealId),
-        target_group: recipient.targetGroup,
+        target_group: deriveTargetGroup(),
         available_plates: count,
         contact_name: contactName.trim() || null,
         contact_phone: contactPhone.trim() || null,
         pickup_note: combinedNote,
       });
+      const richMsg = [
+        `[PlateWise Food Donation] ${formatPlates(count)} available (${foodType})`,
+        selectedMeal
+          ? `Meal: ${formatMealType(selectedMeal.meal_type)} (${formatShortDate(selectedMeal.meal_date)}) — ${selectedMeal.menu_items}`
+          : '',
+        `For: ${audienceNames}`,
+        `Pickup Gate: ${pickupSpot.trim() || defaultPickupGate}`,
+        `Pickup Before: ${pickupBefore.trim()}`,
+        contactName.trim() || contactPhone.trim()
+          ? `Contact: ${[contactName.trim(), contactPhone.trim()].filter(Boolean).join(' · ')}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+
       setCreatedAlert(alert);
+      setCustomShareMsg(richMsg);
       showToast({
         tone: 'emerald',
-        text: `Donation alert ready for ${count} ${count === 1 ? 'plate' : 'plates'}.`,
+        text: `Donation alert ready for ${formatPlates(count)}.`,
       });
       onCreated?.(alert);
     } catch (err) {
@@ -101,10 +179,11 @@ export function DonateFoodModal({
     }
   };
 
+  const shareText = customShareMsg || createdAlert?.share_message || '';
   const handleCopy = async () => {
-    if (!createdAlert?.share_message) return;
+    if (!shareText) return;
     try {
-      await navigator.clipboard.writeText(createdAlert.share_message);
+      await navigator.clipboard.writeText(shareText);
       setCopied(true);
       showToast({ tone: 'emerald', text: 'Donation message copied.' });
       window.setTimeout(() => setCopied(false), 1800);
@@ -113,14 +192,14 @@ export function DonateFoodModal({
     }
   };
 
-  const encodedMsg = encodeURIComponent(createdAlert?.share_message || '');
+  const encodedMsg = encodeURIComponent(shareText);
 
   return (
     <ModalShell
       onClose={onClose}
       ariaLabelledBy="donate-food-title"
       maxWidth="max-w-lg"
-      panelClassName="max-h-[90vh] overflow-y-auto rounded-3xl border border-stone-200/80 bg-white/95 p-5 shadow-xl backdrop-blur-xl sm:p-6"
+      panelClassName="pw-scrollbar max-h-[90vh] overflow-y-auto rounded-3xl border border-stone-200 bg-white p-5 shadow-xl sm:p-6"
     >
       {({ requestClose, closeBtnRef }) => (
         <>
@@ -143,7 +222,7 @@ export function DonateFoodModal({
               type="button"
               onClick={requestClose}
               aria-label="Close donate food modal"
-              className={`inline-flex min-h-[38px] min-w-[38px] items-center justify-center ${SEMANTIC_RED_BTN_CLS}`}
+              className={`inline-flex min-h-[38px] min-w-[38px] items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -153,16 +232,15 @@ export function DonateFoodModal({
             <div className="animate-fade-in-up mt-5 space-y-4">
               <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-4">
                 <p className="text-sm font-bold text-emerald-900">
-                  Donation alert posted for {createdAlert.available_plates}{' '}
-                  {createdAlert.available_plates === 1 ? 'plate' : 'plates'}
+                  Donation alert posted for {formatPlates(createdAlert.available_plates)} ({foodType})
                 </p>
                 <p className="mt-0.5 text-xs text-emerald-800">
-                  Send this message to your NGO, worker, or community group for fast pickup.
+                  Share directly to coordinate fast pickup before {pickupBefore}.
                 </p>
               </div>
 
               <pre className="whitespace-pre-wrap rounded-2xl border border-stone-200 bg-stone-50 p-3.5 font-sans text-xs leading-relaxed text-stone-800">
-                {createdAlert.share_message}
+                {shareText}
               </pre>
 
               <div className="flex flex-wrap gap-2">
@@ -173,7 +251,7 @@ export function DonateFoodModal({
                 >
                   {copied ? (
                     <>
-                      <Check className="pw-badge-pop h-4 w-4 text-emerald-700" aria-hidden="true" />
+                      <Check className="h-4 w-4 text-emerald-700" aria-hidden="true" />
                       Copied
                     </>
                   ) : (
@@ -190,7 +268,7 @@ export function DonateFoodModal({
                   className={`inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 px-4 text-xs font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
                 >
                   <Share2 className="h-4 w-4" aria-hidden="true" />
-                  WhatsApp
+                  Share via WhatsApp
                 </a>
                 <a
                   href={`sms:?body=${encodedMsg}`}
@@ -238,20 +316,33 @@ export function DonateFoodModal({
               )}
 
               <div>
-                <p className="text-xs font-semibold text-stone-700">Who needs this food?</p>
+                <p className="mb-1.5 text-xs font-semibold text-stone-700">Food Type</p>
+                <GlassChips
+                  ariaLabel="Food type tag"
+                  size="sm"
+                  value={foodType}
+                  onChange={setFoodType}
+                  options={FOOD_TYPE_OPTIONS}
+                />
+              </div>
+
+              <div>
+                <p className="text-xs font-semibold text-stone-700">
+                  Recipient Groups (select one or more)
+                </p>
                 <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
                   {RECIPIENT_OPTIONS.map((opt) => {
-                    const active = opt.id === recipientId;
+                    const active = selectedRecipients.includes(opt.id);
                     return (
                       <button
                         key={opt.id}
                         type="button"
                         aria-pressed={active}
-                        onClick={() => setRecipientId(opt.id)}
+                        onClick={() => toggleRecipient(opt.id)}
                         className={`pw-press rounded-2xl border p-3 text-left transition-colors ${
                           active
-                            ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-900 shadow-xs'
-                            : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300 hover:bg-stone-50'
+                            ? 'border-emerald-500/40 bg-emerald-50 text-emerald-900'
+                            : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
                         }`}
                       >
                         <p className="text-xs font-bold">{opt.label}</p>
@@ -262,22 +353,66 @@ export function DonateFoodModal({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label htmlFor="donate-plates" className="block text-xs font-semibold text-stone-700">
                     Plates to Donate
                   </label>
+                  <div className="mt-1 flex items-center gap-1.5">
+                    <input
+                      id="donate-plates"
+                      type="number"
+                      min={1}
+                      max={5000}
+                      required
+                      value={plates}
+                      onChange={(e) => setPlates(e.target.value)}
+                      className="min-h-[40px] w-20 rounded-xl border border-stone-200 bg-white px-2.5 text-sm font-bold tabular-nums text-stone-900"
+                    />
+                    {[5, 10, 20].map((inc) => (
+                      <button
+                        key={inc}
+                        type="button"
+                        onClick={() => bumpPlates(inc)}
+                        className={`min-h-[36px] px-2.5 text-xs font-semibold tabular-nums ${GLASS_NEUTRAL_BTN_CLS}`}
+                      >
+                        +{inc}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="donate-before" className="block text-xs font-semibold text-stone-700">
+                    Pickup Before
+                  </label>
                   <input
-                    id="donate-plates"
-                    type="number"
-                    min={1}
-                    max={5000}
-                    required
-                    value={plates}
-                    onChange={(e) => setPlates(e.target.value)}
-                    className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm font-semibold tabular-nums text-stone-900"
+                    id="donate-before"
+                    type="text"
+                    maxLength={40}
+                    value={pickupBefore}
+                    onChange={(e) => setPickupBefore(e.target.value)}
+                    placeholder="e.g. 10:30 PM IST"
+                    className="mt-1 min-h-[40px] w-full rounded-xl border border-stone-200 bg-white px-3 text-xs font-medium text-stone-900"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label htmlFor="donate-spot" className="block text-xs font-semibold text-stone-700">
+                  Pickup Spot
+                </label>
+                <input
+                  id="donate-spot"
+                  type="text"
+                  maxLength={160}
+                  value={pickupSpot}
+                  onChange={(e) => setPickupSpot(e.target.value)}
+                  placeholder="Dining Hall Gate 1"
+                  className="mt-1 min-h-[40px] w-full rounded-xl border border-stone-200 bg-white px-3 text-xs text-stone-900"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label htmlFor="donate-contact" className="block text-xs font-semibold text-stone-700">
                     Contact Name
@@ -286,10 +421,9 @@ export function DonateFoodModal({
                     id="donate-contact"
                     type="text"
                     maxLength={100}
-                    placeholder="Optional"
                     value={contactName}
                     onChange={(e) => setContactName(e.target.value)}
-                    className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 bg-white px-3 text-xs text-stone-900"
+                    className="mt-1 min-h-[40px] w-full rounded-xl border border-stone-200 bg-white px-3 text-xs text-stone-900"
                   />
                 </div>
                 <div>
@@ -300,27 +434,11 @@ export function DonateFoodModal({
                     id="donate-phone"
                     type="text"
                     maxLength={30}
-                    placeholder="Optional"
                     value={contactPhone}
                     onChange={(e) => setContactPhone(e.target.value)}
-                    className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 bg-white px-3 text-xs text-stone-900"
+                    className="mt-1 min-h-[40px] w-full rounded-xl border border-stone-200 bg-white px-3 text-xs tabular-nums text-stone-900"
                   />
                 </div>
-              </div>
-
-              <div>
-                <label htmlFor="donate-note" className="block text-xs font-semibold text-stone-700">
-                  Pickup Spot &amp; Time (optional)
-                </label>
-                <input
-                  id="donate-note"
-                  type="text"
-                  maxLength={400}
-                  placeholder="e.g. Dining Hall Gate 1, bring containers before 9:30 PM"
-                  value={pickupNote}
-                  onChange={(e) => setPickupNote(e.target.value)}
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 bg-white px-3 text-xs text-stone-900"
-                />
               </div>
 
               {error && (

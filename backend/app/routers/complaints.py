@@ -90,6 +90,11 @@ def get_escalation_contacts(
         portal_name=settings.portal_name,
         portal_url=settings.portal_url,
         escalation_hours=settings.escalation_hours,
+        mess_name=getattr(settings, "mess_name", "Main Hostel Mess"),
+        default_pickup_gate=getattr(settings, "default_pickup_gate", "Dining Hall Gate 1"),
+        notify_7day_escalations=bool(getattr(settings, "notify_7day_escalations", True)),
+        notify_new_complaints=bool(getattr(settings, "notify_new_complaints", True)),
+        notify_topup_requests=bool(getattr(settings, "notify_topup_requests", True)),
         updated_at=ensure_utc(settings.updated_at),
     )
 
@@ -114,6 +119,11 @@ def patch_escalation_contacts(
         portal_name=payload.portal_name,
         portal_url=payload.portal_url,
         escalation_hours=payload.escalation_hours,
+        mess_name=payload.mess_name,
+        default_pickup_gate=payload.default_pickup_gate,
+        notify_7day_escalations=payload.notify_7day_escalations,
+        notify_new_complaints=payload.notify_new_complaints,
+        notify_topup_requests=payload.notify_topup_requests,
         update_phone="chief_warden_phone" in provided,
         update_email="chief_warden_email" in provided,
         update_doctor_phone="campus_doctor_phone" in provided,
@@ -132,6 +142,11 @@ def patch_escalation_contacts(
         portal_name=settings.portal_name,
         portal_url=settings.portal_url,
         escalation_hours=settings.escalation_hours,
+        mess_name=getattr(settings, "mess_name", "Main Hostel Mess"),
+        default_pickup_gate=getattr(settings, "default_pickup_gate", "Dining Hall Gate 1"),
+        notify_7day_escalations=bool(getattr(settings, "notify_7day_escalations", True)),
+        notify_new_complaints=bool(getattr(settings, "notify_new_complaints", True)),
+        notify_topup_requests=bool(getattr(settings, "notify_topup_requests", True)),
         updated_at=ensure_utc(settings.updated_at),
     )
 

@@ -44,7 +44,7 @@ export function ComplaintCard({
   onResolve,
   onEscalate,
 }) {
-  const [responseText, setResponseText] = useState(complaint.manager_response || '');
+  const [responseText, setResponseText] = useState('');
   const [followUpOpen, setFollowUpOpen] = useState(false);
   const [followUpNote, setFollowUpNote] = useState('');
   const [copied, setCopied] = useState(false);
@@ -67,6 +67,7 @@ export function ComplaintCard({
       return;
     }
     onRespond(complaint.id, { status, manager_response: responseText.trim() });
+    setResponseText('');
   };
 
   const handleFollowUpSubmit = () => {
@@ -128,12 +129,29 @@ export function ComplaintCard({
               {statusMeta.label}
             </span>
           </div>
-          <p className="mt-0.5 text-xs text-stone-600">
-            {isManager ? `${complaint.student_name} · ` : ''}
-            {COMPLAINT_CATEGORY_LABELS[complaint.category] || complaint.category} · Severity:{' '}
-            <span className="font-medium capitalize">{complaint.severity}</span> ·{' '}
-            {formatTimestamp(complaint.created_at)}
-          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-stone-600">
+            {isManager && (
+              <span className="font-semibold text-stone-800">{complaint.student_name}</span>
+            )}
+            <span>
+              {isManager ? '· ' : ''}
+              {COMPLAINT_CATEGORY_LABELS[complaint.category] || complaint.category}
+            </span>
+            <span
+              className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                complaint.severity === 'urgent'
+                  ? 'border-rose-300 bg-rose-50 text-rose-700'
+                  : complaint.severity === 'high'
+                    ? 'border-amber-300 bg-amber-50 text-amber-800'
+                    : 'border-stone-200 bg-stone-50 text-stone-600'
+              }`}
+            >
+              {complaint.severity}
+            </span>
+            <span className="tabular-nums text-stone-500">
+              · {formatTimestamp(complaint.created_at)}
+            </span>
+          </div>
         </div>
 
         {!isResolved && (
@@ -165,7 +183,13 @@ export function ComplaintCard({
 
       {complaint.manager_response && (
         <div className="mt-3 rounded-xl border border-amber-200/90 bg-amber-50/70 px-3 py-2 text-xs text-amber-950">
-          <span className="font-semibold">Mess Manager Update:</span> {complaint.manager_response}
+          <div className="flex flex-wrap items-center justify-between gap-1">
+            <span className="font-semibold">Mess Manager Update</span>
+            <span className="text-[10px] tabular-nums text-amber-800/80">
+              {formatTimestamp(complaint.updated_at)}
+            </span>
+          </div>
+          <p className="mt-0.5">{complaint.manager_response}</p>
         </div>
       )}
 
@@ -339,7 +363,7 @@ export function ComplaintCard({
             rows={2}
             value={responseText}
             onChange={(e) => setResponseText(e.target.value)}
-            placeholder="Share inspection update or action taken for the student to verify..."
+            placeholder="Post a follow-up update for the student..."
             className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -351,15 +375,15 @@ export function ComplaintCard({
                 type="button"
                 disabled={busy}
                 onClick={() => handleManagerAction('in_review')}
-                className={`min-h-[38px] px-4 text-xs font-semibold ${SEMANTIC_AMBER_BTN_CLS}`}
+                className={`min-h-[38px] px-4 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
               >
                 Mark In Progress
               </button>
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || responseText.trim().length < 3}
                 onClick={() => handleManagerAction('action_taken')}
-                className={`min-h-[38px] px-4 text-xs font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
+                className={`min-h-[38px] px-4 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${SEMANTIC_GREEN_BTN_CLS}`}
               >
                 Post Update
               </button>

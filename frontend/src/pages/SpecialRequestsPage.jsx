@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ChefHat, Plus, RefreshCw, Wallet } from 'lucide-react';
+import { ChefHat, Plus, RefreshCw, Wallet, X } from 'lucide-react';
 import { api } from '../api';
 import { Collapsible } from '../components/Collapsible';
 import {
@@ -22,6 +22,19 @@ const SLOT_CHIPS = [
   { value: 'dinner', label: 'Dinner' },
 ];
 
+const REQUEST_TYPE_CHIPS = [
+  { value: 'Off-Menu Dish', label: 'Off-Menu Dish' },
+  { value: 'Fasting / Vrat Plate', label: 'Fasting / Vrat Plate' },
+  { value: 'Sick / Bland Diet', label: 'Sick / Bland Diet' },
+  { value: 'Early/Late Meal Pack', label: 'Early/Late Meal Pack' },
+];
+
+const DIET_PILLS = [
+  { value: 'Veg', label: 'Veg', tone: 'emerald' },
+  { value: 'Egg', label: 'Egg', tone: 'amber' },
+  { value: 'Non-Veg', label: 'Non-Veg', tone: 'rose' },
+];
+
 export function SpecialRequestsPage({
   token,
   user,
@@ -40,8 +53,11 @@ export function SpecialRequestsPage({
   const [walletBalance, setWalletBalance] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState(null);
+  const [pendingTopupCount, setPendingTopupCount] = useState(0);
   const balanceFlash = useValueChangeFlash(walletBalance);
   const [form, setForm] = useState({
+    requestType: 'Off-Menu Dish',
+    dietTag: 'Veg',
     dishName: '',
     mealDate: getIstDateStr(1),
     mealType: 'snacks',
@@ -72,6 +88,9 @@ export function SpecialRequestsPage({
         const wallet = await api.getWallet(token);
         setWalletBalance(wallet.balance_paise);
         onBalanceChange?.(wallet.balance_paise);
+      } else {
+        const topups = await api.getWalletTopups(token).catch(() => []);
+        setPendingTopupCount(topups.filter((t) => t.status === 'pending').length);
       }
     } catch (err) {
       showToast({ tone: 'rose', text: err.message || 'Failed to load requests.' });
@@ -88,11 +107,17 @@ export function SpecialRequestsPage({
     event.preventDefault();
     setSubmitting(true);
     try {
+      const composedNotes = [
+        `[${form.requestType} · ${form.dietTag}]`,
+        form.notes.trim(),
+      ]
+        .filter(Boolean)
+        .join(' ');
       await api.createSpecialRequest(token, {
         dish_name: form.dishName.trim(),
         meal_date: form.mealDate,
         meal_type: form.mealType,
-        notes: form.notes.trim() || null,
+        notes: composedNotes,
       });
       setForm((p) => ({ ...p, dishName: '', notes: '' }));
       setShowForm(false);
@@ -131,10 +156,12 @@ export function SpecialRequestsPage({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
-            Special Meal Requests
+            {isManager ? 'Requests & Top-Ups' : 'Special Meal Requests'}
           </h1>
           <p className="mt-1 text-sm text-stone-600">
-            Request off-menu dishes. Automatically refunded if the kitchen cannot prepare it.
+            {isManager
+              ? 'Review off-menu dish requests, special diet opt-ins, and wallet top-up proofs.'
+              : 'Request an off-menu dish or special diet. Pay only after the kitchen accepts and sets the price.'}
           </p>
         </div>
 
@@ -168,10 +195,21 @@ export function SpecialRequestsPage({
             <button
               type="button"
               onClick={() => setShowForm((v) => !v)}
-              className={`inline-flex min-h-[40px] items-center gap-1.5 px-4 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
+              className={`inline-flex min-h-[40px] items-center gap-1.5 px-4 text-sm font-semibold ${
+                showForm ? GLASS_NEUTRAL_BTN_CLS : SEMANTIC_GREEN_SUBMIT_CLS
+              }`}
             >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              {showForm ? 'Hide Form' : 'New Request'}
+              {showForm ? (
+                <>
+                  <X className="h-4 w-4" aria-hidden="true" />
+                  Hide Form
+                </>
+              ) : (
+                <>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  New Request
+                </>
+              )}
             </button>
           )}
         </div>
@@ -187,11 +225,16 @@ export function SpecialRequestsPage({
             options={[
               {
                 value: 'dishes',
-                label: pendingDishCount > 0 ? `Special Dishes (${pendingDishCount})` : 'Special Dishes',
-                mobileLabel: pendingDishCount > 0 ? `Dishes (${pendingDishCount})` : 'Dishes',
+                label: `Special Dishes (${pendingDishCount})`,
+                mobileLabel: `Dishes (${pendingDishCount})`,
                 icon: ChefHat,
               },
-              { value: 'topups', label: 'Top-Up Approvals', mobileLabel: 'Top-Ups', icon: Wallet },
+              {
+                value: 'topups',
+                label: `Top-Up Approvals (${pendingTopupCount})`,
+                mobileLabel: `Top-Ups (${pendingTopupCount})`,
+                icon: Wallet,
+              },
             ]}
           />
         </div>
@@ -199,7 +242,11 @@ export function SpecialRequestsPage({
 
       <div key={isManager ? section : 'dishes'} className="animate-fade-in-up">
         {isManager && section === 'topups' ? (
-          <ManagerTopupsSection token={token} onNotificationsChange={onNotificationsChange} />
+          <ManagerTopupsSection
+            token={token}
+            onNotificationsChange={onNotificationsChange}
+            onPendingCountChange={setPendingTopupCount}
+          />
         ) : (
           <>
             {!isManager && (
@@ -212,6 +259,28 @@ export function SpecialRequestsPage({
                     <Plus className="h-4 w-4 text-emerald-600" aria-hidden="true" />
                     Request a Special Dish
                   </h2>
+                <div className="mt-4 space-y-3">
+                  <div>
+                    <p className="mb-1 text-xs font-medium text-stone-600">Request Type</p>
+                    <GlassChips
+                      ariaLabel="Special request type"
+                      size="sm"
+                      options={REQUEST_TYPE_CHIPS}
+                      value={form.requestType}
+                      onChange={(val) => setForm((p) => ({ ...p, requestType: val }))}
+                    />
+                  </div>
+                  <div>
+                    <p className="mb-1 text-xs font-medium text-stone-600">Diet Preference</p>
+                    <GlassChips
+                      ariaLabel="Special request diet"
+                      size="sm"
+                      options={DIET_PILLS}
+                      value={form.dietTag}
+                      onChange={(val) => setForm((p) => ({ ...p, dietTag: val }))}
+                    />
+                  </div>
+                </div>
                 <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label htmlFor="sr-dish" className="block text-xs font-medium text-stone-600">

@@ -1,9 +1,15 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
+const DEFAULT_TIMEOUT_MS = 15000;
+const PDF_TIMEOUT_MS = 30000;
 
 let onUnauthorizedHandler = null;
 
 export function setUnauthorizedHandler(handler) {
   onUnauthorizedHandler = typeof handler === 'function' ? handler : null;
+}
+
+export function isAbortError(err) {
+  return err?.name === 'AbortError' || err?.code === 'ABORT_ERR';
 }
 
 export class ApiError extends Error {
@@ -15,7 +21,10 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiRequest(path, { method = 'GET', token, body } = {}) {
+export async function apiRequest(
+  path,
+  { method = 'GET', token, body, signal, timeoutMs = DEFAULT_TIMEOUT_MS } = {},
+) {
   const headers = { Accept: 'application/json' };
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
@@ -24,11 +33,46 @@ export async function apiRequest(path, { method = 'GET', token, body } = {}) {
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const response = await fetch(`${API_BASE}${path}`, {
-    method,
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  const controller = new AbortController();
+  let timedOut = false;
+  const timeoutId =
+    timeoutMs > 0
+      ? setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, timeoutMs)
+      : null;
+
+  const onExternalAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) {
+      if (timeoutId) clearTimeout(timeoutId);
+      const abortErr = new DOMException('Request aborted', 'AbortError');
+      throw abortErr;
+    }
+    signal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+
+  let response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (timedOut) {
+      throw new ApiError('Request timed out — please check your connection and retry.', 408);
+    }
+    if (isAbortError(err)) {
+      throw err;
+    }
+    throw new ApiError('Unable to reach PlateWise server. Please try again.', 0);
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+    if (signal) signal.removeEventListener('abort', onExternalAbort);
+  }
 
   const text = await response.text();
   let data = null;
@@ -58,14 +102,16 @@ export async function apiRequest(path, { method = 'GET', token, body } = {}) {
 export const api = {
   // Auth (public self-signup is disabled; managers provision accounts via /api/manager/users)
   login: (payload) => apiRequest('/api/auth/login', { method: 'POST', body: payload }),
-  getMe: (token) => apiRequest('/api/auth/me', { token }),
+  getMe: (token, opts = {}) => apiRequest('/api/auth/me', { token, ...opts }),
   updateProfile: (token, payload) =>
     apiRequest('/api/auth/me', { method: 'PATCH', token, body: payload }),
   changePassword: (token, payload) =>
     apiRequest('/api/auth/change-password', { method: 'POST', token, body: payload }),
+  logoutAllDevices: (token) =>
+    apiRequest('/api/auth/logout-all', { method: 'POST', token }),
 
   // Student
-  getUpcomingMeals: (token) => apiRequest('/api/meals/upcoming', { token }),
+  getUpcomingMeals: (token, opts = {}) => apiRequest('/api/meals/upcoming', { token, ...opts }),
   setPreference: (token, mealId, status, skipReason = null, skipNote = null) =>
     apiRequest(`/api/meals/${mealId}/preference`, {
       method: 'POST',
@@ -104,6 +150,8 @@ export const api = {
     apiRequest('/api/manager/meals', { method: 'POST', token, body: payload }),
   updateMeal: (token, mealId, payload) =>
     apiRequest(`/api/manager/meals/${mealId}`, { method: 'PATCH', token, body: payload }),
+  applyMenuPreset: (token, payload) =>
+    apiRequest('/api/manager/meals/apply-preset', { method: 'POST', token, body: payload }),
   getPrepSummary: (token, mealId) =>
     apiRequest(`/api/manager/prep-summary?meal_id=${encodeURIComponent(mealId)}`, { token }),
   getTodayPrep: (token) => apiRequest('/api/manager/today-prep', { token }),
@@ -145,7 +193,7 @@ export const api = {
   getAnalytics: (token) => apiRequest('/api/manager/analytics', { token }),
 
   // Notifications
-  getNotifications: (token) => apiRequest('/api/notifications', { token }),
+  getNotifications: (token, opts = {}) => apiRequest('/api/notifications', { token, ...opts }),
   markNotificationRead: (token, notifId) =>
     apiRequest(`/api/notifications/${notifId}/read`, { method: 'POST', token }),
   markAllNotificationsRead: (token) =>
@@ -158,6 +206,10 @@ export const api = {
     apiRequest(`/api/polls?scope=${encodeURIComponent(scope)}`, { token }),
   createPoll: (token, payload) =>
     apiRequest('/api/manager/polls', { method: 'POST', token, body: payload }),
+  updatePoll: (token, pollId, payload) =>
+    apiRequest(`/api/manager/polls/${pollId}`, { method: 'PATCH', token, body: payload }),
+  deletePoll: (token, pollId) =>
+    apiRequest(`/api/manager/polls/${pollId}`, { method: 'DELETE', token }),
   votePoll: (token, pollId, optionId) =>
     apiRequest(`/api/polls/${pollId}/vote`, {
       method: 'POST',
@@ -250,7 +302,7 @@ export const api = {
     }),
 
   // Day Scholar Canteen QR Pass
-  getCanteenPass: (token) => apiRequest('/api/canteen/pass', { token }),
+  getCanteenPass: (token, opts = {}) => apiRequest('/api/canteen/pass', { token, ...opts }),
   topupCanteen: (token, amountPaise, note = null) =>
     apiRequest('/api/canteen/topup', {
       method: 'POST',
@@ -280,13 +332,26 @@ export const api = {
       from_date: fromDate,
       to_date: toDate,
     });
-    const response = await fetch(`${API_BASE}/api/manager/reports/export-pdf?${query.toString()}`, {
-      method: 'GET',
-      headers: {
-        Accept: 'application/pdf',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), PDF_TIMEOUT_MS);
+    let response;
+    try {
+      response = await fetch(`${API_BASE}/api/manager/reports/export-pdf?${query.toString()}`, {
+        method: 'GET',
+        headers: {
+          Accept: 'application/pdf',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        signal: controller.signal,
+      });
+    } catch (err) {
+      if (isAbortError(err)) {
+        throw new ApiError('Report export timed out — please try a shorter date range.', 408);
+      }
+      throw new ApiError('Unable to export PDF report right now.', 0);
+    } finally {
+      clearTimeout(timer);
+    }
     if (!response.ok) {
       if (response.status === 401 && token && onUnauthorizedHandler) {
         onUnauthorizedHandler();

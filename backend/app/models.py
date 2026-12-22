@@ -26,7 +26,7 @@ from .database import Base, UTCDateTime, utc_now_default
 VALID_ROLES = ("student", "day_scholar", "manager")
 VALID_DIET_PREFERENCES = ("veg", "non_veg", "eggetarian", "jain")
 VALID_MEAL_TYPES = ("breakfast", "lunch", "snacks", "dinner")
-VALID_DAY_TAGS = ("normal", "exam_week", "holiday")
+VALID_DAY_TAGS = ("normal", "exam_week", "festive_special", "campus_special", "holiday")
 VALID_PREFERENCE_STATUSES = ("eating", "skipped")
 VALID_TX_TYPES = (
     "opt_out_credit",
@@ -128,6 +128,7 @@ class User(Base):
     canteen_frozen: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     canteen_qr_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     must_change_password: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    token_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
 
     preferences: Mapped[list[MealPreference]] = relationship(
@@ -149,7 +150,7 @@ class Meal(Base):
         CheckConstraint("credit_value_paise > 0", name="ck_meals_credit_positive"),
         CheckConstraint("guest_price_paise > 0", name="ck_meals_guest_price_positive"),
         CheckConstraint(
-            "day_tag IN ('normal', 'exam_week', 'holiday')",
+            "day_tag IN ('normal', 'exam_week', 'festive_special', 'campus_special', 'holiday')",
             name="ck_meals_day_tag",
         ),
     )
@@ -165,6 +166,7 @@ class Meal(Base):
     guest_price_paise: Mapped[int] = mapped_column(Integer, nullable=False)
     day_tag: Mapped[str] = mapped_column(String(20), nullable=False, default="normal")
     dietary_options: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    is_poll_slot: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
 class MealPreference(Base):
@@ -412,6 +414,11 @@ class MealPoll(Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="open")
     winning_option_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     auto_closed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    auto_apply_winner: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    applied_to_menu: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    closed_early: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    poll_kind: Mapped[str] = mapped_column(String(20), nullable=False, default="slot")
+    is_flex_slot: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
     closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
@@ -433,6 +440,7 @@ class MealPollOption(Base):
         Integer, ForeignKey("meal_polls.id", ondelete="CASCADE"), nullable=False, index=True
     )
     label: Mapped[str] = mapped_column(String(150), nullable=False)
+    diet_tag: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
     poll: Mapped[MealPoll] = relationship(back_populates="options")
 
@@ -548,6 +556,11 @@ class EscalationSettings(Base):
         default="https://food.odisha.gov.in",
     )
     escalation_hours: Mapped[int] = mapped_column(Integer, nullable=False, default=24)
+    mess_name: Mapped[str] = mapped_column(String(120), nullable=False, default="Main Hostel Mess")
+    default_pickup_gate: Mapped[str] = mapped_column(String(160), nullable=False, default="Dining Hall Gate 1")
+    notify_7day_escalations: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    notify_new_complaints: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    notify_topup_requests: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
 
 

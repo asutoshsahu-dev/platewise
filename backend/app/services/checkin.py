@@ -309,6 +309,8 @@ def verify_checkin_qr(
 
     if user.role != "student":
         raise InvalidQRError("INVALID_QR: Meal QR belongs to a non-student account.")
+    if user.canteen_frozen:
+        raise InvalidQRError("PASS_FROZEN: This student account is frozen by the Mess Manager.")
 
     existing_checkin = db.execute(
         select(MealCheckin).where(

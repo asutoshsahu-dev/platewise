@@ -76,8 +76,9 @@ def _format_surplus_share_message(alert: SurplusAlert, meal: Meal) -> str:
     spec = MEAL_SLOT_SPECS.get(meal.meal_type)
     slot_name = spec.display_name if spec else meal.meal_type.title()
     target_label = SURPLUS_TARGET_LABELS.get(alert.target_group, alert.target_group)
+    plate_word = "plate" if alert.available_plates == 1 else "plates"
     lines = [
-        f"[PlateWise Surplus Alert] {alert.available_plates} unclaimed plates available",
+        f"[PlateWise Surplus Alert] {alert.available_plates} unclaimed {plate_word} available",
         f"Meal: {slot_name} ({meal.meal_date.isoformat()}) — {meal.menu_items}",
         f"Serving ends: {format_ist_datetime(ensure_utc(meal.ends_at))}",
         f"Audience: {target_label}",
@@ -279,15 +280,17 @@ def get_student_no_show_stats(
     month_start = date(today_ist.year, today_ist.month, 1)
     month_label = today_ist.strftime("%B %Y")
 
+    user = db.get(User, user_id)
+    filters = [
+        Meal.meal_date >= month_start,
+        Meal.meal_date <= today_ist,
+        Meal.ends_at < effective_now,
+    ]
+    if user is not None and user.created_at is not None:
+        filters.append(Meal.starts_at >= ensure_utc(user.created_at))
+
     past_meals = (
-        db.execute(
-            select(Meal)
-            .where(
-                Meal.meal_date >= month_start,
-                Meal.meal_date <= today_ist,
-                Meal.ends_at < effective_now,
-            )
-        )
+        db.execute(select(Meal).where(*filters))
         .scalars()
         .all()
     )
@@ -396,11 +399,12 @@ def create_surplus_alert(
 
     spec = MEAL_SLOT_SPECS.get(meal.meal_type)
     slot_name = spec.display_name if spec else meal.meal_type.title()
+    plate_word = "plate" if available_plates == 1 else "plates"
     notify_role(
         db,
         role="manager",
         notif_type="surplus_alert_sent",
-        title=f"Surplus Alert: {available_plates} plates ({slot_name})",
+        title=f"Surplus Alert: {available_plates} {plate_word} ({slot_name})",
         message=f"Dispatched to {SURPLUS_TARGET_LABELS.get(target_group, target_group)}.",
         related_id=alert.id,
         now_utc=effective_now,

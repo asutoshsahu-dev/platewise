@@ -16,10 +16,12 @@ import {
   toTitleCase,
 } from '../format';
 import {
+  GLASS_NEUTRAL_BTN_CLS,
   SEMANTIC_AMBER_BTN_CLS,
   SEMANTIC_GREEN_BTN_CLS,
   SEMANTIC_RED_BTN_CLS,
 } from './GlassControls';
+import { ModalShell } from './ModalShell';
 
 function statusToneClasses(tone) {
   if (tone === 'emerald') {
@@ -57,8 +59,17 @@ export function SpecialRequestCard({
   const [managerNote, setManagerNote] = useState('');
   const [reason, setReason] = useState('');
   const [localError, setLocalError] = useState('');
+  const [confirmCancel, setConfirmCancel] = useState(false);
 
-  const meta = REQUEST_STATUS_META[req.status] || { label: req.status, tone: 'stone' };
+  const isExpiredUnpaid =
+    req.status === 'awaiting_payment' &&
+    new Date(`${req.meal_date}T23:59:59+05:30`).getTime() < Date.now();
+  const baseMeta = REQUEST_STATUS_META[req.status] || { label: req.status, tone: 'stone' };
+  const meta = isExpiredUnpaid
+    ? { label: 'Expired · Unpaid', tone: 'stone' }
+    : isManager && req.status === 'awaiting_payment'
+      ? { label: 'Awaiting Payment', tone: 'amber' }
+      : baseMeta;
   const cannotAfford =
     req.status === 'awaiting_payment' &&
     req.price_paise != null &&
@@ -168,18 +179,18 @@ export function SpecialRequestCard({
             <button
               type="button"
               disabled={busy}
-              onClick={() => onCancel(req.id)}
+              onClick={() => setConfirmCancel(true)}
               className={`min-h-[40px] px-4 text-xs font-semibold ${SEMANTIC_RED_BTN_CLS}`}
             >
               Cancel
             </button>
             <button
               type="button"
-              disabled={busy || cannotAfford}
+              disabled={busy || cannotAfford || isExpiredUnpaid}
               onClick={() => onPay(req.id)}
               className={`min-h-[40px] px-4 text-xs font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
             >
-              Pay {formatRupeesFromPaise(req.price_paise)}
+              {isExpiredUnpaid ? 'Expired' : `Pay ${formatRupeesFromPaise(req.price_paise)}`}
             </button>
           </div>
         </div>
@@ -190,7 +201,7 @@ export function SpecialRequestCard({
           <button
             type="button"
             disabled={busy}
-            onClick={() => onCancel(req.id)}
+            onClick={() => setConfirmCancel(true)}
             className={`min-h-[38px] px-4 text-xs font-semibold ${SEMANTIC_RED_BTN_CLS}`}
           >
             Cancel Request
@@ -286,6 +297,44 @@ export function SpecialRequestCard({
             </button>
           </div>
         </div>
+      )}
+      {confirmCancel && (
+        <ModalShell
+          onClose={() => setConfirmCancel(false)}
+          ariaLabelledBy={`cancel-req-${req.id}`}
+          maxWidth="max-w-sm"
+        >
+          {({ requestClose }) => (
+            <div className="space-y-4">
+              <h3 id={`cancel-req-${req.id}`} className="pw-heading text-base font-bold text-stone-900">
+                Cancel this request?
+              </h3>
+              <p className="text-sm text-stone-600">
+                &ldquo;{toTitleCase(req.dish_name)}&rdquo; for {formatShortDate(req.meal_date)} will be cancelled.
+              </p>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={requestClose}
+                  className={`min-h-[38px] px-4 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
+                >
+                  Keep
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setConfirmCancel(false);
+                    onCancel(req.id);
+                  }}
+                  className={`min-h-[38px] px-4 text-xs font-semibold ${SEMANTIC_RED_BTN_CLS}`}
+                >
+                  Cancel Request
+                </button>
+              </div>
+            </div>
+          )}
+        </ModalShell>
       )}
     </article>
   );

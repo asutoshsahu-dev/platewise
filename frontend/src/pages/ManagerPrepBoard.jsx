@@ -39,14 +39,16 @@ import { useToast } from '../context/ToastContext';
 import {
   formatIstTime,
   formatMealType,
+  formatPlates,
   formatRelativeTimeAgo,
   formatShortDate,
+  formatSurplusTarget,
   formatTimeWindow,
   groupMealsByDate,
 } from '../format';
 import { useValueChangeFlash } from '../hooks/useValueChangeFlash';
 
-export function ManagerPrepBoard({ token }) {
+export function ManagerPrepBoard({ token, user = null }) {
   const { showToast } = useToast();
   const [meals, setMeals] = useState([]);
   const [todaySlots, setTodaySlots] = useState([]);
@@ -73,6 +75,8 @@ export function ManagerPrepBoard({ token }) {
   const [showAllPending, setShowAllPending] = useState(false);
   const [showExportPdf, setShowExportPdf] = useState(false);
   const [showDonateModal, setShowDonateModal] = useState(false);
+  const [defaultPickupGate, setDefaultPickupGate] = useState('Dining Hall Gate 1');
+  const [specialDietCounts, setSpecialDietCounts] = useState({ fasting: 0, sick: 0 });
   const [error, setError] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
   const surplusSectionRef = useRef(null);
@@ -80,12 +84,25 @@ export function ManagerPrepBoard({ token }) {
   const loadBoard = useCallback(async () => {
     setError('');
     try {
-      const [list, slots] = await Promise.all([
+      const [list, slots, contacts, reqs] = await Promise.all([
         api.getManagerMeals(token),
         api.getTodayPrep(token),
+        api.getComplaintContacts(token).catch(() => null),
+        api.getSpecialRequests(token).catch(() => []),
       ]);
       setMeals(list);
       setTodaySlots(slots);
+      if (contacts?.default_pickup_gate) {
+        setDefaultPickupGate(contacts.default_pickup_gate);
+      }
+      if (Array.isArray(reqs)) {
+        const activeReqs = reqs.filter((r) =>
+          ['pending_approval', 'awaiting_payment', 'paid', 'preparing', 'prepared'].includes(r.status),
+        );
+        const fasting = activeReqs.filter((r) => /fast|vrat/i.test(`${r.dish_name} ${r.notes || ''}`)).length;
+        const sick = activeReqs.filter((r) => /sick|khichdi|bland|fever|diet/i.test(`${r.dish_name} ${r.notes || ''}`)).length;
+        setSpecialDietCounts({ fasting, sick });
+      }
       setNowMs(Date.now());
 
       const firstOpenToday = slots.find((s) => !s.is_locked) ?? slots[slots.length - 1] ?? null;
@@ -428,7 +445,7 @@ export function ManagerPrepBoard({ token }) {
                       type="button"
                       onClick={() => handleSelectTodaySlot(slot.meal_id)}
                       aria-pressed={active}
-                      className={`pw-press flex h-full flex-col justify-between rounded-2xl border p-3.5 text-left backdrop-blur-md sm:p-5 ${
+                      className={`pw-press flex h-full flex-col justify-between rounded-2xl border p-3 text-left backdrop-blur-md sm:p-5 ${
                         active
                           ? 'border-emerald-500/60 bg-white ring-2 ring-emerald-500/60 shadow-xs'
                           : slot.is_locked
@@ -436,14 +453,14 @@ export function ManagerPrepBoard({ token }) {
                             : 'border-stone-200/80 bg-white/80 hover:border-stone-300 hover:bg-white'
                       }`}
                     >
-                      <div className="flex w-full flex-wrap items-center justify-between gap-1.5">
+                      <div className="flex w-full items-center justify-between gap-1">
                         <MealSlotBadge
                           mealType={slot.meal_type}
                           compact
                           muted={slot.is_locked && !active}
                         />
                         <span
-                          className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold backdrop-blur-sm ${
+                          className={`shrink-0 whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[10px] font-semibold backdrop-blur-sm sm:px-2 ${
                             slot.is_locked
                               ? SEMANTIC_EXPIRED_CLS
                               : 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
@@ -1015,13 +1032,25 @@ export function ManagerPrepBoard({ token }) {
                     {selectedMeal
                       ? `${formatShortDate(selectedMeal.meal_date)} · ${formatMealType(selectedMeal.meal_type)} — `
                       : ''}
-                    Uses the exact same confirmed plate count as the prep banner (
-                    <strong className="tabular-nums text-stone-900">{preparedPlates}</strong>{' '}
+                    <strong className="tabular-nums text-stone-900">{formatPlates(preparedPlates)}</strong>{' '}
                     prepared
                     {summary.not_responded_count > 0
-                      ? `; ${summary.not_responded_count} awaiting response, max ${summary.plates_to_cook} if all arrive`
-                      : ''}
-                    ).
+                      ? ` · ${summary.not_responded_count} unconfirmed`
+                      : ' · all confirmed'}
+                    {(specialDietCounts.fasting > 0 || specialDietCounts.sick > 0) && (
+                      <span className="ml-2 inline-flex flex-wrap gap-1.5">
+                        {specialDietCounts.fasting > 0 && (
+                          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                            {specialDietCounts.fasting} Fasting {specialDietCounts.fasting === 1 ? 'Plate' : 'Plates'}
+                          </span>
+                        )}
+                        {specialDietCounts.sick > 0 && (
+                          <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                            {specialDietCounts.sick} Sick Diet
+                          </span>
+                        )}
+                      </span>
+                    )}
                   </p>
                 </div>
                 <span
@@ -1173,11 +1202,11 @@ export function ManagerPrepBoard({ token }) {
                     >
                       <div>
                         <span className="font-bold tabular-nums text-stone-900">
-                          {al.available_plates} plates
+                          {formatPlates(al.available_plates)}
                         </span>{' '}
                         ·{' '}
                         <span className="font-semibold uppercase text-stone-700">{al.status}</span>{' '}
-                        · {al.target_group.replace('_', ' ')}
+                        · {formatSurplusTarget(al.target_group)}
                         {al.pickup_note ? ` — ${al.pickup_note}` : ''}
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -1347,6 +1376,8 @@ export function ManagerPrepBoard({ token }) {
       {showDonateModal && (
         <DonateFoodModal
           token={token}
+          user={user}
+          defaultPickupGate={defaultPickupGate}
           meals={upcomingMeals.length > 0 ? upcomingMeals : meals}
           defaultMealId={selectedMealId ?? activeTodaySlot?.meal_id ?? null}
           defaultPlates={Math.max(1, unclaimedPrepared || preparedPlates || 1)}

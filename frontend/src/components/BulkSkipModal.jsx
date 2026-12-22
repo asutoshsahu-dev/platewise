@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CalendarOff, X } from 'lucide-react';
+import { ArrowRight, CalendarOff, HeartPulse, X } from 'lucide-react';
 import { api } from '../api';
 import {
   SKIP_REASON_OPTIONS,
@@ -15,7 +15,14 @@ import {
 } from './GlassControls';
 import { ModalShell } from './ModalShell';
 
-export function BulkSkipModal({ token, meals = [], nowMs, onCompleted, onClose }) {
+export function BulkSkipModal({
+  token,
+  meals = [],
+  nowMs,
+  onCompleted,
+  onNavigateRequests,
+  onClose,
+}) {
   const openMeals = useMemo(
     () =>
       meals
@@ -39,6 +46,22 @@ export function BulkSkipModal({ token, meals = [], nowMs, onCompleted, onClose }
     (sum, m) => sum + Number(m.credit_value_paise || 0),
     0,
   );
+  const slotBreakdown = useMemo(() => {
+    const counts = { breakfast: 0, lunch: 0, snacks: 0, dinner: 0 };
+    for (const m of newlySkippable) {
+      if (m.meal_type in counts) counts[m.meal_type] += 1;
+    }
+    const labels = [
+      ['breakfast', 'Breakfast'],
+      ['lunch', 'Lunch'],
+      ['snacks', 'Snacks'],
+      ['dinner', 'Dinner'],
+    ];
+    return labels
+      .filter(([key]) => counts[key] > 0)
+      .map(([key, label]) => `${counts[key]} ${label}`)
+      .join(' · ');
+  }, [newlySkippable]);
 
   const options = openMeals.map((m, idx) => ({
     value: String(idx),
@@ -169,6 +192,27 @@ export function BulkSkipModal({ token, meals = [], nowMs, onCompleted, onClose }
                     );
                   })}
                 </div>
+                {(reason === 'unwell_sick' || reason === 'fasting') && (
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/25 bg-amber-500/[0.09] px-3 py-2 text-xs text-amber-900">
+                    <span className="flex items-center gap-1.5 font-medium">
+                      <HeartPulse className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+                      Need a sick/fasting plate instead?
+                    </span>
+                    {onNavigateRequests && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose?.();
+                          onNavigateRequests();
+                        }}
+                        className="inline-flex items-center gap-1 font-semibold text-amber-950 underline underline-offset-2 hover:text-emerald-800"
+                      >
+                        Request one
+                        <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div>
@@ -197,6 +241,11 @@ export function BulkSkipModal({ token, meals = [], nowMs, onCompleted, onClose }
                       {newlySkippable.length}{' '}
                       {newlySkippable.length === 1 ? 'meal' : 'meals'} will be skipped
                     </p>
+                    {slotBreakdown && (
+                      <p className="mt-0.5 text-[11px] font-medium tabular-nums text-emerald-900/80">
+                        {slotBreakdown}
+                      </p>
+                    )}
                   </div>
                   <div className="text-right">
                     <p className="text-xs font-medium text-emerald-800">Total Credit Earned</p>

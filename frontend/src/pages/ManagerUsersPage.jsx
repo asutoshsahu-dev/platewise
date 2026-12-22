@@ -5,9 +5,11 @@ import {
   FileSpreadsheet,
   KeyRound,
   Lock,
+  MoreHorizontal,
   Pencil,
   RefreshCw,
   Search,
+  Snowflake,
   Trash2,
   UserPlus,
   Users,
@@ -93,14 +95,17 @@ export function ManagerUsersPage({ token }) {
   const [editingUser, setEditingUser] = useState(null);
   const [resettingUser, setResettingUser] = useState(null);
   const [deletingUser, setDeletingUser] = useState(null);
+  const [openMenuUserId, setOpenMenuUserId] = useState(null);
+  const [freezingId, setFreezingId] = useState(null);
   const [createdCredentials, setCreatedCredentials] = useState(null);
   const [copiedCreds, setCopiedCreds] = useState(false);
 
   const loadUsers = useCallback(async () => {
     try {
-      const list = await api.getManagedUsers(token, roleFilter);
+      // Always fetch 'all' once so filter pills display live counts without extra round-trips.
+      const list = await api.getManagedUsers(token, 'all');
       setUsers(list);
-      if (list.length === 0 && roleFilter === 'all') {
+      if (list.length === 0) {
         setShowCreateForm(true);
       }
     } catch (err) {
@@ -108,7 +113,7 @@ export function ManagerUsersPage({ token }) {
     } finally {
       setLoading(false);
     }
-  }, [token, roleFilter, showToast]);
+  }, [token, showToast]);
 
   useEffect(() => {
     loadUsers();
@@ -188,8 +193,42 @@ export function ManagerUsersPage({ token }) {
   };
 
   const handleResetPassword = async (userId, payload) => {
+    const target = users.find((u) => u.id === userId);
     const res = await api.resetUserPassword(token, userId, payload);
+    setUsers((prev) =>
+      prev.map((u) => (u.id === userId ? { ...u, must_change_password: true } : u)),
+    );
+    if (target) {
+      setCreatedCredentials({
+        name: target.name,
+        student_id: target.student_id,
+        email: target.email,
+        role: target.role,
+        password: payload.new_password,
+        isReset: true,
+      });
+      setCopiedCreds(false);
+    }
     showToast({ tone: 'emerald', text: res.message || 'Password updated successfully.' });
+  };
+
+  const handleToggleFreeze = async (targetUser) => {
+    setFreezingId(targetUser.id);
+    try {
+      const nextFrozen = !targetUser.canteen_frozen;
+      const updated = await api.updateManagedUser(token, targetUser.id, {
+        canteen_frozen: nextFrozen,
+      });
+      setUsers((prev) => prev.map((u) => (u.id === targetUser.id ? updated : u)));
+      showToast({
+        tone: nextFrozen ? 'amber' : 'emerald',
+        text: `${targetUser.name} is now ${nextFrozen ? 'Frozen (QR access blocked)' : 'Active'}.`,
+      });
+    } catch (err) {
+      showToast({ tone: 'rose', text: err.message || 'Could not update account status.' });
+    } finally {
+      setFreezingId(null);
+    }
   };
 
   const handleDeleteUser = async (userId) => {
@@ -198,16 +237,38 @@ export function ManagerUsersPage({ token }) {
     showToast({ tone: 'emerald', text: res.message || 'Account deleted.' });
   };
 
+  const roleCounts = useMemo(
+    () => ({
+      all: users.length,
+      student: users.filter((u) => u.role === 'student').length,
+      day_scholar: users.filter((u) => u.role === 'day_scholar').length,
+      manager: users.filter((u) => u.role === 'manager').length,
+    }),
+    [users],
+  );
+
+  const filterOptionsWithCounts = useMemo(
+    () =>
+      FILTER_OPTIONS.map((opt) => ({
+        value: opt.value,
+        label: `${opt.label} (${roleCounts[opt.value] ?? 0})`,
+        mobileLabel: `${opt.mobileLabel} (${roleCounts[opt.value] ?? 0})`,
+      })),
+    [roleCounts],
+  );
+
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return users;
-    return users.filter(
-      (u) =>
+    return users.filter((u) => {
+      if (roleFilter !== 'all' && u.role !== roleFilter) return false;
+      if (!q) return true;
+      return (
         u.name.toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
-        (u.student_id || '').toLowerCase().includes(q),
-    );
-  }, [users, search]);
+        (u.student_id || '').toLowerCase().includes(q)
+      );
+    });
+  }, [users, roleFilter, search]);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
@@ -529,7 +590,7 @@ export function ManagerUsersPage({ token }) {
             nowrap
             value={roleFilter}
             onChange={setRoleFilter}
-            options={FILTER_OPTIONS}
+            options={filterOptionsWithCounts}
           />
         </div>
         <div className="relative w-full sm:w-64">
@@ -633,18 +694,24 @@ export function ManagerUsersPage({ token }) {
           {/* Desktop Directory Table */}
           <div className="hidden overflow-x-auto xl:block">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-stone-200 bg-stone-50 text-xs uppercase tracking-wide text-stone-500">
+                <thead className="border-b border-stone-200 bg-stone-50 text-xs uppercase tracking-wide text-stone-500">
                 <tr>
                   <th className="px-4 py-3">Student ID</th>
                   <th className="px-4 py-3">Name &amp; Email</th>
                   <th className="px-4 py-3">Type</th>
                   <th className="px-4 py-3">Location / Bal.</th>
-                  <th className="hidden px-4 py-3 xl:table-cell">Created</th>
+                  <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
-                {filteredUsers.map((u) => (
+                {filteredUsers.map((u) => {
+                  const statusMeta = u.canteen_frozen
+                    ? { label: 'Frozen', cls: 'border-rose-200 bg-rose-50 text-rose-700' }
+                    : u.must_change_password
+                      ? { label: 'Reset Pending', cls: 'border-amber-200 bg-amber-50 text-amber-800' }
+                      : { label: 'Active', cls: 'border-emerald-200 bg-emerald-50 text-emerald-800' };
+                  return (
                   <tr key={u.id} className="hover:bg-stone-50/50">
                     <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-stone-800">
                       {u.student_id || `USR-${u.id}`}
@@ -666,7 +733,6 @@ export function ManagerUsersPage({ token }) {
                       {u.role === 'day_scholar' ? (
                         <span className="font-semibold text-emerald-800">
                           {formatRupeesFromPaise(u.canteen_balance_paise)}
-                          {u.canteen_frozen ? ' (Frozen)' : ''}
                         </span>
                       ) : u.hostel_block ? (
                         `${u.hostel_block}${u.room_no ? ` · ${u.room_no}` : ''}`
@@ -674,10 +740,12 @@ export function ManagerUsersPage({ token }) {
                         '—'
                       )}
                     </td>
-                    <td className="hidden whitespace-nowrap px-4 py-3 text-xs text-stone-500 xl:table-cell">
-                      {formatTimestamp(u.created_at)}
+                    <td className="whitespace-nowrap px-4 py-3">
+                      <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusMeta.cls}`}>
+                        {statusMeta.label}
+                      </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right">
+                    <td className="relative whitespace-nowrap px-4 py-3 text-right">
                       {u.role !== 'manager' ? (
                         <div className="inline-flex items-center justify-end gap-1.5">
                           <button
@@ -700,13 +768,45 @@ export function ManagerUsersPage({ token }) {
                           </button>
                           <button
                             type="button"
-                            onClick={() => setDeletingUser(u)}
-                            aria-label={`Delete account for ${u.name}`}
-                            title={`Delete ${u.name}`}
-                            className={`inline-flex h-[34px] w-[34px] items-center justify-center ${SEMANTIC_RED_BTN_CLS}`}
+                            disabled={freezingId === u.id}
+                            onClick={() => handleToggleFreeze(u)}
+                            aria-label={u.canteen_frozen ? `Unfreeze ${u.name}` : `Freeze ${u.name}`}
+                            title={u.canteen_frozen ? 'Unfreeze account' : 'Freeze account'}
+                            className={`inline-flex min-h-[34px] items-center gap-1 px-2.5 text-xs font-semibold ${
+                              u.canteen_frozen ? SEMANTIC_GREEN_BTN_CLS : GLASS_NEUTRAL_BTN_CLS
+                            }`}
                           >
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <Snowflake className="h-3.5 w-3.5" aria-hidden="true" />
+                            {u.canteen_frozen ? 'Unfreeze' : 'Freeze'}
                           </button>
+                          <div className="relative">
+                            <button
+                              type="button"
+                              aria-label={`More actions for ${u.name}`}
+                              aria-expanded={openMenuUserId === u.id}
+                              onClick={() =>
+                                setOpenMenuUserId((cur) => (cur === u.id ? null : u.id))
+                              }
+                              className={`inline-flex h-[34px] w-[34px] items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
+                            >
+                              <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                            {openMenuUserId === u.id && (
+                              <div className="absolute right-0 z-30 mt-1 w-40 rounded-xl border border-stone-200 bg-white p-1.5 shadow-lg">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuUserId(null);
+                                    setDeletingUser(u);
+                                  }}
+                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                  Delete Account
+                                </button>
+                              </div>
+                            )}
+                          </div>
                         </div>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-stone-50 px-2.5 py-1 text-[11px] font-medium text-stone-500">
@@ -716,7 +816,8 @@ export function ManagerUsersPage({ token }) {
                       )}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

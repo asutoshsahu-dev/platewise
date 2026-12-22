@@ -148,6 +148,8 @@ export function CounterScanner({ token, initialMealId }) {
   const [canteenAmount, setCanteenAmount] = useState('60');
   const [canteenNote, setCanteenNote] = useState('');
   const [canteenLedger, setCanteenLedger] = useState([]);
+  const [recentScans, setRecentScans] = useState([]);
+  const [sessionCounts, setSessionCounts] = useState({ scanned: 0, total: 0 });
 
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraStarting, setCameraStarting] = useState(false);
@@ -201,6 +203,37 @@ export function CounterScanner({ token, initialMealId }) {
     }
   }, [token]);
 
+  const loadSessionCounts = useCallback(
+    async (targetMealId) => {
+      if (!targetMealId) return;
+      try {
+        const prep = await api.getPrepSummary(token, Number(targetMealId));
+        if (mountedRef.current) {
+          setSessionCounts({
+            scanned: Number(prep.checked_in_count || 0),
+            total: Number(prep.confirmed_plates_to_prepare ?? prep.plates_to_cook ?? 0),
+          });
+        }
+      } catch {
+        // Non-critical live counter.
+      }
+    },
+    [token],
+  );
+
+  const pushRecentScan = useCallback((entry) => {
+    setRecentScans((prev) =>
+      [
+        {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          ts: new Date().toISOString(),
+          ...entry,
+        },
+        ...prev,
+      ].slice(0, 8),
+    );
+  }, []);
+
   useEffect(() => {
     const onOnline = () => setIsReconnecting(false);
     const onOffline = () => setIsReconnecting(true);
@@ -237,8 +270,10 @@ export function CounterScanner({ token, initialMealId }) {
   useEffect(() => {
     if (scanMode === 'canteen') {
       void loadCanteenLedger();
+    } else if (mealId) {
+      void loadSessionCounts(mealId);
     }
-  }, [scanMode, loadCanteenLedger]);
+  }, [scanMode, mealId, loadCanteenLedger, loadSessionCounts]);
 
   useEffect(() => {
     if (manualOpen) {
@@ -346,6 +381,12 @@ export function CounterScanner({ token, initialMealId }) {
             subject_student_id: res.owner_student_id || null,
             message: `${res.message} ${balText}.`,
           });
+          pushRecentScan({
+            name: res.owner_name || 'Day Scholar',
+            studentId: res.owner_student_id || '',
+            status: 'ok',
+            label: `-${formatRupeesWhole(paise)}`,
+          });
           setCanteenNote('');
           await loadCanteenLedger();
         } catch (err) {
@@ -357,6 +398,12 @@ export function CounterScanner({ token, initialMealId }) {
             : cleanScanMessage(err.message || 'Payment blocked');
           flashOverlay('err', isNetErr ? 'Reconnecting…' : 'Blocked', '', msg);
           setLastResult({ outcome: 'INVALID_QR', subject_name: null, subject_student_id: null, message: msg });
+          pushRecentScan({
+            name: cleaned.slice(0, 18),
+            studentId: '',
+            status: 'err',
+            label: isNetErr ? 'Offline' : 'Blocked',
+          });
         } finally {
           setVerifying(false);
           if (fromManual) {
@@ -378,6 +425,13 @@ export function CounterScanner({ token, initialMealId }) {
         if (res.outcome === 'VERIFIED') {
           playFeedback('ok');
           flashOverlay('ok', res.subject_name || 'Approved', res.subject_student_id || '', 'Plate Approved');
+          pushRecentScan({
+            name: res.subject_name || 'Student',
+            studentId: res.subject_student_id || '',
+            status: 'ok',
+            label: 'Verified',
+          });
+          void loadSessionCounts(mealIdRef.current);
         } else if (res.outcome === 'DUPLICATE_SCAN') {
           const hhmm = res.checked_in_at
             ? new Date(res.checked_in_at).toLocaleTimeString('en-IN', {
@@ -394,6 +448,12 @@ export function CounterScanner({ token, initialMealId }) {
             res.subject_student_id || '',
             hhmm ? `Already scanned at ${hhmm}` : cleanScanMessage(res.message),
           );
+          pushRecentScan({
+            name: res.subject_name || 'Student',
+            studentId: res.subject_student_id || '',
+            status: 'err',
+            label: 'Duplicate',
+          });
         } else {
           playFeedback('err');
           flashOverlay(
@@ -402,6 +462,12 @@ export function CounterScanner({ token, initialMealId }) {
             res.subject_student_id || '',
             res.subject_name || cleanScanMessage(res.message),
           );
+          pushRecentScan({
+            name: res.subject_name || cleaned.slice(0, 18),
+            studentId: res.subject_student_id || '',
+            status: 'err',
+            label: res.outcome === 'OPTED_OUT_BLOCK' ? 'Opted Out' : 'Blocked',
+          });
         }
         setLastResult(res);
       } catch (err) {
@@ -413,6 +479,12 @@ export function CounterScanner({ token, initialMealId }) {
           : cleanScanMessage(err.message || 'Invalid QR or pass code');
         flashOverlay('err', isNetErr ? 'Reconnecting…' : 'Not Verified', '', msg);
         setLastResult({ outcome: 'INVALID_QR', subject_name: null, subject_student_id: null, message: msg });
+        pushRecentScan({
+          name: cleaned.slice(0, 18),
+          studentId: '',
+          status: 'err',
+          label: isNetErr ? 'Offline' : 'Invalid',
+        });
       } finally {
         setVerifying(false);
         if (fromManual) {
@@ -420,7 +492,7 @@ export function CounterScanner({ token, initialMealId }) {
         }
       }
     },
-    [token, loadCanteenLedger, flashOverlay],
+    [token, loadCanteenLedger, loadSessionCounts, pushRecentScan, flashOverlay],
   );
 
   const handleDecodedValue = useCallback(
@@ -897,14 +969,27 @@ export function CounterScanner({ token, initialMealId }) {
                   <p className="max-w-xs text-xs leading-relaxed text-amber-200">{cameraError}</p>
                 )}
                 {!cameraStarting && (
-                  <button
-                    type="button"
-                    onClick={() => void startCamera()}
-                    className="pw-press mt-1 inline-flex min-h-[42px] items-center gap-2 rounded-full bg-emerald-600 px-6 text-sm font-semibold text-white shadow-sm hover:bg-emerald-500"
-                  >
-                    <Camera className="h-4 w-4" aria-hidden="true" />
-                    Tap to Start Camera
-                  </button>
+                  <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void startCamera()}
+                      className="pw-press inline-flex min-h-[42px] items-center gap-2 rounded-full bg-emerald-600 px-5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-500"
+                    >
+                      <Camera className="h-4 w-4" aria-hidden="true" />
+                      {cameraError ? 'Retry Camera' : 'Tap to Start Camera'}
+                    </button>
+                    {cameraError && (
+                      <button
+                        type="button"
+                        disabled={photoBusy}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="pw-press inline-flex min-h-[42px] items-center gap-2 rounded-full border border-white/25 bg-white/10 px-5 text-sm font-semibold text-white backdrop-blur-sm hover:bg-white/20 disabled:opacity-50"
+                      >
+                        <ImagePlus className="h-4 w-4" aria-hidden="true" />
+                        Upload Photo
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             )}
@@ -1019,6 +1104,53 @@ export function CounterScanner({ token, initialMealId }) {
               <p className="mt-1 text-xs leading-relaxed text-stone-500">
                 Point the camera at any QR code. Feedback clears automatically after 1.5 seconds.
               </p>
+            </section>
+          )}
+
+          {scanMode === 'hostel' && (
+            <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                  Recent Scans
+                </h2>
+                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-emerald-800">
+                  Scanned: {sessionCounts.scanned} / {sessionCounts.total}
+                </span>
+              </div>
+              {recentScans.length === 0 ? (
+                <p className="py-5 text-center text-xs text-stone-400">
+                  No scans recorded in this session yet.
+                </p>
+              ) : (
+                <ul className="pw-scrollbar mt-2 max-h-64 divide-y divide-stone-100 overflow-y-auto pr-1">
+                  {recentScans.map((sc) => (
+                    <li key={sc.id} className="flex items-center justify-between gap-2 py-2 text-xs">
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-stone-900">
+                          {sc.name}
+                          {sc.studentId ? (
+                            <span className="ml-1.5 font-mono text-[10px] font-medium text-stone-500">
+                              {sc.studentId}
+                            </span>
+                          ) : null}
+                        </p>
+                        <p className="text-[11px] tabular-nums text-stone-500">
+                          {formatTimestamp(sc.ts)}
+                        </p>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                          sc.status === 'ok'
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                            : 'border-rose-200 bg-rose-50 text-rose-700'
+                        }`}
+                      >
+                        {sc.label}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
           )}
 

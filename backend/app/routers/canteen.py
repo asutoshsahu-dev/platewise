@@ -8,13 +8,13 @@ from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..auth import hash_password, require_day_scholar, require_manager
 from ..database import ensure_utc, get_db, get_utc_now
-from ..models import CanteenSharedPass, CanteenTransaction, Notification, User
+from ..models import CanteenSharedPass, CanteenTransaction, CreditLedger, Notification, User
 from ..schemas import (
     CanteenFreezeRequest,
     CanteenPassOut,
@@ -135,7 +135,25 @@ def list_managed_users(
     if role != "all":
         stmt = stmt.where(User.role == role)
     users = db.execute(stmt).scalars().all()
-    return [UserOut.model_validate(u) for u in users]
+    if not users:
+        return []
+    user_ids = [u.id for u in users]
+    bal_rows = db.execute(
+        select(CreditLedger.user_id, func.coalesce(func.sum(CreditLedger.delta_paise), 0))
+        .where(CreditLedger.user_id.in_(user_ids))
+        .group_by(CreditLedger.user_id)
+    ).all()
+    bal_map = {int(uid): int(total) for uid, total in bal_rows}
+    results: list[UserOut] = []
+    for u in users:
+        out = UserOut.model_validate(u)
+        out.wallet_balance_paise = (
+            int(u.canteen_balance_paise or 0)
+            if u.role == "day_scholar"
+            else max(0, bal_map.get(u.id, 0))
+        )
+        results.append(out)
+    return results
 
 
 @router.post("/manager/users", response_model=UserOut, status_code=status.HTTP_201_CREATED)
@@ -259,6 +277,10 @@ def update_managed_user(
         target.phone = payload.phone
     if "diet_preference" in provided:
         target.diet_preference = payload.diet_preference
+    if "role" in provided and payload.role is not None:
+        target.role = payload.role
+    if "canteen_frozen" in provided and payload.canteen_frozen is not None:
+        target.canteen_frozen = bool(payload.canteen_frozen)
     if target.role == "student":
         if "hostel_block" in provided:
             target.hostel_block = payload.hostel_block
@@ -337,6 +359,24 @@ def delete_managed_user(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Manager accounts cannot be deleted.",
+        )
+
+    wallet_bal = int(
+        target.canteen_balance_paise or 0
+        if target.role == "day_scholar"
+        else db.execute(
+            select(func.coalesce(func.sum(CreditLedger.delta_paise), 0)).where(
+                CreditLedger.user_id == target.id
+            )
+        ).scalar_one()
+    )
+    if wallet_bal > 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"Cannot delete account with a positive wallet balance (₹{wallet_bal / 100:.2f}). "
+                "Freeze the account instead or settle the balance first."
+            ),
         )
 
     deleted_id = target.id

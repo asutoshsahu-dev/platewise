@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -6,13 +6,15 @@ import {
   Clock,
   Info,
   Lock,
+  Pencil,
   Plus,
   RefreshCw,
   Trash2,
   Trophy,
   Vote,
+  X,
 } from 'lucide-react';
-import { api } from '../api';
+import { api, isAbortError } from '../api';
 import { Collapsible } from '../components/Collapsible';
 import {
   GLASS_NEUTRAL_BTN_CLS,
@@ -26,12 +28,15 @@ import {
   SEMANTIC_GREEN_SUBMIT_CLS,
   SEMANTIC_RED_BTN_CLS,
 } from '../components/GlassControls';
+import { InlineErrorBanner } from '../components/InlineErrorBanner';
 import { MealSlotBadge } from '../components/MealCard';
+import { ModalShell } from '../components/ModalShell';
 import { PollsSkeleton } from '../components/Skeletons';
 import { useToast } from '../context/ToastContext';
 import {
   FALLBACK_STANDARD_SCHEDULES,
   addDaysToDateStr,
+  formatDietLabel,
   formatIstLiveClock,
   formatIstTime,
   formatIstTimeWindow,
@@ -48,76 +53,125 @@ const SLOT_CHIPS = [
   { value: 'dinner', label: 'Dinner' },
 ];
 
+const DIET_SELECT_OPTS = [
+  { value: '', label: 'Tag (optional)' },
+  { value: 'veg', label: 'Veg' },
+  { value: 'egg', label: 'Egg' },
+  { value: 'non_veg', label: 'Non-Veg' },
+  { value: 'veg_egg', label: 'Veg / Egg' },
+  { value: 'veg_non_veg', label: 'Veg / Non-Veg' },
+];
+
+function DietBadge({ tag }) {
+  if (!tag) return null;
+  const label = formatDietLabel(tag);
+  const cls =
+    tag === 'veg'
+      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+      : tag === 'egg' || tag === 'veg_egg'
+        ? 'border-amber-200 bg-amber-50 text-amber-800'
+        : 'border-rose-200 bg-rose-50 text-rose-700';
+  return (
+    <span className={`inline-flex shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${cls}`}>
+      {label}
+    </span>
+  );
+}
+
 export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange }) {
   const { showToast } = useToast();
   const isManager = user.role === 'manager';
-  const createFormRef = useRef(null);
   const [polls, setPolls] = useState([]);
   const [scope, setScope] = useState('today');
   const [schedules, setSchedules] = useState(FALLBACK_STANDARD_SCHEDULES);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [busyId, setBusyId] = useState(null);
   const [tieChoices, setTieChoices] = useState({});
   const clockOffsetRef = useRef(0);
   const prevBoundaryKeyRef = useRef('');
   const notifiedAutoClosedRef = useRef(new Set());
   const [nowMs, setNowMs] = useState(() => Date.now());
-
-  const tomorrowIst = getIstDateStr(1, nowMs);
-  const [form, setForm] = useState({
-    mealType: 'breakfast',
-    title: '',
-    options: ['', ''],
-  });
-  const [creating, setCreating] = useState(false);
   const [howItWorksOpen, setHowItWorksOpen] = useState(false);
-  const [appliedPollIds, setAppliedPollIds] = useState(() => new Set());
 
-  const loadPolls = useCallback(async () => {
-    try {
-      const [pollData, scheduleData, timeData] = await Promise.all([
-        api.getPolls(token, isManager ? scope : 'today'),
-        api.getStandardSchedules().catch(() => FALLBACK_STANDARD_SCHEDULES),
-        api.getServerTime().catch(() => null),
-      ]);
-      const serverIso = timeData?.now_utc || pollData[0]?.server_now || null;
-      if (serverIso) {
-        const serverMs = new Date(serverIso).getTime();
-        if (!Number.isNaN(serverMs)) {
-          clockOffsetRef.current = serverMs - Date.now();
-          setNowMs(serverMs);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [editingPoll, setEditingPoll] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [saving, setSaving] = useState(false);
+
+  const makeDefaultForm = useCallback(
+    () => ({
+      mealDate: getIstDateStr(1, Date.now() + clockOffsetRef.current),
+      mealType: 'snacks',
+      pollKind: 'slot',
+      isFlexSlot: false,
+      windowHours: '4',
+      autoApplyWinner: true,
+      title: '',
+      options: [
+        { label: '', diet_tag: 'veg' },
+        { label: '', diet_tag: 'veg' },
+      ],
+    }),
+    [],
+  );
+  const [form, setForm] = useState(makeDefaultForm);
+
+  const loadPolls = useCallback(
+    async (signal) => {
+      setLoadError('');
+      try {
+        const [pollData, scheduleData, timeData] = await Promise.all([
+          api.getPolls(token, isManager ? scope : 'all'),
+          api.getStandardSchedules().catch(() => FALLBACK_STANDARD_SCHEDULES),
+          api.getServerTime().catch(() => null),
+        ]);
+        if (signal?.aborted) return;
+        const serverIso = timeData?.now_utc || pollData[0]?.server_now || null;
+        if (serverIso) {
+          const serverMs = new Date(serverIso).getTime();
+          if (!Number.isNaN(serverMs)) {
+            clockOffsetRef.current = serverMs - Date.now();
+            setNowMs(serverMs);
+          }
         }
-      }
-      setPolls(pollData);
-      if (Array.isArray(scheduleData) && scheduleData.length === 4) {
-        setSchedules(scheduleData);
-      }
-      let newlyAutoClosed = false;
-      for (const p of pollData) {
-        if (p.auto_closed && !notifiedAutoClosedRef.current.has(p.id)) {
-          notifiedAutoClosedRef.current.add(p.id);
-          newlyAutoClosed = true;
+        setPolls(pollData);
+        if (Array.isArray(scheduleData) && scheduleData.length === 4) {
+          setSchedules(scheduleData);
         }
+        let newlyAutoClosed = false;
+        for (const p of pollData) {
+          if (p.auto_closed && !notifiedAutoClosedRef.current.has(p.id)) {
+            notifiedAutoClosedRef.current.add(p.id);
+            newlyAutoClosed = true;
+          }
+        }
+        if (newlyAutoClosed) onNotificationsChange?.();
+      } catch (err) {
+        if (isAbortError(err) || signal?.aborted) return;
+        const msg = err.message || 'Failed to load polls.';
+        setLoadError(msg);
+        showToast({ tone: 'rose', text: msg });
+      } finally {
+        if (!signal?.aborted) setLoading(false);
       }
-      if (newlyAutoClosed) onNotificationsChange?.();
-    } catch (err) {
-      showToast({ tone: 'rose', text: err.message || 'Failed to load polls.' });
-    } finally {
-      setLoading(false);
-    }
-  }, [token, isManager, scope, onNotificationsChange, showToast]);
+    },
+    [token, isManager, scope, onNotificationsChange, showToast],
+  );
 
   useEffect(() => {
-    loadPolls();
+    const controller = new AbortController();
+    loadPolls(controller.signal);
+    return () => controller.abort();
   }, [loadPolls]);
 
   useEffect(() => {
     const tick = setInterval(() => setNowMs(Date.now() + clockOffsetRef.current), 1000);
-    const sync = setInterval(() => loadPolls(), 30000);
+    const sync = setInterval(() => {
+      if (document.visibilityState === 'visible') loadPolls();
+    }, 30000);
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        loadPolls();
-      }
+      if (document.visibilityState === 'visible') loadPolls();
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
@@ -144,38 +198,91 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
     prevBoundaryKeyRef.current = boundaryKey;
   }, [nowMs, polls, loadPolls]);
 
-  const selectedSpec =
-    schedules.find((s) => s.meal_type === form.mealType) || FALLBACK_STANDARD_SCHEDULES[0];
-  const selectedMealDate = tomorrowIst;
-  const selectedOpenIso = `${addDaysToDateStr(selectedMealDate, selectedSpec.poll_open_day_offset)}T${selectedSpec.poll_open_time}:00+05:30`;
-  const selectedCloseIso = `${addDaysToDateStr(selectedMealDate, selectedSpec.poll_close_day_offset)}T${selectedSpec.poll_close_time}:00+05:30`;
-  const selectedWindowClosed = new Date(selectedCloseIso).getTime() <= nowMs;
+  const sortedPolls = useMemo(() => {
+    const list = [...polls];
+    list.sort((a, b) => {
+      const aClosed = a.status === 'closed' || new Date(a.closes_at).getTime() <= nowMs;
+      const bClosed = b.status === 'closed' || new Date(b.closes_at).getTime() <= nowMs;
+      if (aClosed !== bClosed) return aClosed ? 1 : -1;
+      return new Date(b.opens_at).getTime() - new Date(a.opens_at).getTime();
+    });
+    return list;
+  }, [polls, nowMs]);
 
-  const handleCreatePoll = async (event) => {
+  const openCreateModal = () => {
+    setEditingPoll(null);
+    setForm(makeDefaultForm());
+    setCreateOpen(true);
+  };
+
+  const openEditModal = (poll) => {
+    setEditingPoll(poll);
+    setForm({
+      mealDate: poll.meal_date,
+      mealType: poll.meal_type,
+      pollKind: poll.poll_kind || 'slot',
+      isFlexSlot: Boolean(poll.is_flex_slot),
+      windowHours: String(Math.round(Number(poll.duration_hours || 4))),
+      autoApplyWinner: Boolean(poll.auto_apply_winner),
+      title: poll.title,
+      options: poll.options.map((o) => ({ label: o.label, diet_tag: o.diet_tag || '' })),
+    });
+    setCreateOpen(true);
+  };
+
+  const handleSavePoll = async (event) => {
     event.preventDefault();
-    const cleanedOptions = form.options.map((o) => o.trim()).filter(Boolean);
+    const cleanedOptions = form.options
+      .map((o) => ({ label: o.label.trim(), diet_tag: o.diet_tag || null }))
+      .filter((o) => o.label);
     if (cleanedOptions.length < 2) {
       showToast({ tone: 'rose', text: 'Add at least 2 distinct options.' });
       return;
     }
-    setCreating(true);
+
+    setSaving(true);
     try {
-      await api.createPoll(token, {
-        meal_date: selectedMealDate,
-        meal_type: form.mealType,
-        title: form.title.trim(),
-        opens_at: new Date(selectedOpenIso).toISOString(),
-        closes_at: new Date(selectedCloseIso).toISOString(),
-        options: cleanedOptions,
-      });
-      setForm((prev) => ({ ...prev, title: '', options: ['', ''] }));
-      showToast({ tone: 'emerald', text: 'Poll published! Students notified.' });
+      if (editingPoll) {
+        await api.updatePoll(token, editingPoll.id, {
+          title: form.title.trim(),
+          auto_apply_winner: form.autoApplyWinner,
+          ...(editingPoll.total_votes === 0 ? { options: cleanedOptions } : {}),
+        });
+        showToast({ tone: 'emerald', text: 'Poll updated.' });
+      } else {
+        const selectedSpec =
+          schedules.find((s) => s.meal_type === form.mealType) || FALLBACK_STANDARD_SCHEDULES[0];
+        const tomorrowIst = getIstDateStr(1, nowMs);
+        const useFlex =
+          form.isFlexSlot || form.pollKind === 'weekly_swap' || form.mealDate !== tomorrowIst;
+        const stdOpenIso = `${addDaysToDateStr(form.mealDate, selectedSpec.poll_open_day_offset)}T${selectedSpec.poll_open_time}:00+05:30`;
+        const stdCloseIso = `${addDaysToDateStr(form.mealDate, selectedSpec.poll_close_day_offset)}T${selectedSpec.poll_close_time}:00+05:30`;
+
+        await api.createPoll(token, {
+          meal_date: form.mealDate,
+          meal_type: form.mealType,
+          title: form.title.trim(),
+          poll_kind: form.pollKind,
+          is_flex_slot: useFlex,
+          auto_apply_winner: form.autoApplyWinner,
+          opens_at: useFlex
+            ? new Date(nowMs).toISOString()
+            : new Date(stdOpenIso).toISOString(),
+          closes_at: useFlex
+            ? new Date(nowMs + Number(form.windowHours || 24) * 3600000).toISOString()
+            : new Date(stdCloseIso).toISOString(),
+          options: cleanedOptions,
+        });
+        showToast({ tone: 'emerald', text: 'Poll published! Students notified.' });
+      }
+      setCreateOpen(false);
+      setEditingPoll(null);
       await loadPolls();
       onNotificationsChange?.();
     } catch (err) {
-      showToast({ tone: 'rose', text: err.message || 'Could not create poll.' });
+      showToast({ tone: 'rose', text: err.message || 'Could not save poll.' });
     } finally {
-      setCreating(false);
+      setSaving(false);
     }
   };
 
@@ -192,14 +299,14 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
     }
   };
 
-  const handleClosePoll = async (poll) => {
+  const handleClosePoll = async (poll, explicitOptionId = null) => {
     setBusyId(poll.id);
     try {
-      const picked = tieChoices[poll.id] ? Number(tieChoices[poll.id]) : null;
+      const picked =
+        explicitOptionId ?? (tieChoices[poll.id] ? Number(tieChoices[poll.id]) : null);
       const updated = await api.closePoll(token, poll.id, picked);
       setPolls((prev) => prev.map((p) => (p.id === poll.id ? updated : p)));
-      setAppliedPollIds((prev) => new Set(prev).add(poll.id));
-      showToast({ tone: 'emerald', text: `Winner applied: ${updated.winning_label}.` });
+      showToast({ tone: 'emerald', text: `Closed & applied: ${updated.winning_label}.` });
       onNotificationsChange?.();
     } catch (err) {
       showToast({ tone: 'rose', text: err.message || 'Could not close poll.' });
@@ -212,8 +319,10 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
     setBusyId(poll.id);
     try {
       const res = await api.applyPollWinner(token, poll.id);
-      setAppliedPollIds((prev) => new Set(prev).add(poll.id));
-      showToast({ tone: 'emerald', text: res.message || 'Winner applied to Menu Schedule.' });
+      setPolls((prev) =>
+        prev.map((p) => (p.id === poll.id ? { ...p, applied_to_menu: true } : p)),
+      );
+      showToast({ tone: 'emerald', text: res.message || 'Applied to Menu Schedule.' });
     } catch (err) {
       showToast({ tone: 'rose', text: err.message || 'Could not apply winner to menu.' });
     } finally {
@@ -221,18 +330,28 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
     }
   };
 
-  const updateOption = (index, value) => {
-    setForm((prev) => ({
-      ...prev,
-      options: prev.options.map((item, idx) => (idx === index ? value : item)),
-    }));
+  const handleDeletePoll = async () => {
+    if (!deleteTarget) return;
+    setBusyId(deleteTarget.id);
+    try {
+      await api.deletePoll(token, deleteTarget.id);
+      setPolls((prev) => prev.filter((p) => p.id !== deleteTarget.id));
+      showToast({ tone: 'stone', text: 'Poll deleted.' });
+      setDeleteTarget(null);
+    } catch (err) {
+      showToast({ tone: 'rose', text: err.message || 'Could not delete poll.' });
+    } finally {
+      setBusyId(null);
+    }
   };
 
-  const hasOpenPoll = polls.some(
+  const hasOpenPoll = sortedPolls.some(
     (p) =>
       p.status !== 'closed' &&
       formatPollCountdown(p.opens_at, p.closes_at, nowMs).state === 'open',
   );
+  const tomorrowIst = getIstDateStr(1, nowMs);
+  const maxFlexDate = getIstDateStr(7, nowMs);
 
   return (
     <div
@@ -244,49 +363,33 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
             Dish Choice Polls
           </h1>
           <p className="mt-1 text-sm text-stone-600">
-            {hasOpenPoll
-              ? 'Voting is live · Closes at 10:00 PM IST'
-              : "Pick tomorrow's menu · Voting opens nightly, 6:00 PM – 10:00 PM IST"}
+            {isManager
+              ? hasOpenPoll
+                ? 'Voting is live · Nightly polls run 6:00–10:00 PM IST'
+                : 'Schedule nightly polls or 24–48h Flex Slots up to 7 days ahead.'
+              : "2–3 special slots each week are decided by student votes. Winning dishes automatically appear on the menu."}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-full border border-stone-200/80 bg-white/80 px-3 text-xs font-semibold tabular-nums text-stone-700 backdrop-blur-md">
+          <span className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-full border border-stone-200 bg-white px-3 text-xs font-semibold tabular-nums text-stone-700">
             <Clock className="h-3.5 w-3.5 text-stone-500" aria-hidden="true" />
             {formatIstLiveClock(nowMs)}
           </span>
           <button
             type="button"
-            onClick={loadPolls}
+            onClick={() => loadPolls()}
             aria-label="Refresh polls"
             className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
           </button>
           <InfoModal
-            label="Schedule & Rules"
+            label="Rules"
             title="Meal Schedule & Poll Rules (IST)"
-            subtitle="Polls open 6:00–10:00 PM IST, one day before."
+            subtitle="Nightly polls open 6:00–10:00 PM IST; Flex Slots up to 7 days ahead."
           >
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="rounded-2xl border border-stone-200 bg-stone-50 p-5 text-xs text-stone-700">
-                <p className="font-bold uppercase tracking-wider text-stone-900">
-                  Eating / Skipping · 4 Days Open
-                </p>
-                <p className="mt-1.5 leading-relaxed">
-                  Open for today + next 3 days until cutoff.
-                </p>
-              </div>
-              <div className="rounded-2xl border border-stone-200 bg-stone-50 p-5 text-xs text-stone-700">
-                <p className="font-bold uppercase tracking-wider text-stone-900">
-                  Dish Polls · Eating Students Only
-                </p>
-                <p className="mt-1.5 leading-relaxed">
-                  6–10 PM IST. Skipping removes any open vote.
-                </p>
-              </div>
-            </div>
-            <div className="mt-4 overflow-x-auto rounded-2xl border border-stone-200">
+            <div className="overflow-x-auto rounded-2xl border border-stone-200">
               <table className="w-full min-w-[460px] text-left text-xs">
                 <thead className="border-b border-stone-100 bg-stone-50 text-[11px] uppercase tracking-wider text-stone-500">
                   <tr>
@@ -297,7 +400,7 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                 </thead>
                 <tbody className="divide-y divide-stone-100 text-stone-700">
                   {schedules.map((s) => (
-                    <tr key={s.meal_type} className="group transition-colors hover:bg-stone-50/70">
+                    <tr key={s.meal_type}>
                       <td className="px-4 py-2.5">
                         <MealSlotBadge mealType={s.meal_type} />
                       </td>
@@ -311,11 +414,23 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
               </table>
             </div>
           </InfoModal>
+          {isManager && (
+            <button
+              type="button"
+              onClick={openCreateModal}
+              className={`inline-flex min-h-[40px] items-center gap-1.5 px-4 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Create Poll
+            </button>
+          )}
         </div>
       </div>
 
+      <InlineErrorBanner message={loadError} onRetry={() => loadPolls()} className="mt-4" />
+
       {isManager && (
-        <div className="mt-5">
+        <div className="mt-4">
           <GlassSegmented
             ariaLabel="Filter polls"
             value={scope}
@@ -323,13 +438,12 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
             size="sm"
             options={[
               { value: 'today', label: "Tonight's Polls" },
-              { value: 'all', label: 'All History' },
+              { value: 'all', label: 'All Polls' },
             ]}
           />
         </div>
       )}
 
-      {/* Subtle How it works guide strip */}
       <div className="mt-4 overflow-hidden rounded-2xl border border-stone-200/80 bg-white">
         <button
           type="button"
@@ -339,7 +453,7 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
         >
           <span className="flex items-center gap-2">
             <Info className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
-            How voting works — 6:00 PM to 10:00 PM IST nightly
+            How voting works — IST windows & winner sync
           </span>
           <ChevronDown
             className={`h-4 w-4 text-stone-400 transition-transform duration-200 ${howItWorksOpen ? 'rotate-180' : ''}`}
@@ -349,43 +463,40 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
         <Collapsible open={howItWorksOpen}>
           <div className="grid grid-cols-1 gap-2 border-t border-stone-100 px-4 py-3 text-xs text-stone-600 sm:grid-cols-3">
             <p>
-              <strong className="text-stone-800">1. Vote live:</strong> Open 6:00 PM – 10:00 PM IST for tomorrow&apos;s meals.
+              <strong className="text-stone-800">1. Vote live:</strong> Nightly polls run 6:00–10:00 PM IST; Flex Slots run 24–48h.
             </p>
             <p>
               <strong className="text-stone-800">2. Eating only:</strong> Skipping a meal removes your vote from open polls.
             </p>
             <p>
-              <strong className="text-stone-800">3. Auto-winner:</strong> Top dish becomes the menu at 10:00 PM (ties decided by manager).
+              <strong className="text-stone-800">3. Ties & fallback:</strong> Ties wait for manager pick; zero-vote polls keep the default menu.
             </p>
           </div>
         </Collapsible>
       </div>
 
-      {/* Primary Poll Cards placed right at the top above the fold */}
       {loading ? (
         <PollsSkeleton />
-      ) : polls.length === 0 ? (
+      ) : sortedPolls.length === 0 ? (
         <div className="animate-fade-in-up mt-6 rounded-2xl border border-stone-200 bg-white p-8 text-center sm:p-10">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-stone-200 bg-stone-50 text-stone-500">
             <Vote className="h-6 w-6" aria-hidden="true" />
           </div>
           <h2 className="pw-heading mt-3 text-base font-bold text-stone-900">
-            No polls published for tonight yet
+            No polls published yet
           </h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-stone-600">
-            Dish polls for tomorrow&apos;s meals open nightly from{' '}
-            <strong className="text-stone-800">6:00 PM – 10:00 PM IST</strong> for students marked
-            Eating.
+            Create a nightly dish poll or a weekly Flex Slot poll for students marked Eating.
           </p>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
             {isManager ? (
               <button
                 type="button"
-                onClick={() => createFormRef.current?.scrollIntoView({ behavior: 'smooth' })}
+                onClick={openCreateModal}
                 className={`inline-flex min-h-[40px] items-center gap-1.5 px-4 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
-                Create Tomorrow&apos;s Poll
+                Create Poll
               </button>
             ) : onNavigateMeals ? (
               <button
@@ -399,8 +510,8 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
           </div>
         </div>
       ) : (
-        <div key={scope} className="animate-fade-in-up mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 md:gap-6">
-          {polls.map((poll) => {
+        <div key={scope} className="animate-fade-in-up mt-6 grid grid-cols-1 gap-5 md:grid-cols-2">
+          {sortedPolls.map((poll) => {
             const countdown = formatPollCountdown(poll.opens_at, poll.closes_at, nowMs);
             const isFinalized = poll.status === 'closed';
             const isUpcoming = !isFinalized && countdown.state === 'upcoming';
@@ -433,30 +544,45 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                 ? poll.options.find((o) => o.id === poll.winning_option_id) ||
                   poll.options.find((o) => o.is_winner)
                 : null;
+            const isApplied = Boolean(poll.applied_to_menu);
+            const endedText = poll.closed_early
+              ? 'Closed Early'
+              : `Ended · ${formatIstTime(poll.closes_at)} IST`;
 
             return (
               <article
                 key={poll.id}
-                className={`flex h-full flex-col rounded-2xl border p-4 shadow-xs transition-colors sm:p-6 ${
+                className={`flex h-full flex-col rounded-2xl border p-4 shadow-xs transition-colors sm:p-5 ${
                   isClosedOrFinalized
                     ? 'border-stone-200/80 bg-stone-50/75 opacity-95'
                     : 'border-stone-200 bg-white'
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex min-w-0 shrink items-center gap-1">
+                  <div className="flex min-w-0 shrink items-center gap-1.5">
                     <MealSlotBadge mealType={poll.meal_type} muted={isClosedOrFinalized} compact />
                     <span
-                      className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide backdrop-blur-sm ${
+                      className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
                         isClosedOrFinalized
                           ? SEMANTIC_EXPIRED_CLS
                           : isUpcoming
-                            ? 'border-stone-200/70 bg-stone-900/[0.04] text-stone-600'
+                            ? 'border-stone-200 bg-stone-100 text-stone-600'
                             : 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
                       }`}
                     >
-                      {isClosedOrFinalized ? 'Closed' : isUpcoming ? 'Upcoming' : 'Open'}
+                      {poll.closed_early
+                        ? 'Closed Early'
+                        : isClosedOrFinalized
+                          ? 'Closed'
+                          : isUpcoming
+                            ? 'Upcoming'
+                            : 'Open'}
                     </span>
+                    {poll.poll_kind === 'weekly_swap' && (
+                      <span className="rounded-full border border-stone-200 bg-stone-100 px-2 py-0.5 text-[10px] font-semibold text-stone-600">
+                        Swap
+                      </span>
+                    )}
                   </div>
 
                   {isFinalized ? (
@@ -464,11 +590,11 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                       className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold ${SEMANTIC_EXPIRED_CLS}`}
                     >
                       <Lock className="h-3 w-3" aria-hidden="true" />
-                      {poll.auto_closed ? 'Auto-approved' : 'Finalized'}
+                      {poll.closed_early ? 'Closed Early' : poll.auto_closed ? 'Auto-Closed' : 'Finalized'}
                     </span>
                   ) : isTieClosed ? (
-                    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-amber-500/25 bg-amber-500/[0.09] px-2 py-0.5 text-[10px] font-semibold text-amber-800 backdrop-blur-sm">
-                      Tie · Manager Pick
+                    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-amber-500/30 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                      Tie — Manager Pick Needed
                     </span>
                   ) : isClosedTime ? (
                     <span
@@ -481,8 +607,8 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                     <span
                       className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide tabular-nums ${
                         isUpcoming
-                          ? 'border-stone-200/70 bg-stone-900/[0.04] text-stone-600'
-                          : 'border-amber-500/25 bg-amber-500/12 text-amber-800'
+                          ? 'border-stone-200 bg-stone-100 text-stone-600'
+                          : 'border-amber-500/25 bg-amber-50 text-amber-800'
                       }`}
                     >
                       <Clock className="h-3 w-3" aria-hidden="true" />
@@ -505,7 +631,6 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                   {poll.total_votes === 1 ? 'vote' : 'votes'}
                 </p>
 
-                {/* Explicit Poll Timing Bar */}
                 <div className="mt-2.5 rounded-xl border border-stone-200/70 bg-stone-50/80 px-3 py-2">
                   <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-medium tabular-nums">
                     <span
@@ -518,7 +643,7 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                       }
                     >
                       {isClosedOrFinalized
-                        ? `Ended · ${formatIstTime(poll.closes_at)} IST`
+                        ? endedText
                         : isUpcoming
                           ? `Opens at ${formatIstTime(poll.opens_at)} IST`
                           : `${countdown.label} · Ends ${formatIstTime(poll.closes_at)} IST`}
@@ -543,78 +668,63 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                   </div>
                 </div>
 
-                {winningOption && (
-                  <div className="mt-3 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/12 px-3 py-2 text-xs font-semibold text-emerald-900">
-                    <Trophy className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
-                    <span className="min-w-0 truncate">
-                      Winning Dish: <strong className="font-bold">{winningOption.label}</strong>
-                    </span>
-                  </div>
-                )}
-
                 {isSkipping && !isClosedOrFinalized && (
-                  <p className="mt-3 flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50/70 px-3 py-2 text-xs font-medium text-rose-800">
+                  <p className="mt-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-2 text-xs font-medium text-rose-800">
                     <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>Marked Skipping — switch back to Eating to vote.</span>
                   </p>
                 )}
 
                 {isZeroVoteClosed && (
-                  <p
-                    className={`mt-3 inline-flex items-center gap-1.5 rounded-2xl px-3 py-2 text-xs font-semibold ${SEMANTIC_EXPIRED_CLS}`}
-                  >
+                  <p className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-100 px-3 py-2 text-xs font-medium text-stone-600">
                     <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    No votes · Default menu kept
+                    No votes · Default dish kept ({poll.options[0]?.label || 'Base menu'})
                   </p>
                 )}
 
                 {isTieClosed && (
-                  <p className="mt-3 inline-flex items-center gap-1.5 rounded-2xl border border-amber-500/25 bg-amber-500/[0.09] px-3 py-2 text-xs font-semibold text-amber-800 backdrop-blur-sm">
+                  <p className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
                     <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    Tie · Manager Pick — top dishes tied at {maxVotes}{' '}
-                    {maxVotes === 1 ? 'vote' : 'votes'} each.
+                    Tie — Manager Pick Needed ({maxVotes} {maxVotes === 1 ? 'vote' : 'votes'} each)
                   </p>
                 )}
 
-                <div className="mt-4 flex-1 space-y-2">
+                {/* Options List — redundant Winning Dish banner removed, green option bar is the sole winner highlight */}
+                <div className="mt-3.5 flex-1 space-y-2">
                   {poll.options.map((opt) => {
                     const isMine = poll.my_option_id === opt.id;
                     const isLeader = maxVotes > 0 && opt.votes === maxVotes;
-                    const isClearWinner = isFinalized && opt.is_winner && !isZeroVotes;
-                    const isManualZeroWinner = isFinalized && opt.is_winner && isZeroVotes;
+                    const isClearWinner = isFinalized && opt.is_winner;
                     const isTiedTop = isTieClosed && topOptionIds.has(opt.id);
-                    const isMutedClosedOption =
-                      isClosedOrFinalized && !isClearWinner && !isManualZeroWinner && !isTiedTop;
+                    const isMutedClosedOption = isClosedOrFinalized && !isClearWinner && !isTiedTop;
                     const pct = Math.max(0, Math.min(100, Number(opt.percentage || 0)));
                     const statText = `${formatVotePct(opt.percentage)}% · ${opt.votes} ${
                       opt.votes === 1 ? 'vote' : 'votes'
                     }`;
 
-                    const optionSurfaceCls = isClosedOrFinalized
+                    const surfaceCls = isClosedOrFinalized
                       ? isClearWinner
-                        ? 'border-emerald-500/35 bg-emerald-500/[0.08] cursor-not-allowed'
-                        : isManualZeroWinner
-                          ? 'border-emerald-500/25 bg-emerald-500/[0.05] cursor-not-allowed'
-                          : isTiedTop
-                            ? 'border-amber-500/30 bg-amber-500/[0.08] cursor-not-allowed'
-                            : 'border-stone-200/80 bg-stone-900/[0.05] text-stone-400 cursor-not-allowed opacity-60'
-                      : isUpcoming || isSkipping
-                        ? 'border-stone-200/80 bg-stone-900/[0.05] text-stone-400 cursor-not-allowed'
-                        : isMine
-                          ? 'min-h-[46px] border-emerald-500/40 bg-emerald-50/40 hover:bg-emerald-50/70 active:scale-[0.985]'
-                          : 'min-h-[46px] border-stone-200/80 bg-white/85 hover:border-emerald-500/35 hover:bg-emerald-50/40 active:scale-[0.985]';
-
-                    const barFillCls = isClosedOrFinalized
-                      ? isClearWinner || isManualZeroWinner
-                        ? 'bg-emerald-500/18'
+                        ? 'border-emerald-500/40 bg-emerald-50/70 cursor-default'
                         : isTiedTop
-                          ? 'bg-amber-500/15'
-                          : 'bg-stone-900/[0.06]'
+                          ? 'border-amber-400 bg-amber-50/70 cursor-default'
+                          : 'border-stone-200/80 bg-stone-100/70 text-stone-400 cursor-default opacity-65'
                       : isUpcoming || isSkipping
-                        ? 'bg-stone-900/[0.05]'
+                        ? 'border-stone-200/80 bg-stone-100/70 text-stone-400 cursor-not-allowed'
+                        : isMine
+                          ? 'min-h-[46px] border-emerald-500/40 bg-emerald-50/40 hover:bg-emerald-50/70'
+                          : 'min-h-[46px] border-stone-200 bg-white hover:border-emerald-400 hover:bg-emerald-50/35';
+
+                    const barCls = isClosedOrFinalized
+                      ? isClearWinner
+                        ? 'bg-emerald-500/20'
+                        : isTiedTop
+                          ? 'bg-amber-500/18'
+                          : 'bg-stone-300/35'
+                      : isUpcoming || isSkipping
+                        ? 'bg-stone-200/40'
                         : isLeader
                           ? 'bg-emerald-500/15'
-                          : 'bg-stone-900/[0.04]';
+                          : 'bg-stone-200/45';
 
                     return (
                       <button
@@ -622,21 +732,19 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                         type="button"
                         disabled={votingDisabled}
                         onClick={() => !isManager && handleVote(poll.id, opt.id)}
-                        className={`relative w-full overflow-hidden rounded-2xl border p-3 text-left transition-[transform,border-color,background-color,color] duration-150 ${optionSurfaceCls} ${
-                          isManager && !isClosedOrFinalized ? 'cursor-not-allowed' : ''
-                        }`}
+                        className={`relative w-full overflow-hidden rounded-xl border p-3 text-left transition-colors ${surfaceCls}`}
                       >
                         <div
                           aria-hidden="true"
-                          className={`pw-bar-fill absolute inset-0 ${barFillCls}`}
+                          className={`pw-bar-fill absolute inset-0 ${barCls}`}
                           style={{ transform: `translate3d(-${100 - pct}%, 0, 0)` }}
                         />
                         <div className="relative flex flex-col gap-1.5">
                           <div className="flex items-start justify-between gap-2">
                             <span
-                              className={`flex min-w-0 items-center gap-1.5 text-sm ${
-                                isClearWinner || isManualZeroWinner
-                                  ? 'font-semibold text-stone-900'
+                              className={`flex min-w-0 flex-wrap items-center gap-1.5 text-sm ${
+                                isClearWinner
+                                  ? 'font-semibold text-emerald-950'
                                   : isTiedTop
                                     ? 'font-semibold text-amber-950'
                                     : isMutedClosedOption || isUpcoming || isSkipping
@@ -645,16 +753,14 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                               }`}
                             >
                               {isMine && !isClosedOrFinalized && (
-                                <CheckCircle2
-                                  className="pw-badge-pop h-4 w-4 shrink-0 text-emerald-600"
-                                  aria-hidden="true"
-                                />
+                                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
                               )}
                               <span className="min-w-0">{opt.label}</span>
+                              <DietBadge tag={opt.diet_tag} />
                             </span>
                             <span
                               className={`shrink-0 whitespace-nowrap text-xs tabular-nums ${
-                                isClearWinner || isManualZeroWinner
+                                isClearWinner
                                   ? 'font-bold text-emerald-800'
                                   : isTiedTop
                                     ? 'font-semibold text-amber-800'
@@ -667,53 +773,30 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                             </span>
                           </div>
 
-                          {(isClearWinner ||
-                            isManualZeroWinner ||
-                            isTiedTop ||
-                            isMine ||
-                            (!isClosedOrFinalized && isLeader) ||
-                            (isClosedTime && !isTieClosed && !isZeroVotes && isLeader)) && (
+                          {(isClearWinner || isTiedTop || isMine || (!isClosedOrFinalized && isLeader)) && (
                             <div className="flex flex-wrap items-center gap-1.5">
                               {isClearWinner && (
-                                <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 backdrop-blur-sm">
+                                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
                                   <Trophy className="h-3 w-3" aria-hidden="true" />
-                                  Winner · Selected for Menu
-                                </span>
-                              )}
-                              {isManualZeroWinner && (
-                                <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 backdrop-blur-sm">
-                                  <Trophy className="h-3 w-3" aria-hidden="true" />
-                                  Manager Pick · Selected for Menu
+                                  {isApplied ? 'Applied to Menu ✓' : 'Winning Dish'}
                                 </span>
                               )}
                               {isTiedTop && (
-                                <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full border border-amber-500/25 bg-amber-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 backdrop-blur-sm">
+                                <span className="rounded-full border border-amber-400 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
                                   Tie · Manager Pick
                                 </span>
                               )}
-                              {isClosedTime && !isTieClosed && !isZeroVotes && isLeader && (
-                                <span
-                                  className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold ${SEMANTIC_EXPIRED_CLS}`}
-                                >
-                                  Finalizing
-                                </span>
-                              )}
                               {!isClosedOrFinalized && isLeader && (
-                                <span className="shrink-0 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                                <span className="rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
                                   Leading
                                 </span>
                               )}
-                              {!isClosedOrFinalized && isMine && (
-                                <span className="pw-badge-pop shrink-0 whitespace-nowrap rounded-full border border-emerald-600 bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white">
-                                  Your vote
-                                </span>
-                              )}
-                              {isClosedOrFinalized && isMine && (
+                              {isMine && (
                                 <span
-                                  className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                                    isClearWinner
-                                      ? 'border border-emerald-500/20 bg-emerald-500/10 text-emerald-800'
-                                      : SEMANTIC_EXPIRED_CLS
+                                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                    isClosedOrFinalized
+                                      ? 'border border-stone-300 bg-stone-100 text-stone-600'
+                                      : 'bg-emerald-600 text-white'
                                   }`}
                                 >
                                   Your vote
@@ -727,58 +810,83 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                   })}
                 </div>
 
-                {isManager && !isFinalized && (
-                  <div className="mt-4 flex flex-col gap-2.5 border-t border-stone-100 pt-3">
-                    {poll.has_tie || poll.total_votes === 0 ? (
+                {/* Manager Actions */}
+                {isManager && (
+                  <div className="mt-4 space-y-2 border-t border-stone-200/70 pt-3">
+                    {!isFinalized && (poll.has_tie || poll.total_votes === 0) && (
                       <GlassSelect
                         ariaLabel="Choose winning dish"
                         placeholder={
                           poll.has_tie
                             ? 'Tie — select winning dish'
-                            : 'No votes — pick dish to close'
+                            : 'No votes — pick dish (or Option 1 fallback)'
                         }
                         value={tieChoices[poll.id] ?? ''}
-                        onChange={(val) =>
-                          setTieChoices((p) => ({ ...p, [poll.id]: val }))
-                        }
+                        onChange={(val) => setTieChoices((p) => ({ ...p, [poll.id]: val }))}
                         options={poll.options.map((o) => ({
                           value: String(o.id),
-                          label: `${o.label} (${o.votes} votes)`,
+                          label: `${o.label} (${o.votes} ${o.votes === 1 ? 'vote' : 'votes'})`,
                         }))}
                       />
-                    ) : (
-                      <p className="text-xs leading-relaxed text-stone-500">
-                        Auto-approves at close, or apply now.
-                      </p>
                     )}
-                    <button
-                      type="button"
-                      disabled={busyId === poll.id}
-                      onClick={() => handleClosePoll(poll)}
-                      className={`min-h-[42px] w-full px-4 text-sm font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
-                    >
-                      {busyId === poll.id ? 'Applying...' : 'Close & Apply Winner'}
-                    </button>
-                  </div>
-                )}
 
-                {isManager && isFinalized && winningOption && (
-                  <div className="mt-4 border-t border-stone-200/70 pt-3">
-                    <button
-                      type="button"
-                      disabled={busyId === poll.id}
-                      onClick={() => handleApplyWinner(poll)}
-                      className={`inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 px-4 text-xs font-semibold ${
-                        appliedPollIds.has(poll.id) ? SEMANTIC_GREEN_BTN_CLS : SEMANTIC_GREEN_SUBMIT_CLS
-                      }`}
-                    >
-                      <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
-                      {busyId === poll.id
-                        ? 'Applying...'
-                        : appliedPollIds.has(poll.id)
-                          ? 'Applied to Menu · Re-apply'
-                          : 'Apply Winner to Menu'}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {!isFinalized ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={busyId === poll.id}
+                            onClick={() => handleClosePoll(poll)}
+                            className={`flex-1 min-h-[38px] px-3 text-xs font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
+                          >
+                            {busyId === poll.id ? 'Closing…' : 'Close Now'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(poll)}
+                            aria-label="Edit poll"
+                            className={`inline-flex min-h-[38px] items-center gap-1 px-3 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                            Edit
+                          </button>
+                        </>
+                      ) : winningOption ? (
+                        <button
+                          type="button"
+                          disabled={busyId === poll.id || isApplied}
+                          onClick={() => handleApplyWinner(poll)}
+                          className={`inline-flex flex-1 min-h-[38px] items-center justify-center gap-1.5 px-3 text-xs font-semibold ${
+                            isApplied ? SEMANTIC_EXPIRED_BTN_CLS : SEMANTIC_GREEN_SUBMIT_CLS
+                          }`}
+                        >
+                          <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
+                          {isApplied
+                            ? 'Applied to Menu ✓'
+                            : busyId === poll.id
+                              ? 'Applying…'
+                              : 'Apply Winner to Menu'}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busyId === poll.id || !poll.options[0]}
+                          onClick={() => handleClosePoll(poll, poll.options[0]?.id)}
+                          className={`inline-flex flex-1 min-h-[38px] items-center justify-center gap-1.5 px-3 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
+                        >
+                          Keep Default (Option 1)
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(poll)}
+                        aria-label="Delete poll"
+                        className={`inline-flex min-h-[38px] min-w-[38px] items-center justify-center ${SEMANTIC_RED_BTN_CLS}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
                 )}
               </article>
@@ -787,114 +895,266 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
         </div>
       )}
 
-      {isManager && (
-        <form
-          ref={createFormRef}
-          onSubmit={handleCreatePoll}
-          className="mt-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-xs transition-colors duration-200 hover:border-stone-300"
+      {/* Create / Edit Poll Modal */}
+      {createOpen && (
+        <ModalShell
+          onClose={() => {
+            setCreateOpen(false);
+            setEditingPoll(null);
+          }}
+          ariaLabelledBy="poll-modal-title"
+          maxWidth="max-w-lg"
+          panelClassName="pw-scrollbar max-h-[90vh] overflow-y-auto rounded-2xl border border-stone-200 bg-white p-6 shadow-xl"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 text-base font-bold text-stone-900">
-              <Plus className="h-4 w-4 text-stone-500" aria-hidden="true" />
-              Create Tomorrow&apos;s Poll ({formatShortDate(selectedMealDate)})
-            </h2>
-            <span className="rounded-full border border-stone-200/80 bg-stone-900/[0.04] px-3 py-1 text-xs font-semibold tabular-nums text-stone-600">
-              Tonight 6–10 PM IST
-            </span>
-          </div>
-
-          <div className="mt-4">
-            <p className="text-xs font-medium text-stone-600">Meal Slot</p>
-            <GlassChips
-              ariaLabel="Poll meal slot"
-              options={SLOT_CHIPS}
-              value={form.mealType}
-              onChange={(val) => setForm((p) => ({ ...p, mealType: val }))}
-              className="mt-1.5"
-            />
-          </div>
-
-          {selectedWindowClosed && (
-            <p className="animate-fade-in-up mt-3 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
-              Tonight&apos;s {selectedSpec.display_name} window has already closed.
-            </p>
-          )}
-
-          <div className="mt-3">
-            <label htmlFor="poll-title" className="block text-xs font-medium text-stone-600">
-              Question
-            </label>
-            <input
-              id="poll-title"
-              type="text"
-              required
-              minLength={3}
-              placeholder={`Tomorrow's ${selectedSpec.display_name} choice`}
-              value={form.title}
-              onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
-              className="mt-1 min-h-[44px] w-full rounded-2xl border border-stone-200/80 bg-white/80 px-3.5 text-sm backdrop-blur-md transition-colors duration-150 hover:border-stone-300"
-            />
-          </div>
-
-          <div className="mt-3 space-y-2">
-            <p className="text-xs font-medium text-stone-600">Options (2–6)</p>
-            {form.options.map((opt, idx) => (
-              <div key={idx} className="animate-fade-in-up flex gap-2">
-                <input
-                  aria-label={`Option ${idx + 1}`}
-                  type="text"
-                  required
-                  placeholder={`Option ${idx + 1}`}
-                  value={opt}
-                  onChange={(e) => updateOption(idx, e.target.value)}
-                  className="min-h-[42px] flex-1 rounded-2xl border border-stone-200/80 bg-white/80 px-3.5 text-sm backdrop-blur-md transition-colors duration-150 hover:border-stone-300"
-                />
-                {form.options.length > 2 && (
-                  <button
-                    type="button"
-                    aria-label={`Remove option ${idx + 1}`}
-                    onClick={() =>
-                      setForm((p) => ({
-                        ...p,
-                        options: p.options.filter((_, i) => i !== idx),
-                      }))
-                    }
-                    className={`inline-flex min-h-[42px] min-w-[42px] items-center justify-center ${SEMANTIC_RED_BTN_CLS}`}
-                  >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-            ))}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-              {form.options.length < 6 ? (
+          {({ requestClose }) => (
+            <form onSubmit={handleSavePoll} className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 id="poll-modal-title" className="pw-heading text-lg font-bold text-stone-900">
+                  {editingPoll ? 'Edit Dish Poll' : 'Create Dish Poll'}
+                </h2>
                 <button
                   type="button"
-                  onClick={() => setForm((p) => ({ ...p, options: [...p.options, ''] }))}
-                  className={`inline-flex min-h-[38px] items-center gap-1.5 px-3.5 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
+                  onClick={requestClose}
+                  aria-label="Close modal"
+                  className={`inline-flex h-9 w-9 items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
                 >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  Add Option
+                  <X className="h-4 w-4" aria-hidden="true" />
                 </button>
-              ) : (
-                <span />
+              </div>
+
+              {!editingPoll && (
+                <>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="pm-date" className="block text-xs font-medium text-stone-600">
+                        Target Date (up to 7 days)
+                      </label>
+                      <input
+                        id="pm-date"
+                        type="date"
+                        min={tomorrowIst}
+                        max={maxFlexDate}
+                        required
+                        value={form.mealDate}
+                        onChange={(e) => {
+                          const next = e.target.value;
+                          setForm((p) => ({
+                            ...p,
+                            mealDate: next,
+                            isFlexSlot: next !== tomorrowIst ? true : p.isFlexSlot,
+                            windowHours: next !== tomorrowIst && p.windowHours === '4' ? '24' : p.windowHours,
+                          }));
+                        }}
+                        className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 px-3 text-sm tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <p className="block text-xs font-medium text-stone-600">Poll Type</p>
+                      <GlassChips
+                        ariaLabel="Poll type"
+                        size="sm"
+                        value={form.pollKind}
+                        onChange={(v) => setForm((p) => ({ ...p, pollKind: v }))}
+                        options={[
+                          { value: 'slot', label: 'Meal Slot' },
+                          { value: 'weekly_swap', label: 'Weekly Swap' },
+                        ]}
+                        className="mt-1.5"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <p className="block text-xs font-medium text-stone-600">Meal Slot</p>
+                    <GlassChips
+                      ariaLabel="Poll meal slot"
+                      options={SLOT_CHIPS}
+                      value={form.mealType}
+                      onChange={(val) => setForm((p) => ({ ...p, mealType: val }))}
+                      className="mt-1"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <GlassChips
+                      ariaLabel="Voting window length"
+                      size="sm"
+                      value={form.windowHours}
+                      onChange={(v) =>
+                        setForm((p) => ({
+                          ...p,
+                          windowHours: v,
+                          isFlexSlot: v !== '4',
+                        }))
+                      }
+                      options={[
+                        { value: '4', label: '6–10 PM Nightly' },
+                        { value: '24', label: '24h Flex' },
+                        { value: '48', label: '48h Flex' },
+                      ]}
+                    />
+                  </div>
+                </>
               )}
-              <button
-                type="submit"
-                disabled={creating || selectedWindowClosed}
-                className={`min-h-[42px] px-5 text-sm font-semibold ${
-                  selectedWindowClosed ? SEMANTIC_EXPIRED_BTN_CLS : SEMANTIC_GREEN_SUBMIT_CLS
-                }`}
-              >
-                {creating
-                  ? 'Publishing...'
-                  : selectedWindowClosed
-                    ? 'Closed'
-                    : 'Publish Poll'}
-              </button>
+
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-stone-700">
+                <input
+                  type="checkbox"
+                  checked={form.autoApplyWinner}
+                  onChange={(e) => setForm((p) => ({ ...p, autoApplyWinner: e.target.checked }))}
+                  className="h-4 w-4 rounded border-stone-300 text-emerald-600 focus:ring-emerald-500"
+                />
+                Auto-apply winner to Menu Schedule when closed
+              </label>
+
+              <div>
+                <label htmlFor="pm-title" className="block text-xs font-medium text-stone-600">
+                  Poll Question
+                </label>
+                <input
+                  id="pm-title"
+                  type="text"
+                  required
+                  minLength={3}
+                  placeholder="Wednesday Evening Snacks — Student's Choice"
+                  value={form.title}
+                  onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 px-3 text-sm"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-medium text-stone-600">
+                    Options (2–6){editingPoll?.total_votes > 0 ? ' — locked after voting begins' : ''}
+                  </p>
+                  {(!editingPoll || editingPoll.total_votes === 0) && form.options.length < 6 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((p) => ({
+                          ...p,
+                          options: [...p.options, { label: '', diet_tag: 'veg' }],
+                        }))
+                      }
+                      className="text-xs font-semibold text-emerald-700 hover:underline"
+                    >
+                      + Add Option
+                    </button>
+                  )}
+                </div>
+                {form.options.map((opt, idx) => (
+                  <div key={idx} className="flex flex-col gap-1.5 sm:flex-row sm:items-center">
+                    <input
+                      aria-label={`Option ${idx + 1}`}
+                      type="text"
+                      required
+                      disabled={editingPoll?.total_votes > 0}
+                      placeholder={`Option ${idx + 1}`}
+                      value={opt.label}
+                      onChange={(e) =>
+                        setForm((p) => ({
+                          ...p,
+                          options: p.options.map((item, i) =>
+                            i === idx ? { ...item, label: e.target.value } : item,
+                          ),
+                        }))
+                      }
+                      className="min-h-[40px] flex-1 rounded-xl border border-stone-200 px-3 text-sm disabled:bg-stone-100"
+                    />
+                    <div className="flex items-center gap-1.5">
+                      <select
+                        aria-label={`Dietary tag for option ${idx + 1}`}
+                        disabled={editingPoll?.total_votes > 0}
+                        value={opt.diet_tag}
+                        onChange={(e) =>
+                          setForm((p) => ({
+                            ...p,
+                            options: p.options.map((item, i) =>
+                              i === idx ? { ...item, diet_tag: e.target.value } : item,
+                            ),
+                          }))
+                        }
+                        className="min-h-[40px] rounded-xl border border-stone-200 bg-stone-50 px-2 text-xs text-stone-700 disabled:opacity-60"
+                      >
+                        {DIET_SELECT_OPTS.map((d) => (
+                          <option key={d.value} value={d.value}>
+                            {d.label}
+                          </option>
+                        ))}
+                      </select>
+                      {(!editingPoll || editingPoll.total_votes === 0) && form.options.length > 2 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setForm((p) => ({
+                              ...p,
+                              options: p.options.filter((_, i) => i !== idx),
+                            }))
+                          }
+                          aria-label={`Remove option ${idx + 1}`}
+                          className={`inline-flex h-10 w-10 items-center justify-center ${SEMANTIC_RED_BTN_CLS}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={requestClose}
+                  className={`min-h-[40px] px-4 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className={`min-h-[40px] px-5 text-xs font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
+                >
+                  {saving ? 'Saving…' : editingPoll ? 'Save Changes' : 'Publish Poll'}
+                </button>
+              </div>
+            </form>
+          )}
+        </ModalShell>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && (
+        <ModalShell onClose={() => setDeleteTarget(null)} ariaLabelledBy="del-poll-title" maxWidth="max-w-sm">
+          {({ requestClose }) => (
+            <div className="space-y-4">
+              <h2 id="del-poll-title" className="pw-heading text-base font-bold text-stone-900">
+                Delete this poll?
+              </h2>
+              <p className="text-sm text-stone-600">
+                &ldquo;{deleteTarget.title}&rdquo; and all votes on it will be removed.
+              </p>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={requestClose}
+                  className={`min-h-[38px] px-4 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={busyId === deleteTarget.id}
+                  onClick={handleDeletePoll}
+                  className={`min-h-[38px] px-4 text-xs font-semibold ${SEMANTIC_RED_BTN_CLS}`}
+                >
+                  {busyId === deleteTarget.id ? 'Deleting…' : 'Delete Poll'}
+                </button>
+              </div>
             </div>
-          </div>
-        </form>
+          )}
+        </ModalShell>
       )}
     </div>
   );

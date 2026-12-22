@@ -15,7 +15,7 @@ PHONE_RE = re.compile(r"^[+\d\s\-()]{7,25}$")
 Role = Literal["student", "day_scholar", "manager"]
 StudentAccountRole = Literal["student", "day_scholar"]
 MealType = Literal["breakfast", "lunch", "snacks", "dinner"]
-DayTag = Literal["normal", "exam_week", "holiday"]
+DayTag = Literal["normal", "exam_week", "festive_special", "campus_special", "holiday"]
 DietPreference = Literal["veg", "non_veg", "eggetarian", "jain"]
 PreferenceStatus = Literal["eating", "skipped"]
 
@@ -108,6 +108,7 @@ class UserOut(BaseModel):
     phone: str | None = None
     diet_preference: DietPreference | None = None
     canteen_balance_paise: int = 0
+    wallet_balance_paise: int = 0
     canteen_frozen: bool = False
     must_change_password: bool = False
     created_at: datetime
@@ -195,6 +196,7 @@ class MealCreateRequest(BaseModel):
     guest_price_paise: int = Field(gt=0)
     day_tag: DayTag = "normal"
     dietary_options: str | None = Field(default=None, max_length=120)
+    is_poll_slot: bool = False
 
     @field_validator("dietary_options")
     @classmethod
@@ -233,6 +235,7 @@ class MealOut(BaseModel):
     guest_price_paise: int
     day_tag: DayTag
     dietary_options: str | None = None
+    is_poll_slot: bool = False
 
 
 class ManagerMealOut(MealOut):
@@ -253,6 +256,7 @@ class MealUpdateRequest(BaseModel):
     guest_price_paise: int | None = Field(default=None, gt=0)
     day_tag: DayTag | None = None
     dietary_options: str | None = Field(default=None, max_length=120)
+    is_poll_slot: bool | None = None
 
     @field_validator("dietary_options")
     @classmethod
@@ -676,13 +680,27 @@ class StandardSlotScheduleOut(BaseModel):
 # --- Daily Meal Polls ---
 
 
+class ApplyMenuPresetRequest(BaseModel):
+    mode: DayTag
+    scope: Literal["day", "week"] = "day"
+    target_date: date
+
+
+class PollOptionItemInput(BaseModel):
+    label: str = Field(min_length=1, max_length=150)
+    diet_tag: str | None = Field(default=None, max_length=20)
+
+
 class PollCreateRequest(BaseModel):
     meal_date: date
     meal_type: MealType
     title: str = Field(min_length=3, max_length=160)
     opens_at: datetime | None = None
     closes_at: datetime | None = None
-    options: list[str] = Field(min_length=2, max_length=6)
+    options: list[str | PollOptionItemInput] = Field(min_length=2, max_length=6)
+    auto_apply_winner: bool = True
+    is_flex_slot: bool = False
+    poll_kind: Literal["slot", "weekly_swap"] = "slot"
 
     @field_validator("opens_at", "closes_at")
     @classmethod
@@ -705,20 +723,69 @@ class PollCreateRequest(BaseModel):
 
     @field_validator("options")
     @classmethod
-    def clean_unique_options(cls, values: list[str]) -> list[str]:
-        cleaned: list[str] = []
+    def clean_unique_options(
+        cls, values: list[str | PollOptionItemInput]
+    ) -> list[PollOptionItemInput]:
+        cleaned: list[PollOptionItemInput] = []
         seen: set[str] = set()
         for raw in values:
-            item = raw.strip()
+            if isinstance(raw, str):
+                item = raw.strip()
+                tag = None
+            else:
+                item = raw.label.strip()
+                tag = raw.diet_tag.strip().lower() if raw.diet_tag and raw.diet_tag.strip() else None
             if not item:
                 raise ValueError("Poll options cannot be blank.")
             key = item.lower()
             if key in seen:
                 raise ValueError(f"Duplicate poll option: '{item}'.")
             seen.add(key)
-            cleaned.append(item)
+            cleaned.append(PollOptionItemInput(label=item, diet_tag=tag))
         if len(cleaned) < 2:
             raise ValueError("Provide at least 2 distinct poll options.")
+        return cleaned
+
+
+class PollUpdateRequest(BaseModel):
+    title: str | None = Field(default=None, min_length=3, max_length=160)
+    opens_at: datetime | None = None
+    closes_at: datetime | None = None
+    auto_apply_winner: bool | None = None
+    options: list[str | PollOptionItemInput] | None = Field(default=None, min_length=2, max_length=6)
+
+    @field_validator("opens_at", "closes_at")
+    @classmethod
+    def require_tz_aware_upd_time(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Poll timestamps must include timezone offset.")
+        return value.astimezone(timezone.utc)
+
+    @field_validator("options")
+    @classmethod
+    def clean_upd_options(
+        cls, values: list[str | PollOptionItemInput] | None
+    ) -> list[PollOptionItemInput] | None:
+        if values is None:
+            return None
+        cleaned: list[PollOptionItemInput] = []
+        seen: set[str] = set()
+        for raw in values:
+            if isinstance(raw, str):
+                item = raw.strip()
+                tag = None
+            else:
+                item = raw.label.strip()
+                tag = raw.diet_tag.strip().lower() if raw.diet_tag and raw.diet_tag.strip() else None
+            if not item:
+                raise ValueError("Poll options cannot be blank.")
+            key = item.lower()
+            if key in seen:
+                raise ValueError(f"Duplicate poll option: '{item}'.")
+            seen.add(key)
+            cleaned.append(PollOptionItemInput(label=item, diet_tag=tag))
         return cleaned
 
 
@@ -733,6 +800,7 @@ class PollCloseRequest(BaseModel):
 class PollOptionOut(BaseModel):
     id: int
     label: str
+    diet_tag: str | None = None
     votes: int
     percentage: float
     is_winner: bool
@@ -757,6 +825,11 @@ class PollOut(BaseModel):
     winning_option_id: int | None
     winning_label: str | None
     auto_closed: bool = False
+    auto_apply_winner: bool = True
+    applied_to_menu: bool = False
+    closed_early: bool = False
+    poll_kind: str = "slot"
+    is_flex_slot: bool = False
     server_now: datetime | None = None
     total_votes: int
     my_option_id: int | None
@@ -894,6 +967,11 @@ class EscalationContactsOut(BaseModel):
     portal_name: str
     portal_url: str
     escalation_hours: int
+    mess_name: str = "Main Hostel Mess"
+    default_pickup_gate: str = "Dining Hall Gate 1"
+    notify_7day_escalations: bool = True
+    notify_new_complaints: bool = True
+    notify_topup_requests: bool = True
     updated_at: datetime
 
 
@@ -908,6 +986,11 @@ class EscalationContactsUpdateRequest(BaseModel):
     portal_name: str | None = Field(default=None, min_length=3, max_length=200)
     portal_url: str | None = Field(default=None, max_length=300)
     escalation_hours: int | None = Field(default=None, ge=1, le=720)
+    mess_name: str | None = Field(default=None, min_length=2, max_length=120)
+    default_pickup_gate: str | None = Field(default=None, min_length=2, max_length=160)
+    notify_7day_escalations: bool | None = None
+    notify_new_complaints: bool | None = None
+    notify_topup_requests: bool | None = None
 
     @field_validator("chief_warden_phone", "campus_doctor_phone")
     @classmethod
@@ -1152,12 +1235,15 @@ class WalletTopupOut(BaseModel):
     id: int
     student_id: int
     student_name: str
+    student_code: str | None = None
+    student_role: str | None = None
     amount_paise: int
     amount_rupees: str
     payment_method: str
     reference_note: str | None
     status: TopupStatus
     rejection_reason: str | None
+    reviewed_by_label: str | None = None
     created_at: datetime
     reviewed_at: datetime | None
     balance_paise: int | None = None
@@ -1301,6 +1387,8 @@ class ManagerUpdateUserRequest(BaseModel):
     student_id: str | None = Field(default=None, min_length=2, max_length=40)
     name: str | None = Field(default=None, min_length=1, max_length=100)
     email: str | None = Field(default=None, min_length=3, max_length=150)
+    role: StudentAccountRole | None = None
+    canteen_frozen: bool | None = None
     hostel_block: str | None = Field(default=None, max_length=30)
     room_no: str | None = Field(default=None, max_length=20)
     phone: str | None = Field(default=None, max_length=30)

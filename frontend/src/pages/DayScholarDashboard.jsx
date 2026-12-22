@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  ArrowLeft,
+  ArrowRight,
   Check,
+  Clock,
   Copy,
   History,
   Lock,
@@ -10,6 +13,8 @@ import {
   Share2,
   Snowflake,
   Unlock,
+  Upload,
+  X,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../api';
@@ -21,6 +26,7 @@ import {
   SEMANTIC_GREEN_SUBMIT_CLS,
   SEMANTIC_RED_BTN_CLS,
 } from '../components/GlassControls';
+import { ModalShell } from '../components/ModalShell';
 import { PassCodeBadge } from '../components/PassCodeBadge';
 import { ListCardsSkeleton } from '../components/Skeletons';
 import { useToast } from '../context/ToastContext';
@@ -30,6 +36,7 @@ import {
   CANTEEN_TX_LABELS,
   formatCountdown,
   formatRupeesFromPaise,
+  formatRupeesWhole,
   formatTimestamp,
   rupeesStringToPaise,
 } from '../format';
@@ -51,16 +58,22 @@ function passStatusToneClasses(tone) {
 export function DayScholarDashboard({
   token,
   activeTab,
+  onSelectTab,
   onNotificationsChange,
   onBalanceChange,
 }) {
   const { showToast } = useToast();
   const [pass, setPass] = useState(null);
+  const [topups, setTopups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
   const [customTopup, setCustomTopup] = useState('');
-  const [pendingTopupPaise, setPendingTopupPaise] = useState(null);
+  const [topupStep, setTopupStep] = useState(1);
+  const [topupAmountPaise, setTopupAmountPaise] = useState(null);
+  const [utrInput, setUtrInput] = useState('');
+  const [receiptFileName, setReceiptFileName] = useState('');
   const [topupError, setTopupError] = useState('');
+  const [confirmAction, setConfirmAction] = useState(null); // 'freeze' | 'rotate' | null
   const [shareLabel, setShareLabel] = useState('');
   const [shareLimit, setShareLimit] = useState('100');
   const [shareMinutes, setShareMinutes] = useState('60');
@@ -72,8 +85,12 @@ export function DayScholarDashboard({
 
   const loadPass = useCallback(async () => {
     try {
-      const data = await api.getCanteenPass(token);
+      const [data, topupRows] = await Promise.all([
+        api.getCanteenPass(token),
+        api.getWalletTopups(token).catch(() => []),
+      ]);
       setPass(data);
+      setTopups(Array.isArray(topupRows) ? topupRows : []);
       onBalanceChange?.(data.balance_paise, data.pass_status);
       setNowMs(Date.now());
     } catch (err) {
@@ -110,35 +127,65 @@ export function DayScholarDashboard({
     }
   };
 
-  const requestTopupConfirm = (amountPaise) => {
+  const advanceToTopupStep2 = (amountPaise) => {
     setTopupError('');
     if (!amountPaise || amountPaise < 1000 || amountPaise > 500000) {
       setTopupError('Enter an amount between ₹10 and ₹5,000.');
       return;
     }
-    setPendingTopupPaise(amountPaise);
+    setTopupAmountPaise(amountPaise);
+    setTopupStep(2);
   };
 
-  const handleTopup = async (amountPaise) => {
+  const handleSubmitTopupRequest = async (event) => {
+    event.preventDefault();
     setTopupError('');
-    if (!amountPaise || amountPaise < 1000 || amountPaise > 500000) {
+    const cleanedUtr = utrInput.trim();
+    if (!topupAmountPaise || topupAmountPaise < 1000 || topupAmountPaise > 500000) {
       setTopupError('Enter an amount between ₹10 and ₹5,000.');
+      setTopupStep(1);
       return;
     }
-    setBusy(`topup-${amountPaise}`);
+    if (cleanedUtr.length < 6) {
+      setTopupError('Enter your UPI Reference / UTR (at least 6 characters).');
+      return;
+    }
+    const refNote = receiptFileName
+      ? `${cleanedUtr} · Receipt: ${receiptFileName}`.slice(0, 160)
+      : cleanedUtr.slice(0, 160);
+    setBusy('topup-submit');
     try {
-      const updated = await api.topupCanteen(token, amountPaise);
-      setPass(updated);
-      onBalanceChange?.(updated.balance_paise, updated.pass_status);
+      await api.createWalletTopup(token, {
+        amount_paise: topupAmountPaise,
+        payment_method: 'upi',
+        reference_note: refNote,
+      });
       setCustomTopup('');
-      setPendingTopupPaise(null);
+      setTopupAmountPaise(null);
+      setUtrInput('');
+      setReceiptFileName('');
+      setTopupStep(1);
       showToast({
         tone: 'emerald',
-        text: `Added ${formatRupeesFromPaise(amountPaise)} to your Canteen Pass.`,
+        text: `Top-up request for ${formatRupeesWhole(topupAmountPaise)} sent for approval.`,
       });
+      await loadPass();
       onNotificationsChange?.();
     } catch (err) {
-      setTopupError(err.message || 'Top-up failed.');
+      setTopupError(err.message || 'Could not submit top-up request.');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const handleCancelTopup = async (topupId) => {
+    setBusy(`cancel-topup-${topupId}`);
+    try {
+      await api.cancelWalletTopup(token, topupId);
+      showToast({ tone: 'stone', text: 'Top-up request cancelled.' });
+      await loadPass();
+    } catch (err) {
+      showToast({ tone: 'rose', text: err.message || 'Could not cancel top-up request.' });
     } finally {
       setBusy('');
     }
@@ -152,6 +199,7 @@ export function DayScholarDashboard({
       const updated = await api.freezeCanteenPass(token, nextFrozen);
       setPass(updated);
       onBalanceChange?.(updated.balance_paise, updated.pass_status);
+      setConfirmAction(null);
       showToast({
         tone: nextFrozen ? 'amber' : 'emerald',
         text: nextFrozen ? 'Canteen Pass frozen. Scans blocked.' : 'Canteen Pass reactivated.',
@@ -168,6 +216,7 @@ export function DayScholarDashboard({
     try {
       const updated = await api.rotateCanteenQr(token);
       setPass(updated);
+      setConfirmAction(null);
       showToast({ tone: 'emerald', text: 'New QR issued. Previous screenshot invalidated.' });
     } catch (err) {
       showToast({ tone: 'rose', text: err.message || 'Could not rotate QR.' });
@@ -325,22 +374,43 @@ export function DayScholarDashboard({
               </span>
             </div>
 
-            <div
-              key={pass.qr_version}
-              className={`animate-fade-in-up mt-5 rounded-2xl border p-2 transition-opacity duration-200 ${
-                pass.is_frozen || pass.balance_paise <= 0
-                  ? 'border-stone-200 bg-stone-100 opacity-50 grayscale'
-                  : 'border-emerald-500/20 bg-white shadow-xs'
-              }`}
-            >
-              <QRCodeSVG
-                value={pass.pass_code || pass.qr_token}
-                size={208}
-                level="M"
-                includeMargin
-                fgColor="#1c1917"
-              />
+            <div className="relative mt-5">
+              <div
+                key={pass.qr_version}
+                className={`animate-fade-in-up rounded-2xl border p-2.5 transition-opacity duration-200 ${
+                  pass.is_frozen || pass.balance_paise <= 0
+                    ? 'border-rose-200 bg-stone-100'
+                    : 'border-stone-200 bg-white shadow-xs ring-1 ring-inset ring-emerald-500/15'
+                }`}
+              >
+                <div
+                  className={
+                    pass.is_frozen || pass.balance_paise <= 0
+                      ? 'opacity-30 grayscale'
+                      : ''
+                  }
+                >
+                  <QRCodeSVG
+                    value={pass.pass_code || pass.qr_token}
+                    size={208}
+                    level="M"
+                    includeMargin
+                    fgColor="#1c1917"
+                  />
+                </div>
+              </div>
+              {(pass.is_frozen || pass.balance_paise <= 0) && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-3">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/30 bg-rose-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm">
+                    <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                    {pass.is_frozen ? 'Pass Frozen' : 'Add Balance to Scan'}
+                  </span>
+                </div>
+              )}
             </div>
+            <p className="mt-2 text-[11px] font-medium text-stone-500">
+              Accepted at College Canteen
+            </p>
 
             {pass.pass_code && (
               <PassCodeBadge
@@ -355,15 +425,27 @@ export function DayScholarDashboard({
             <p className="mt-4 text-2xl font-bold tabular-nums text-stone-900">
               {formatRupeesFromPaise(pass.balance_paise)}
             </p>
-            <p className="mt-0.5 text-xs text-stone-500">
-              QR v{pass.qr_version} · {pass.name}
+            <p className="mt-0.5 text-xs font-medium text-stone-500">
+              {pass.name} · Day Scholar
             </p>
+
+            {activeShares.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onSelectTab?.('share')}
+                className="pw-press mt-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/12 px-3 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-500/20"
+              >
+                <Share2 className="h-3 w-3" aria-hidden="true" />
+                {activeShares.length} {activeShares.length === 1 ? 'Shared Pass' : 'Shared Passes'} active
+                <ArrowRight className="h-3 w-3" aria-hidden="true" />
+              </button>
+            )}
 
             <div className="mt-5 grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:justify-center">
               <button
                 type="button"
                 disabled={busy !== ''}
-                onClick={handleToggleFreeze}
+                onClick={() => (pass.is_frozen ? handleToggleFreeze() : setConfirmAction('freeze'))}
                 className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 px-4 text-xs font-semibold ${
                   pass.is_frozen ? SEMANTIC_GREEN_BTN_CLS : SEMANTIC_RED_BTN_CLS
                 }`}
@@ -383,7 +465,7 @@ export function DayScholarDashboard({
               <button
                 type="button"
                 disabled={busy !== ''}
-                onClick={handleRotateQr}
+                onClick={() => setConfirmAction('rotate')}
                 className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 px-4 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
               >
                 <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
@@ -392,102 +474,239 @@ export function DayScholarDashboard({
             </div>
           </section>
 
-          {/* Add Balance / Top-Up */}
+          {/* 2-Step UPI Add Balance / Top-Up */}
           <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-xs">
-            <h2 className="flex items-center gap-2 text-base font-bold text-stone-900">
-              <Plus className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-              Add Balance (Top-Up)
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-base font-bold text-stone-900">
+                <Plus className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                Add Balance (Top-Up)
+              </h2>
+              <span className="rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-[11px] font-semibold text-stone-600">
+                Step {topupStep} of 2
+              </span>
+            </div>
             <p className="mt-1.5 text-xs leading-relaxed text-stone-600">
-              Instant credit added to your canteen ledger.
+              Pay via UPI and submit your reference — balance updates once approved.
             </p>
 
-            <div className="mt-4 grid grid-cols-2 gap-2.5">
-              {QUICK_TOPUP_PAISE.map((amt) => (
-                <button
-                  key={amt}
-                  type="button"
-                  disabled={busy !== ''}
-                  onClick={() => requestTopupConfirm(amt)}
-                  className={`min-h-[44px] text-sm font-semibold tabular-nums ${
-                    pendingTopupPaise === amt
-                      ? 'pw-press rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-800'
-                      : SEMANTIC_GREEN_BTN_CLS
-                  }`}
-                >
-                  {busy === `topup-${amt}` ? 'Adding...' : `+ ${formatRupeesFromPaise(amt)}`}
-                </button>
-              ))}
-            </div>
+            {topupStep === 1 ? (
+              <>
+                <div className="mt-4 grid grid-cols-2 gap-2.5">
+                  {QUICK_TOPUP_PAISE.map((amt) => {
+                    const rupeesStr = String(Math.round(amt / 100));
+                    const isSelected = customTopup === rupeesStr;
+                    return (
+                      <button
+                        key={amt}
+                        type="button"
+                        disabled={busy !== ''}
+                        onClick={() => {
+                          setCustomTopup(rupeesStr);
+                          setTopupError('');
+                        }}
+                        className={`min-h-[44px] text-sm font-semibold tabular-nums transition-colors ${
+                          isSelected
+                            ? 'pw-press rounded-full border border-emerald-600 bg-emerald-600 text-white shadow-xs'
+                            : SEMANTIC_GREEN_BTN_CLS
+                        }`}
+                      >
+                        + {formatRupeesWhole(amt)}
+                      </button>
+                    );
+                  })}
+                </div>
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                requestTopupConfirm(rupeesStringToPaise(customTopup));
-              }}
-              className="mt-4 space-y-2.5 border-t border-stone-100 pt-4"
-            >
-              <label htmlFor="ds-custom-topup" className="block text-xs font-medium text-stone-600">
-                Custom Amount (₹10 – ₹5,000)
-              </label>
-              <div className="flex gap-2">
-                <input
-                  id="ds-custom-topup"
-                  type="number"
-                  min="10"
-                  max="5000"
-                  step="1"
-                  value={customTopup}
-                  onChange={(e) => {
-                    setCustomTopup(e.target.value);
-                    setTopupError('');
-                    setPendingTopupPaise(null);
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    advanceToTopupStep2(rupeesStringToPaise(customTopup));
                   }}
-                  placeholder="e.g. 250"
-                  className="min-h-[42px] flex-1 rounded-xl border border-stone-200 bg-white px-3 text-sm tabular-nums text-stone-900"
-                />
-                <button
-                  type="submit"
-                  disabled={busy !== '' || !customTopup}
-                  className={`min-h-[42px] px-5 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
+                  className="mt-4 space-y-2.5 border-t border-stone-100 pt-4"
                 >
-                  Continue
-                </button>
-              </div>
-              {pendingTopupPaise != null && (
-                <div
-                  role="status"
-                  className="animate-fade-in-up flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/12 px-3.5 py-2.5 text-xs text-emerald-950"
-                >
-                  <span>
-                    Add <strong className="tabular-nums">{formatRupeesFromPaise(pendingTopupPaise)}</strong> to your Canteen Pass?
-                  </span>
-                  <div className="flex items-center gap-1.5">
+                  <label htmlFor="ds-custom-topup" className="block text-xs font-medium text-stone-600">
+                    Custom Amount (₹10 – ₹5,000)
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      id="ds-custom-topup"
+                      type="number"
+                      min="10"
+                      max="5000"
+                      step="1"
+                      value={customTopup}
+                      onChange={(e) => {
+                        setCustomTopup(e.target.value);
+                        setTopupError('');
+                      }}
+                      placeholder="e.g. 250"
+                      className="min-h-[42px] flex-1 rounded-xl border border-stone-200 bg-white px-3 text-sm tabular-nums text-stone-900"
+                    />
                     <button
-                      type="button"
-                      disabled={busy !== ''}
-                      onClick={() => setPendingTopupPaise(null)}
-                      className={`min-h-[32px] px-3 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
+                      type="submit"
+                      disabled={busy !== '' || !customTopup}
+                      className={`inline-flex min-h-[42px] items-center gap-1.5 px-5 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
                     >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy !== ''}
-                      onClick={() => void handleTopup(pendingTopupPaise)}
-                      className={`min-h-[32px] px-3.5 text-xs font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
-                    >
-                      {busy.startsWith('topup-') ? 'Adding...' : 'Confirm'}
+                      Continue
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   </div>
+                  {topupError && (
+                    <p role="alert" className="animate-fade-in-up text-xs font-medium text-rose-700">
+                      {topupError}
+                    </p>
+                  )}
+                </form>
+              </>
+            ) : (
+              <form onSubmit={handleSubmitTopupRequest} className="animate-fade-in-up mt-4 space-y-3.5">
+                <div className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.08] px-4 py-3">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800">
+                      Pay via UPI
+                    </p>
+                    <p className="pw-heading text-xl font-extrabold tabular-nums text-stone-900">
+                      {formatRupeesWhole(topupAmountPaise)}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-stone-600">
+                      UPI ID: <strong className="font-mono text-stone-800">platewise.canteen@upi</strong>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTopupStep(1);
+                      setTopupError('');
+                    }}
+                    className={`inline-flex min-h-[34px] items-center gap-1 px-3 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    Change
+                  </button>
                 </div>
-              )}
-              {topupError && (
-                <p role="alert" className="animate-fade-in-up text-xs font-medium text-rose-700">
-                  {topupError}
-                </p>
-              )}
-            </form>
+
+                <div>
+                  <label htmlFor="ds-topup-utr" className="block text-xs font-semibold text-stone-700">
+                    UPI Reference / UTR <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    id="ds-topup-utr"
+                    type="text"
+                    required
+                    minLength={6}
+                    maxLength={120}
+                    value={utrInput}
+                    onChange={(e) => {
+                      setUtrInput(e.target.value);
+                      setTopupError('');
+                    }}
+                    placeholder="e.g. 435612349876"
+                    className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 bg-white px-3 font-mono text-sm text-stone-900"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="ds-topup-receipt" className="block text-xs font-medium text-stone-600">
+                    Payment Receipt Screenshot (optional)
+                  </label>
+                  <label
+                    htmlFor="ds-topup-receipt"
+                    className="mt-1 flex min-h-[40px] cursor-pointer items-center justify-between gap-2 rounded-xl border border-dashed border-stone-300 bg-stone-50 px-3 py-2 text-xs text-stone-600 hover:border-emerald-400 hover:bg-emerald-50/40"
+                  >
+                    <span className="flex min-w-0 items-center gap-2 truncate">
+                      <Upload className="h-3.5 w-3.5 shrink-0 text-stone-500" aria-hidden="true" />
+                      <span className="truncate">
+                        {receiptFileName || 'Attach screenshot (PNG / JPG)'}
+                      </span>
+                    </span>
+                    {receiptFileName && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          setReceiptFileName('');
+                        }}
+                        className="rounded-full p-0.5 text-stone-400 hover:bg-stone-200 hover:text-stone-700"
+                        aria-label="Remove screenshot"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+                  </label>
+                  <input
+                    id="ds-topup-receipt"
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      setReceiptFileName(file ? file.name : '');
+                    }}
+                  />
+                </div>
+
+                {topupError && (
+                  <p role="alert" className="animate-fade-in-up text-xs font-medium text-rose-700">
+                    {topupError}
+                  </p>
+                )}
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={busy !== ''}
+                    onClick={() => {
+                      setTopupStep(1);
+                      setTopupError('');
+                    }}
+                    className={`min-h-[42px] px-4 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busy !== ''}
+                    className={`min-h-[42px] flex-1 px-5 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
+                  >
+                    {busy === 'topup-submit' ? 'Submitting...' : 'Submit for Approval'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {topups.some((t) => t.status === 'pending') && (
+              <div className="mt-4 space-y-2">
+                {topups
+                  .filter((t) => t.status === 'pending')
+                  .slice(0, 3)
+                  .map((t) => (
+                    <div
+                      key={t.id}
+                      role="status"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/[0.09] px-3.5 py-2.5 text-xs text-amber-950"
+                    >
+                      <div className="min-w-0">
+                        <p className="flex items-center gap-1.5 font-semibold">
+                          <Clock className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+                          Pending Top-Up ·{' '}
+                          <span className="tabular-nums">{formatRupeesWhole(t.amount_paise)}</span>
+                        </p>
+                        <p className="mt-0.5 truncate text-[11px] text-amber-900/80">
+                          {t.reference_note ? `UTR: ${t.reference_note} · ` : ''}
+                          Awaiting manager approval
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busy === `cancel-topup-${t.id}`}
+                        onClick={() => handleCancelTopup(t.id)}
+                        className={`min-h-[30px] px-2.5 text-[11px] font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ))}
+              </div>
+            )}
 
             <div className="mt-5 rounded-xl border border-stone-200/80 bg-stone-50 p-3.5 text-xs text-stone-600">
               <p className="font-semibold text-stone-800">Pass Status Guide</p>
@@ -821,6 +1040,64 @@ export function DayScholarDashboard({
         </div>
       )}
       </div>
+
+      {confirmAction && (
+        <ModalShell
+          onClose={() => setConfirmAction(null)}
+          ariaLabelledBy="ds-confirm-action-title"
+          maxWidth="max-w-sm"
+        >
+          {({ requestClose, closeBtnRef }) => (
+            <div>
+              <div className="flex items-start justify-between gap-3">
+                <h2
+                  id="ds-confirm-action-title"
+                  className="pw-heading text-lg font-bold text-stone-900"
+                >
+                  {confirmAction === 'freeze' ? 'Freeze Canteen Pass?' : 'Rotate QR Code?'}
+                </h2>
+                <button
+                  ref={closeBtnRef}
+                  type="button"
+                  onClick={requestClose}
+                  aria-label="Close confirmation dialog"
+                  className={`inline-flex min-h-[36px] min-w-[36px] items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+              <p className="mt-2 text-sm leading-relaxed text-stone-600">
+                {confirmAction === 'freeze'
+                  ? 'All scans at the canteen counter (including shared passes) will be blocked until you unfreeze.'
+                  : 'Your current QR screenshot and pass number will stop working immediately. A fresh QR will be issued.'}
+              </p>
+              <div className="mt-5 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={requestClose}
+                  className={`min-h-[40px] px-4 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={busy !== ''}
+                  onClick={confirmAction === 'freeze' ? handleToggleFreeze : handleRotateQr}
+                  className={`min-h-[40px] px-4 text-xs font-semibold ${
+                    confirmAction === 'freeze' ? SEMANTIC_RED_BTN_CLS : SEMANTIC_GREEN_SUBMIT_CLS
+                  }`}
+                >
+                  {busy
+                    ? 'Updating...'
+                    : confirmAction === 'freeze'
+                      ? 'Yes, Freeze Pass'
+                      : 'Yes, Rotate QR'}
+                </button>
+              </div>
+            </div>
+          )}
+        </ModalShell>
+      )}
     </div>
   );
 }

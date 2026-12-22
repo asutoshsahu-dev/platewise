@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   CalendarDays,
@@ -14,7 +14,7 @@ import {
   Vote,
   Wallet,
 } from 'lucide-react';
-import { api } from './api';
+import { api, isAbortError } from './api';
 import { AccountModal } from './components/AccountModal';
 import { DesktopSidebar } from './components/DesktopSidebar';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -102,26 +102,38 @@ export default function App() {
   const [liveBalancePaise, setLiveBalancePaise] = useState(null);
   const [canteenStatus, setCanteenStatus] = useState(null);
 
-  const loadNotifications = useCallback(async () => {
+  const notifReqIdRef = useRef(0);
+  const balanceReqIdRef = useRef(0);
+
+  const loadNotifications = useCallback(async (signal) => {
     if (!token) return;
+    const reqId = ++notifReqIdRef.current;
     try {
-      setNotifications(await api.getNotifications(token));
-    } catch {
+      const data = await api.getNotifications(token, { signal });
+      if (reqId === notifReqIdRef.current && data) {
+        setNotifications(data);
+      }
+    } catch (err) {
+      if (isAbortError(err)) return;
       // Keep UI functional even if notification polling momentarily fails.
     }
   }, [token]);
 
-  const loadSidebarBalance = useCallback(async () => {
+  const loadSidebarBalance = useCallback(async (signal) => {
     if (!token || !user || user.role !== 'day_scholar') {
       setCanteenStatus(null);
       if (user?.role === 'manager') setLiveBalancePaise(null);
       return;
     }
+    const reqId = ++balanceReqIdRef.current;
     try {
-      const pass = await api.getCanteenPass(token);
-      setLiveBalancePaise(pass.balance_paise);
-      setCanteenStatus(pass.pass_status);
-    } catch {
+      const pass = await api.getCanteenPass(token, { signal });
+      if (reqId === balanceReqIdRef.current && pass) {
+        setLiveBalancePaise(pass.balance_paise);
+        setCanteenStatus(pass.pass_status);
+      }
+    } catch (err) {
+      if (isAbortError(err)) return;
       // Non-critical sidebar balance prefetch.
     }
   }, [token, user]);
@@ -133,14 +145,18 @@ export default function App() {
       setCanteenStatus(null);
       return undefined;
     }
-    loadNotifications();
-    loadSidebarBalance();
+    const controller = new AbortController();
+    loadNotifications(controller.signal);
+    loadSidebarBalance(controller.signal);
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') {
-        loadNotifications();
+        loadNotifications(controller.signal);
       }
     }, 30000);
-    return () => clearInterval(timer);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+    };
   }, [token, loadNotifications, loadSidebarBalance]);
 
   const handleLogout = useCallback(() => {
@@ -528,6 +544,7 @@ export default function App() {
                 <DayScholarDashboard
                   token={token}
                   activeTab={activeTab}
+                  onSelectTab={(tabId) => navigate(tabId)}
                   onNotificationsChange={loadNotifications}
                   onBalanceChange={(bal, status) => {
                     setLiveBalancePaise(bal);
@@ -542,6 +559,8 @@ export default function App() {
                       onShowQr={setQrModalMeal}
                       onBalanceChange={setLiveBalancePaise}
                       onNavigateWallet={() => navigate('wallet')}
+                      onNavigatePolls={() => navigate('polls')}
+                      onNavigateRequests={() => navigate('requests')}
                       onNotificationsChange={loadNotifications}
                       mealRefreshKey={mealRefreshKey}
                     />
@@ -585,7 +604,7 @@ export default function App() {
                 </>
               ) : (
                 <>
-                  {activeTab === 'prep' && <ManagerPrepBoard token={token} />}
+                  {activeTab === 'prep' && <ManagerPrepBoard token={token} user={user} />}
                   {activeTab === 'scanner' && <CounterScanner token={token} />}
                   {activeTab === 'polls' && (
                     <PollsPage
@@ -612,7 +631,9 @@ export default function App() {
                       onNotificationsChange={loadNotifications}
                     />
                   )}
-                  {activeTab === 'analytics' && <AnalyticsPage token={token} />}
+                  {activeTab === 'analytics' && (
+                    <AnalyticsPage token={token} onNavigatePolls={() => navigate('polls')} />
+                  )}
                   {activeTab === 'menu' && <MenuManagerPage token={token} />}
                   {activeTab === 'users' && <ManagerUsersPage token={token} />}
                 </>

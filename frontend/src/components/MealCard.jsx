@@ -1,5 +1,17 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Clock, Coffee, HeartPulse, Lock, Moon, QrCode, Send, Sun, Sunrise } from 'lucide-react';
+import {
+  ArrowRight,
+  Clock,
+  Coffee,
+  HeartPulse,
+  Lock,
+  Moon,
+  QrCode,
+  Send,
+  Sun,
+  Sunrise,
+  Vote,
+} from 'lucide-react';
 import {
   SKIP_REASON_LABELS,
   SKIP_REASON_OPTIONS,
@@ -148,12 +160,14 @@ function MealStatusToggle({ mealType, isEating, isUnconfirmed, locked, isUpdatin
 
 export function MealCard({
   meal,
+  poll = null,
   nowMs,
   isUpdating,
   onToggle,
   onShowQr,
   onTransfer,
   onCancelTransfer,
+  onNavigatePolls,
   isCancellingTransfer = false,
 }) {
   const countdown = formatCountdown(meal.cutoff_at, nowMs);
@@ -267,6 +281,49 @@ export function MealCard({
       <p className={`mt-2.5 flex-1 text-sm leading-relaxed ${locked ? 'text-stone-400' : 'text-stone-600'}`}>
         {meal.menu_items}
       </p>
+
+      {poll && poll.status === 'open' && !poll.is_not_open_yet && !poll.is_locked ? (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/[0.08] px-3 py-2 text-xs">
+          <div className="min-w-0">
+            <p className="flex items-center gap-1.5 font-semibold text-amber-900">
+              <Vote className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+              Voting Open · Closes {formatIstTime(poll.closes_at)}
+            </p>
+            {poll.my_option_id && (
+              <p className="mt-0.5 truncate text-[11px] font-medium text-emerald-800">
+                You voted:{' '}
+                <strong>
+                  {poll.options?.find((o) => o.id === poll.my_option_id)?.label || 'Selected'}
+                </strong>{' '}
+                (editable until close)
+              </p>
+            )}
+          </div>
+          {onNavigatePolls && (
+            <button
+              type="button"
+              onClick={onNavigatePolls}
+              className="pw-press inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-500/35 bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-50"
+            >
+              {poll.my_option_id ? 'Change Vote' : 'Vote Now'}
+              <ArrowRight className="h-3 w-3" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      ) : poll && poll.status === 'closed' && poll.winning_label ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.08] px-3 py-2 text-xs text-emerald-950">
+          <span className="inline-flex shrink-0 items-center rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white">
+            Student&apos;s Choice Winner
+          </span>
+          <span className="font-semibold">{poll.winning_label}</span>
+        </div>
+      ) : meal.is_poll_slot ? (
+        <p className="mt-2 inline-flex w-fit items-center gap-1 rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-[11px] font-medium text-stone-600">
+          <Vote className="h-3 w-3 text-emerald-700" aria-hidden="true" />
+          Flex Poll Slot
+        </p>
+      ) : null}
+
       <p className={`mt-2 text-xs ${locked ? 'text-stone-400' : 'text-stone-500'}`}>
         Cutoff:{' '}
         <span className={`font-medium tabular-nums ${locked ? 'text-stone-400' : 'text-stone-700'}`}>

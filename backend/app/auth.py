@@ -64,6 +64,7 @@ def create_access_token(user: User, now_utc: datetime | None = None) -> str:
         "typ": "access",
         "sub": str(user.id),
         "role": user.role,
+        "tv": int(getattr(user, "token_version", 1) or 1),
         "iat": issued,
         "exp": issued + timedelta(hours=ACCESS_TOKEN_EXPIRE_HOURS),
     }
@@ -213,6 +214,12 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found.",
+        )
+    token_ver = payload.get("tv")
+    if token_ver is not None and int(token_ver) != int(getattr(user, "token_version", 1) or 1):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session revoked — please sign in again.",
         )
     return user
 

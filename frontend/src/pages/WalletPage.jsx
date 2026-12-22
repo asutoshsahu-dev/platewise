@@ -64,11 +64,19 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
     loadData();
   }, [loadData]);
 
-  const handleCreatePass = async (mealId, guestName) => {
-    const created = await api.createGuestPass(token, mealId, guestName);
+  const handleCreatePass = async (mealId, guestName, qty = 1) => {
+    const count = Math.max(1, Math.min(3, Number(qty) || 1));
+    let lastCreated = null;
+    for (let i = 1; i <= count; i += 1) {
+      const label = count > 1 ? `${guestName} (${i})` : guestName;
+      lastCreated = await api.createGuestPass(token, mealId, label);
+    }
     showToast({
       tone: 'emerald',
-      text: `Guest pass issued for ${created.guest_name} (${created.pass_code}).`,
+      text:
+        count > 1
+          ? `Issued ${count} guest passes for ${guestName}.`
+          : `Guest pass issued for ${lastCreated.guest_name} (${lastCreated.pass_code}).`,
     });
     await loadData();
   };
@@ -122,7 +130,7 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
             Wallet &amp; Guest Passes
           </h1>
           <p className="mt-1 text-sm text-stone-600">
-            Append-only credits ledger, top-up requests, and guest meal QR passes.
+            Track your balance, top-ups, and guest meal passes.
           </p>
         </div>
         <button
@@ -249,7 +257,12 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                         <p className="mt-0.5 text-xs text-stone-600">
                           {TOPUP_METHOD_LABELS[t.payment_method] || t.payment_method} ·{' '}
                           {formatTimestamp(t.created_at)}
-                          {t.reference_note ? ` · ${t.reference_note}` : ''}
+                          {t.reference_note ? (
+                            <span className="font-mono text-stone-700">
+                              {' '}
+                              · UTR: {t.reference_note}
+                            </span>
+                          ) : null}
                         </p>
                         {t.rejection_reason && (
                           <p className="mt-1 text-xs text-rose-700">Reason: {t.rejection_reason}</p>

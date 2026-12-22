@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronDown, HeartPulse, Plus, RefreshCw, Scale, ShieldAlert } from 'lucide-react';
+import { ChevronDown, HeartPulse, ImagePlus, Plus, RefreshCw, Scale, ShieldAlert, X } from 'lucide-react';
 import { api } from '../api';
 import { Collapsible } from '../components/Collapsible';
 import { ComplaintCard } from '../components/ComplaintCard';
@@ -52,7 +52,7 @@ export function ComplaintsPage({
   );
   const [statusFilter, setStatusFilter] = useState('all');
   const [showForm, setShowForm] = useState(false);
-  const [showEscalation, setShowEscalation] = useState(isManager);
+  const [showEscalation, setShowEscalation] = useState(false);
   const [contacts, setContacts] = useState(null);
   const [charter, setCharter] = useState(null);
   const [medicalGuide, setMedicalGuide] = useState(null);
@@ -64,6 +64,7 @@ export function ComplaintsPage({
     severity: 'normal',
     title: '',
     description: '',
+    photos: [],
   });
   const [submitting, setSubmitting] = useState(false);
 
@@ -108,13 +109,17 @@ export function ComplaintsPage({
     event.preventDefault();
     setSubmitting(true);
     try {
+      const photoNote =
+        form.photos.length > 0
+          ? `\n[Attached ${form.photos.length} photo${form.photos.length === 1 ? '' : 's'}: ${form.photos.map((p) => p.name).join(', ')}]`
+          : '';
       await api.createComplaint(token, {
         category: form.category,
         severity: form.severity,
         title: form.title.trim(),
-        description: form.description.trim(),
+        description: `${form.description.trim()}${photoNote}`,
       });
-      setForm({ category: 'food_quality', severity: 'normal', title: '', description: '' });
+      setForm({ category: 'food_quality', severity: 'normal', title: '', description: '', photos: [] });
       setShowForm(false);
       showToast({ tone: 'emerald', text: 'Complaint filed and mess team notified.' });
       await loadData();
@@ -146,18 +151,33 @@ export function ComplaintsPage({
     }
   };
 
-  const filteredComplaints = complaints.filter((c) => {
-    if (statusFilter === 'open') {
-      return ['open', 'in_review', 'action_taken'].includes(c.status);
-    }
-    if (statusFilter === 'overdue') {
-      return c.is_overdue || c.status.startsWith('escalated_');
-    }
-    if (statusFilter === 'resolved') {
-      return c.status === 'resolved';
-    }
-    return true;
-  });
+  const statusCounts = {
+    all: complaints.length,
+    open: complaints.filter((c) => ['open', 'in_review', 'action_taken'].includes(c.status)).length,
+    overdue: complaints.filter((c) => c.is_overdue || c.status.startsWith('escalated_')).length,
+    resolved: complaints.filter((c) => c.status === 'resolved').length,
+  };
+
+  const severityWeight = { urgent: 0, high: 1, normal: 2 };
+  const filteredComplaints = complaints
+    .filter((c) => {
+      if (statusFilter === 'open') {
+        return ['open', 'in_review', 'action_taken'].includes(c.status);
+      }
+      if (statusFilter === 'overdue') {
+        return c.is_overdue || c.status.startsWith('escalated_');
+      }
+      if (statusFilter === 'resolved') {
+        return c.status === 'resolved';
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      const aEsc = a.is_overdue || a.status.startsWith('escalated_') ? 0 : a.status === 'resolved' ? 2 : 1;
+      const bEsc = b.is_overdue || b.status.startsWith('escalated_') ? 0 : b.status === 'resolved' ? 2 : 1;
+      if (aEsc !== bEsc) return aEsc - bEsc;
+      return (severityWeight[a.severity] ?? 2) - (severityWeight[b.severity] ?? 2);
+    });
 
   return (
     <div
@@ -166,10 +186,12 @@ export function ComplaintsPage({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
-            Complaints &amp; Support
+            Complaints &amp; Care
           </h1>
           <p className="mt-1 text-sm text-stone-600">
-            Report food quality or hygiene issues, request sick-care, or contact wardens.
+            {isManager
+              ? 'Review student complaints, post action updates, and handle care requests.'
+              : 'Report food quality or hygiene issues, request sick-care, or contact wardens.'}
           </p>
         </div>
 
@@ -186,10 +208,21 @@ export function ComplaintsPage({
             <button
               type="button"
               onClick={() => setShowForm((v) => !v)}
-              className={`inline-flex min-h-[40px] items-center gap-1.5 px-4 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
+              className={`inline-flex min-h-[40px] items-center gap-1.5 px-4 text-sm font-semibold ${
+                showForm ? GLASS_NEUTRAL_BTN_CLS : SEMANTIC_GREEN_SUBMIT_CLS
+              }`}
             >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              {showForm ? 'Hide Form' : 'File Complaint'}
+              {showForm ? (
+                <>
+                  <X className="h-4 w-4" aria-hidden="true" />
+                  Hide Form
+                </>
+              ) : (
+                <>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  File Complaint
+                </>
+              )}
             </button>
           )}
         </div>
@@ -255,6 +288,13 @@ export function ComplaintsPage({
                       onChange={(val) => setForm((p) => ({ ...p, severity: val }))}
                       className="mt-1.5"
                     />
+                    <p className="mt-1 text-[11px] text-stone-500">
+                      {form.severity === 'urgent'
+                        ? 'Safety, hygiene hazard, or illness risk.'
+                        : form.severity === 'high'
+                          ? 'Repeated issue affecting multiple students.'
+                          : 'General quality, quantity, or billing concern.'}
+                    </p>
                   </div>
                 </div>
                 <div className="mt-3">
@@ -287,6 +327,44 @@ export function ComplaintsPage({
                     className="mt-1 w-full rounded-2xl border border-stone-200/80 bg-white/80 px-3.5 py-2.5 text-sm backdrop-blur-md transition-colors duration-150 hover:border-stone-300"
                   />
                 </div>
+                <div className="mt-3">
+                  <p className="text-xs font-medium text-stone-600">
+                    Optional Photos (up to 2)
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <label className={`inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 px-3 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}>
+                      <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                      Attach Photo
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        className="hidden"
+                        onChange={(e) => {
+                          const picked = Array.from(e.target.files || []).slice(0, 2 - form.photos.length);
+                          const mapped = picked.map((f) => ({ name: f.name, url: URL.createObjectURL(f) }));
+                          setForm((p) => ({ ...p, photos: [...p.photos, ...mapped].slice(0, 2) }));
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    {form.photos.map((ph, idx) => (
+                      <div key={ph.url} className="relative h-12 w-12 overflow-hidden rounded-lg border border-stone-200">
+                        <img src={ph.url} alt={ph.name} className="h-full w-full object-cover" />
+                        <button
+                          type="button"
+                          aria-label={`Remove ${ph.name}`}
+                          onClick={() =>
+                            setForm((p) => ({ ...p, photos: p.photos.filter((_, i) => i !== idx) }))
+                          }
+                          className="absolute right-0.5 top-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-[9px] text-white"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
                 <div className="mt-3 flex justify-end">
                   <button
                     type="submit"
@@ -313,9 +391,11 @@ export function ComplaintsPage({
                       className="h-4 w-4 text-rose-700"
                       aria-hidden="true"
                     />
-                    <span>Unresolved after {contacts.escalation_hours}h?</span>
-                    <span className="rounded-full border border-rose-500/25 bg-rose-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700">
-                      Escalate
+                    <span>
+                      First response target: 24h · Auto-escalates to Chief Warden after 7 days unresolved
+                    </span>
+                    <span className="hidden rounded-full border border-rose-500/25 bg-rose-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700 sm:inline-flex">
+                      Escalation Contacts
                     </span>
                   </span>
                   <ChevronDown
@@ -345,7 +425,10 @@ export function ComplaintsPage({
                   value={statusFilter}
                   onChange={setStatusFilter}
                   size="sm"
-                  options={STATUS_FILTER_CHIPS}
+                  options={STATUS_FILTER_CHIPS.map((opt) => ({
+                    ...opt,
+                    label: `${opt.label} (${statusCounts[opt.value] ?? 0})`,
+                  }))}
                 />
                 <span className="text-xs font-medium tabular-nums text-stone-500">
                   {filteredComplaints.length} of {complaints.length}
