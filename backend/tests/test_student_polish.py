@@ -34,8 +34,12 @@ def _make_client(tmp_path: Path, now_dt: datetime):
 
 
 def test_student_polish_weekly_menu_guest_range_notifications_and_diet_sync(tmp_path: Path) -> None:
-    # 2026-12-22 08:40 IST (03:10 UTC) -> Lunch cutoff is 09:00 IST (20m left!)
-    now_utc = datetime(2026, 12, 22, 3, 10, tzinfo=timezone.utc)
+    # Today at 08:40 IST (03:10 UTC) -> Lunch cutoff is 09:00 IST (20m left!)
+    today = datetime.now(timezone.utc).date()
+    d1 = today + timedelta(days=1)
+    d2 = today + timedelta(days=2)
+    d3 = today + timedelta(days=3)
+    now_utc = datetime(today.year, today.month, today.day, 3, 10, tzinfo=timezone.utc)
     client, session_local, eng, clock = _make_client(tmp_path, now_utc)
     try:
         with session_local() as db:
@@ -70,7 +74,6 @@ def test_student_polish_weekly_menu_guest_range_notifications_and_diet_sync(tmp_
                     note="Test funding",
                 )
             )
-            today = date(2026, 12, 22)
             mw_lunch = get_meal_window_utc(today, "lunch")
             lunch = Meal(
                 meal_date=today,
@@ -85,9 +88,9 @@ def test_student_polish_weekly_menu_guest_range_notifications_and_diet_sync(tmp_
             )
             db.add(lunch)
             db.commit()
-            stu_tok = create_access_token(student, now_utc)
-            ds_tok = create_access_token(ds, now_utc)
-            mgr_tok = create_access_token(mgr, now_utc)
+            stu_tok = create_access_token(student)
+            ds_tok = create_access_token(ds)
+            mgr_tok = create_access_token(mgr)
             lunch_id = lunch.id
 
         # 1. Weekly menu routine + Day Scholar blocked + Festive dinner != lunch
@@ -97,6 +100,12 @@ def test_student_polish_weekly_menu_guest_range_notifications_and_diet_sync(tmp_
         assert r_wm.status_code == 200
         wm = r_wm.json()
         assert len(wm["regular"]) == 7
+        assert wm["today_weekday"] == today.weekday()
+        assert wm["today_date"] == today.isoformat()
+        wed_snacks = wm["regular"][2]["slots"]["snacks"]
+        assert wed_snacks["is_poll_slot"] is True
+        assert len(wed_snacks["default_poll_options"]) >= 2
+        assert all("label" in o and "diet_tag" in o for o in wed_snacks["default_poll_options"])
         assert wm["festive_special"]["lunch"]["menu_items"] != wm["festive_special"]["dinner"]["menu_items"]
         assert "Veg Pulao + Paneer Butter Masala" not in wm["festive_special"]["dinner"]["menu_items"]
 
@@ -106,8 +115,8 @@ def test_student_polish_weekly_menu_guest_range_notifications_and_diet_sync(tmp_
             headers={"Authorization": f"Bearer {stu_tok}"},
             json={
                 "meal_type": "lunch",
-                "from_date": "2026-12-22",
-                "to_date": "2026-12-23",
+                "from_date": today.isoformat(),
+                "to_date": d1.isoformat(),
                 "guest_name": "Rohan Verma",
                 "quantity": 1,
             },
@@ -124,8 +133,8 @@ def test_student_polish_weekly_menu_guest_range_notifications_and_diet_sync(tmp_
             headers={"Authorization": f"Bearer {stu_tok}"},
             json={
                 "meal_type": "lunch",
-                "from_date": "2026-12-24",
-                "to_date": "2026-12-25",
+                "from_date": d2.isoformat(),
+                "to_date": d3.isoformat(),
                 "guest_name": "Rohan Verma",
                 "quantity": 1,
             },
@@ -142,7 +151,7 @@ def test_student_polish_weekly_menu_guest_range_notifications_and_diet_sync(tmp_
         assert items[0]["is_expired"] is False
 
         # Advance past 09:00 IST cutoff -> notification marked is_expired=True
-        clock["now"] = datetime(2026, 12, 22, 4, 0, tzinfo=timezone.utc)
+        clock["now"] = datetime(today.year, today.month, today.day, 4, 0, tzinfo=timezone.utc)
         r_notif_exp = client.get("/api/notifications", headers={"Authorization": f"Bearer {stu_tok}"})
         assert r_notif_exp.status_code == 200
         assert r_notif_exp.json()["items"][0]["is_expired"] is True

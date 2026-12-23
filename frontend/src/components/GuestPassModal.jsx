@@ -92,12 +92,22 @@ function formatExpiryIst(ms) {
   })} IST`;
 }
 
+function formatCutoffIst(dateStr, slot) {
+  const ms = getCutoffMs(dateStr, slot);
+  return `${new Date(ms).toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  })} IST`;
+}
+
 export function GuestPassModal({ balancePaise, onClose, onSubmitRange }) {
   const nowMs = useMemo(() => Date.now(), []);
   const initialSlot = useMemo(() => {
     const todayStr = getIstDateStr(0, nowMs);
     return (
-      GUEST_SLOTS.find((s) => nowMs < getCutoffMs(todayStr, s)) ||
+      GUEST_SLOTS.find((s) => nowMs < getCutoffMs(todayStr, s) && nowMs < getEndMs(todayStr, s)) ||
       GUEST_SLOTS[1]
     );
   }, [nowMs]);
@@ -117,6 +127,7 @@ export function GuestPassModal({ balancePaise, onClose, onSubmitRange }) {
   const selectedSlot = GUEST_SLOTS.find((s) => s.key === slotKey) || GUEST_SLOTS[1];
   const todayStr = getIstDateStr(0, nowMs);
   const minDate = minOpenDateForSlot(selectedSlot, nowMs);
+  const todayEnded = nowMs >= getEndMs(todayStr, selectedSlot);
   const todayClosed = minDate > todayStr;
   const maxToDate = addDaysToDateStr(fromDate, 6);
 
@@ -195,7 +206,7 @@ export function GuestPassModal({ balancePaise, onClose, onSubmitRange }) {
       ariaLabelledBy="issue-guest-pass-title"
       maxWidth="max-w-lg"
       backdropClassName="bg-stone-950/60"
-      panelClassName="pw-scrollbar max-h-[90vh] overflow-y-auto rounded-2xl border border-stone-200 bg-white p-6 shadow-xl"
+      panelClassName="pw-scrollbar max-h-[92vh] overflow-y-auto rounded-2xl border border-stone-200 bg-white p-5 shadow-xl"
     >
       {({ requestClose, closeBtnRef }) => (
         <>
@@ -203,11 +214,11 @@ export function GuestPassModal({ balancePaise, onClose, onSubmitRange }) {
             <div>
               <h2
                 id="issue-guest-pass-title"
-                className="pw-heading text-lg font-bold text-stone-900"
+                className="pw-heading text-lg font-bold leading-tight text-stone-900"
               >
                 Issue Guest Pass
               </h2>
-              <p className="mt-0.5 text-sm text-stone-600">
+              <p className="mt-0.5 text-xs text-stone-600">
                 Available balance:{' '}
                 <span className="font-semibold tabular-nums text-stone-900">
                   {formatRupeesFromPaise(balancePaise)}
@@ -219,17 +230,17 @@ export function GuestPassModal({ balancePaise, onClose, onSubmitRange }) {
               type="button"
               onClick={requestClose}
               aria-label="Close guest pass dialog"
-              className="pw-press inline-flex h-9 w-9 items-center justify-center rounded-full border border-stone-200 bg-stone-50 text-stone-500 hover:bg-stone-100 hover:text-stone-800"
+              className="pw-press inline-flex h-8 w-8 items-center justify-center rounded-full border border-stone-200 bg-stone-50 text-stone-500 hover:bg-stone-100 hover:text-stone-800"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
 
-          <form onSubmit={(e) => handleSubmit(e, requestClose)} className="mt-5 space-y-4">
+          <form onSubmit={(e) => handleSubmit(e, requestClose)} className="mt-3.5 space-y-3">
             {/* Step 1: 4 Meal Slot Cards Only */}
             <div>
-              <p className="text-sm font-semibold text-stone-800">Meal Slot</p>
-              <div className="mt-2 grid grid-cols-2 gap-2">
+              <p className="text-xs font-semibold text-stone-800">Meal Slot</p>
+              <div className="mt-1.5 grid grid-cols-2 gap-2">
                 {GUEST_SLOTS.map((slot) => {
                   const active = slotKey === slot.key;
                   return (
@@ -238,15 +249,15 @@ export function GuestPassModal({ balancePaise, onClose, onSubmitRange }) {
                       type="button"
                       aria-pressed={active}
                       onClick={() => handleSelectSlot(slot.key)}
-                      className={`pw-press rounded-2xl border px-3.5 py-2.5 text-left transition-colors ${
+                      className={`pw-press rounded-xl border px-3 py-2 text-left transition-colors ${
                         active
                           ? 'border-emerald-500 bg-emerald-50 text-emerald-950 ring-1 ring-inset ring-emerald-400/50'
                           : 'border-stone-200 bg-white text-stone-800 hover:border-stone-300 hover:bg-stone-50'
                       }`}
                     >
-                      <span className="block text-sm font-bold">{slot.label}</span>
+                      <span className="block text-[13px] font-bold leading-snug">{slot.label}</span>
                       <span
-                        className={`mt-0.5 block text-xs font-medium tabular-nums ${
+                        className={`block text-[11px] font-medium tabular-nums ${
                           active ? 'text-emerald-800' : 'text-stone-500'
                         }`}
                       >
@@ -257,8 +268,8 @@ export function GuestPassModal({ balancePaise, onClose, onSubmitRange }) {
                 })}
               </div>
               {todayClosed && (
-                <p className="mt-2 text-[11px] font-medium text-amber-800">
-                  Today&apos;s {selectedSlot.label} cutoff has passed — earliest pass starts{' '}
+                <p className="mt-1.5 text-[11px] font-medium text-amber-800">
+                  Today&apos;s {selectedSlot.label} {todayEnded ? 'has already ended' : 'cutoff has passed'} — moved to{' '}
                   {formatShortDate(minDate)}.
                 </p>
               )}
@@ -266,13 +277,13 @@ export function GuestPassModal({ balancePaise, onClose, onSubmitRange }) {
 
             {/* Step 2: Validity Date Range (From -> To) */}
             <div>
-              <p className="flex items-center gap-1.5 text-sm font-semibold text-stone-800">
-                <CalendarDays className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-stone-800">
+                <CalendarDays className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
                 Validity Dates (max 7 days)
               </p>
-              <div className="mt-2 grid grid-cols-2 gap-2.5">
+              <div className="mt-1.5 grid grid-cols-2 gap-2">
                 <div>
-                  <label htmlFor="guest-from-date" className="block text-xs font-medium text-stone-600">
+                  <label htmlFor="guest-from-date" className="block text-[11px] font-medium text-stone-600">
                     From
                   </label>
                   <input
@@ -282,11 +293,11 @@ export function GuestPassModal({ balancePaise, onClose, onSubmitRange }) {
                     min={minDate}
                     value={fromDate}
                     onChange={(e) => handleFromDateChange(e.target.value)}
-                    className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm tabular-nums text-stone-900"
+                    className="mt-0.5 min-h-[38px] w-full rounded-xl border border-stone-200 bg-white px-2.5 text-sm tabular-nums text-stone-900"
                   />
                 </div>
                 <div>
-                  <label htmlFor="guest-to-date" className="block text-xs font-medium text-stone-600">
+                  <label htmlFor="guest-to-date" className="block text-[11px] font-medium text-stone-600">
                     To
                   </label>
                   <input
@@ -300,14 +311,14 @@ export function GuestPassModal({ balancePaise, onClose, onSubmitRange }) {
                       setToDate(e.target.value);
                       setError('');
                     }}
-                    className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm tabular-nums text-stone-900"
+                    className="mt-0.5 min-h-[38px] w-full rounded-xl border border-stone-200 bg-white px-2.5 text-sm tabular-nums text-stone-900"
                   />
                 </div>
               </div>
             </div>
 
             <div>
-              <label htmlFor="guest-name" className="block text-sm font-semibold text-stone-800">
+              <label htmlFor="guest-name" className="block text-xs font-semibold text-stone-800">
                 Guest Name
               </label>
               <input
@@ -317,12 +328,12 @@ export function GuestPassModal({ balancePaise, onClose, onSubmitRange }) {
                 maxLength={100}
                 value={guestName}
                 onChange={(e) => setGuestName(e.target.value)}
-                placeholder="e.g. Rohan Verma"
-                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900 placeholder:text-stone-400"
+                placeholder={qty > 1 ? 'Primary guest name (e.g. Rohan Verma)' : 'e.g. Rohan Verma'}
+                className="mt-1 min-h-[40px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900 placeholder:text-stone-400"
               />
             </div>
 
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5">
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2">
               <div>
                 <p className="text-xs font-semibold text-stone-800">Guests per Day</p>
                 <p className="text-[11px] text-stone-500">1 to 3 guest passes per day</p>
@@ -353,25 +364,30 @@ export function GuestPassModal({ balancePaise, onClose, onSubmitRange }) {
             </div>
 
             {!invalidRange && expiryMs && (
-              <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/50 px-3.5 py-3 text-xs text-stone-700">
+              <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/50 px-3 py-2.5 text-xs text-stone-700">
                 <div className="flex items-center justify-between gap-2 font-semibold text-stone-900">
                   <span className="tabular-nums">
                     {dayCount} {dayCount === 1 ? 'day' : 'days'} ×{' '}
-                    {formatRupeesWhole(selectedSlot.ratePaise)} × {qty}
+                    {formatRupeesWhole(selectedSlot.ratePaise)} × {qty}{' '}
+                    {qty === 1 ? 'guest' : 'guests'}
                   </span>
                   <span className="text-sm font-bold tabular-nums text-emerald-800">
                     {formatRupeesWhole(totalCostPaise)}
                   </span>
                 </div>
-                <p className="mt-1 tabular-nums text-stone-600">
+                <p className="mt-0.5 tabular-nums text-stone-600">
                   Valid until: <strong className="text-stone-800">{formatExpiryIst(expiryMs)}</strong>
                 </p>
               </div>
             )}
 
-            <p className="text-[11px] leading-relaxed text-stone-500">
-              Guest plates are priced higher than skip credits ({formatRupeesWhole(selectedSlot.skipCreditPaise)} skip vs.{' '}
-              {formatRupeesWhole(selectedSlot.ratePaise)} guest). Cancel any pass before its cutoff for a full refund.
+            <p className="text-[11px] leading-snug text-stone-500">
+              Cancel before{' '}
+              <strong className="font-semibold text-stone-700">
+                {formatCutoffIst(fromDate, selectedSlot)}
+                {selectedSlot.cutoffOffset < 0 ? ' (prev night)' : ''}
+              </strong>{' '}
+              for full refund. Guest rate ({formatRupeesWhole(selectedSlot.ratePaise)}) differs from skip credit ({formatRupeesWhole(selectedSlot.skipCreditPaise)}).
             </p>
 
             {cannotAfford && (
@@ -393,18 +409,18 @@ export function GuestPassModal({ balancePaise, onClose, onSubmitRange }) {
               </p>
             )}
 
-            <div className="flex items-center justify-end gap-2 pt-1">
+            <div className="flex items-center justify-end gap-2 pt-0.5">
               <button
                 type="button"
                 onClick={requestClose}
-                className={`min-h-[42px] px-4 text-sm font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
+                className={`min-h-[40px] px-4 text-sm font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={submitting || cannotAfford || invalidRange}
-                className={`min-h-[42px] px-5 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
+                className={`min-h-[40px] px-5 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
               >
                 {submitting
                   ? 'Issuing...'

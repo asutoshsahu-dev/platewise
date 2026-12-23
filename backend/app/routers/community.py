@@ -7,7 +7,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import delete, func, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from ..auth import (
     get_current_user,
@@ -16,7 +16,7 @@ from ..auth import (
     require_student,
 )
 from ..database import ensure_utc, get_db, get_utc_now
-from ..models import Meal, MealPreference, Notification, User
+from ..models import Meal, MealPoll, MealPreference, Notification, User
 from ..menu_presets import get_weekly_routine_payload
 from ..schedules import format_ist_datetime, format_ist_time, get_standard_schedule_reference, ist_today
 from ..schemas import (
@@ -314,6 +314,15 @@ def get_weekly_menu_routine(
         .scalars()
         .all()
     )
+    upcoming_polls = (
+        db.execute(
+            select(MealPoll)
+            .options(selectinload(MealPoll.options))
+            .where(MealPoll.meal_date >= today, MealPoll.meal_date <= end_date)
+        )
+        .scalars()
+        .all()
+    )
     overlays: dict[int, dict[str, object]] = {}
     for meal in upcoming_meals:
         wd = meal.meal_date.weekday()
@@ -323,13 +332,48 @@ def get_weekly_menu_routine(
                 "meal_date": meal.meal_date.isoformat(),
                 "day_tag": "normal",
                 "poll_slots": [],
+                "active_poll_slots": [],
+                "poll_details": {},
             },
         )
         if meal.day_tag and meal.day_tag != "normal":
             entry["day_tag"] = meal.day_tag
         if meal.is_poll_slot and meal.meal_type not in entry["poll_slots"]:
             entry["poll_slots"].append(meal.meal_type)
+    for poll in upcoming_polls:
+        is_live = (
+            poll.status == "open"
+            and ensure_utc(poll.opens_at) <= effective_now < ensure_utc(poll.closes_at)
+        )
+        # Only surface flex-slot polls or currently live polls on the weekly routine grid
+        # so closed nightly polls don't clutter unrelated regular meal slots.
+        if not (poll.is_flex_slot or is_live):
+            continue
+        wd = poll.meal_date.weekday()
+        entry = overlays.setdefault(
+            wd,
+            {
+                "meal_date": poll.meal_date.isoformat(),
+                "day_tag": "normal",
+                "poll_slots": [],
+                "active_poll_slots": [],
+                "poll_details": {},
+            },
+        )
+        if poll.meal_type not in entry["poll_slots"]:
+            entry["poll_slots"].append(poll.meal_type)
+        if is_live and poll.meal_type not in entry["active_poll_slots"]:
+            entry["active_poll_slots"].append(poll.meal_type)
+        entry["poll_details"][poll.meal_type] = {
+            "title": poll.title,
+            "options": [
+                {"label": opt.label, "diet_tag": opt.diet_tag}
+                for opt in poll.options
+            ],
+        }
     payload = get_weekly_routine_payload()
+    payload["today_weekday"] = today.weekday()
+    payload["today_date"] = today.isoformat()
     payload["overlays"] = overlays
     return payload
 

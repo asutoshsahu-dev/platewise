@@ -231,6 +231,10 @@ def _serialize_slot(slot: PresetSlot) -> dict[str, object]:
         "dietary_options": slot.dietary_options,
         "is_poll_slot": bool(slot.is_poll_slot),
         "default_poll_title": slot.default_poll_title,
+        "default_poll_options": [
+            {"label": label, "diet_tag": diet_tag}
+            for label, diet_tag in slot.default_poll_options
+        ],
     }
 
 

@@ -609,7 +609,12 @@ export default function App() {
                       mealRefreshKey={mealRefreshKey}
                     />
                   )}
-                  {activeTab === 'weekly-menu' && <WeeklyMenuPage token={token} />}
+                  {activeTab === 'weekly-menu' && (
+                    <WeeklyMenuPage
+                      token={token}
+                      onNavigatePolls={() => navigate('polls')}
+                    />
+                  )}
                   {activeTab === 'polls' && (
                     <PollsPage
                       token={token}

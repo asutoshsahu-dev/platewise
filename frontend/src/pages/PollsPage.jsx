@@ -22,7 +22,6 @@ import {
   GlassChips,
   GlassSegmented,
   GlassSelect,
-  InfoModal,
   SEMANTIC_EXPIRED_BTN_CLS,
   SEMANTIC_EXPIRED_CLS,
   SEMANTIC_GREEN_BTN_CLS,
@@ -410,8 +409,8 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
     <div
       className={`mx-auto px-4 py-6 sm:px-6 lg:px-8 lg:py-8 ${isManager ? 'max-w-6xl' : 'max-w-5xl'}`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
           <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
             Dish Choice Polls
           </h1>
@@ -437,36 +436,6 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
           </button>
-          <InfoModal
-            label="Rules"
-            title="Meal Schedule & Poll Rules (IST)"
-            subtitle="Nightly polls open 6:00–10:00 PM IST; Flex Slots up to 7 days ahead."
-          >
-            <div className="overflow-x-auto rounded-2xl border border-stone-200">
-              <table className="w-full min-w-[460px] text-left text-xs">
-                <thead className="border-b border-stone-100 bg-stone-50 text-[11px] uppercase tracking-wider text-stone-500">
-                  <tr>
-                    <th className="px-4 py-2.5 font-semibold">Meal</th>
-                    <th className="px-4 py-2.5 font-semibold">Serving Window</th>
-                    <th className="px-4 py-2.5 font-semibold">Opt-Out Cutoff</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100 text-stone-700">
-                  {schedules.map((s) => (
-                    <tr key={s.meal_type}>
-                      <td className="px-4 py-2.5">
-                        <MealSlotBadge mealType={s.meal_type} />
-                      </td>
-                      <td className="px-4 py-2.5 tabular-nums">{s.serving_summary}</td>
-                      <td className="px-4 py-2.5 font-medium tabular-nums text-stone-900">
-                        {s.cutoff_summary}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </InfoModal>
           {isManager && (
             <button
               type="button"
@@ -555,13 +524,11 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                 ? 'No live polls right now'
                 : 'No past poll results yet'}
           </h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-stone-600">
+          <p className="mx-auto mt-1 max-w-lg text-sm text-stone-600">
             {isManager
               ? 'Create a nightly dish poll or a weekly Flex Slot poll for students marked Eating.'
               : studentTab === 'live'
-                ? upcomingStudentPolls.length > 0
-                  ? `${upcomingStudentPolls.length} ${upcomingStudentPolls.length === 1 ? 'poll opens' : 'polls open'} at 6:00 PM IST — check back then to vote.`
-                  : 'Check back at 6:00 PM IST when tonight’s voting window opens.'
+                ? 'Check back when the next voting window opens (typically 6:00 PM IST).'
                 : 'Closed and finalized dish polls will appear here.'}
           </p>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -645,23 +612,6 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 shrink items-center gap-1.5">
                     <MealSlotBadge mealType={poll.meal_type} muted={isClosedOrFinalized} compact />
-                    <span
-                      className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
-                        isClosedOrFinalized
-                          ? SEMANTIC_EXPIRED_CLS
-                          : isUpcoming
-                            ? 'border-stone-200 bg-stone-100 text-stone-600'
-                            : 'border-emerald-500/25 bg-emerald-500/15 text-emerald-800'
-                      }`}
-                    >
-                      {poll.closed_early
-                        ? 'Closed Early'
-                        : isClosedOrFinalized
-                          ? 'Closed'
-                          : isUpcoming
-                            ? 'Upcoming'
-                            : 'Open'}
-                    </span>
                     {poll.poll_kind === 'weekly_swap' && (
                       <span className="rounded-full border border-stone-200 bg-stone-100 px-2 py-0.5 text-[10px] font-semibold text-stone-600">
                         Swap
@@ -690,10 +640,10 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                     </span>
                   ) : isClosedTime ? (
                     <span
-                      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${SEMANTIC_EXPIRED_CLS}`}
+                      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold ${SEMANTIC_EXPIRED_CLS}`}
                     >
                       <Lock className="h-3 w-3" aria-hidden="true" />
-                      Expired
+                      Closed
                     </span>
                   ) : (
                     <span
@@ -802,10 +752,10 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
 
                     const surfaceCls = isClosedOrFinalized
                       ? isClearWinner
-                        ? 'border-emerald-500/40 bg-emerald-50/70 cursor-default'
+                        ? 'border-emerald-500/40 bg-emerald-50/75 cursor-default'
                         : isTiedTop
-                          ? 'border-amber-400 bg-amber-50/70 cursor-default'
-                          : 'border-stone-200/80 bg-stone-100/70 text-stone-400 cursor-default opacity-65'
+                          ? 'border-amber-400 bg-amber-50/75 cursor-default'
+                          : 'border-stone-200/80 bg-white text-stone-500 cursor-default'
                       : isUpcoming || isSkipping
                         ? 'border-stone-200/80 bg-stone-100/70 text-stone-400 cursor-not-allowed'
                         : isMine
@@ -814,12 +764,12 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
 
                     const barCls = isClosedOrFinalized
                       ? isClearWinner
-                        ? 'bg-emerald-500/20'
+                        ? 'bg-emerald-500'
                         : isTiedTop
-                          ? 'bg-amber-500/18'
-                          : 'bg-stone-300/35'
+                          ? 'bg-amber-500'
+                          : 'bg-stone-300/80'
                       : isUpcoming || isSkipping
-                        ? 'bg-stone-200/40'
+                        ? 'bg-stone-200/50'
                         : isLeader
                           ? 'bg-emerald-500/15'
                           : 'bg-stone-200/45';
@@ -832,29 +782,40 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                         onClick={() => !isManager && handleVote(poll.id, opt.id)}
                         className={`relative w-full overflow-hidden rounded-xl border p-3 text-left transition-colors ${surfaceCls}`}
                       >
-                        <div
-                          aria-hidden="true"
-                          className={`pw-bar-fill absolute inset-0 ${barCls}`}
-                          style={{ transform: `translate3d(-${100 - pct}%, 0, 0)` }}
-                        />
+                        {isClosedOrFinalized ? (
+                          <div
+                            aria-hidden="true"
+                            className="absolute inset-x-0 bottom-0 h-1 bg-stone-100"
+                          >
+                            <div
+                              className={`pw-bar-fill h-full w-full ${barCls}`}
+                              style={{ transform: `translate3d(-${100 - pct}%, 0, 0)` }}
+                            />
+                          </div>
+                        ) : (
+                          <div
+                            aria-hidden="true"
+                            className={`pw-bar-fill absolute inset-0 ${barCls}`}
+                            style={{ transform: `translate3d(-${100 - pct}%, 0, 0)` }}
+                          />
+                        )}
                         <div className="relative flex flex-col gap-1.5">
                           <div className="flex items-start justify-between gap-2">
                             <span
-                              className={`flex min-w-0 flex-wrap items-center gap-1.5 text-sm ${
+                              className={`flex min-w-0 items-start gap-1.5 text-sm leading-snug ${
                                 isClearWinner
                                   ? 'font-semibold text-emerald-950'
                                   : isTiedTop
                                     ? 'font-semibold text-amber-950'
                                     : isMutedClosedOption || isUpcoming || isSkipping
-                                      ? 'font-medium text-stone-400'
+                                      ? 'font-medium text-stone-500'
                                       : 'font-medium text-stone-900'
                               }`}
                             >
                               {isMine && !isClosedOrFinalized && (
-                                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
                               )}
                               <span className="min-w-0">{opt.label}</span>
-                              <DietBadge tag={opt.diet_tag} labelText={opt.label} />
                             </span>
                             <span
                               className={`shrink-0 whitespace-nowrap text-xs tabular-nums ${
@@ -871,37 +832,37 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                             </span>
                           </div>
 
-                          {(isClearWinner || isTiedTop || isMine || (!isClosedOrFinalized && isLeader)) && (
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {isClearWinner && (
-                                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
-                                  <Trophy className="h-3 w-3" aria-hidden="true" />
-                                  {isApplied ? 'Applied to Menu ✓' : 'Winning Dish'}
-                                </span>
-                              )}
-                              {isTiedTop && (
-                                <span className="rounded-full border border-amber-400 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
-                                  Tie · Manager Pick
-                                </span>
-                              )}
-                              {!isClosedOrFinalized && isLeader && (
-                                <span className="rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
-                                  Leading
-                                </span>
-                              )}
-                              {isMine && (
-                                <span
-                                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                    isClosedOrFinalized
-                                      ? 'border border-stone-300 bg-stone-100 text-stone-600'
-                                      : 'bg-emerald-600 text-white'
-                                  }`}
-                                >
-                                  Your vote
-                                </span>
-                              )}
-                            </div>
-                          )}
+                          {/* Consistent single bottom tag row: dietary pill + status tags */}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <DietBadge tag={opt.diet_tag} labelText={opt.label} />
+                            {isClearWinner && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                                <Trophy className="h-3 w-3" aria-hidden="true" />
+                                {isApplied ? 'Applied to Menu ✓' : 'Winning Dish'}
+                              </span>
+                            )}
+                            {isTiedTop && (
+                              <span className="rounded-full border border-amber-400 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
+                                Tie · Manager Pick
+                              </span>
+                            )}
+                            {!isClosedOrFinalized && isLeader && (
+                              <span className="rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                                Leading
+                              </span>
+                            )}
+                            {isMine && (
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                  isClosedOrFinalized
+                                    ? 'border border-stone-300 bg-stone-100 text-stone-600'
+                                    : 'bg-emerald-600 text-white'
+                                }`}
+                              >
+                                Your vote
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </button>
                     );
