@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   CalendarCheck2,
+  Check,
+  Copy,
   Lock,
   QrCode,
   ShieldCheck,
@@ -14,7 +16,7 @@ import {
 import { PasswordInput } from '../components/PasswordInput';
 import { useAuth } from '../context/AuthContext';
 
-const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const SHOW_DEMO_LOGIN = import.meta.env.VITE_SHOW_DEMO_LOGIN === 'true';
 
 const LOGIN_ROLE_OPTIONS = [
   { value: 'student', label: 'Hostel Student', mobileLabel: 'Student' },
@@ -23,9 +25,9 @@ const LOGIN_ROLE_OPTIONS = [
 ];
 
 const ROLE_PLACEHOLDERS = {
-  student: 'student@hostel.edu',
-  day_scholar: 'dayscholar@hostel.edu',
-  manager: 'manager@hostel.edu',
+  student: 'e.g. HS-DEMO-01 or email',
+  day_scholar: 'e.g. DS-DEMO-01 or email',
+  manager: 'e.g. MGR-DEMO-01 or email',
 };
 
 const ROLE_SUBTITLES = {
@@ -34,11 +36,35 @@ const ROLE_SUBTITLES = {
   manager: 'Live kitchen headcounts, QR check-in scanner, polls, and PDF exports.',
 };
 
+const DEMO_CARDS = [
+  {
+    role: 'student',
+    label: 'Hostel Student',
+    hint: 'Meals, Polls & Guest Pass',
+    id: 'HS-DEMO-01',
+    password: 'Hostel@123',
+  },
+  {
+    role: 'day_scholar',
+    label: 'Day Scholar',
+    hint: 'Canteen QR & Top-Up',
+    id: 'DS-DEMO-01',
+    password: 'Scholar@123',
+  },
+  {
+    role: 'manager',
+    label: 'Mess Manager',
+    hint: 'Prep Board, Scanner & Approvals',
+    id: 'MGR-DEMO-01',
+    password: 'Manager@123',
+  },
+];
+
 const HIGHLIGHTS = [
   {
     icon: CalendarCheck2,
     title: 'Zero-waste meal opt-outs',
-    desc: 'Skip before cutoff to earn automatic wallet credits with strict UTC lockouts.',
+    desc: 'Skip before cutoff to earn automatic wallet credits with strict IST lockouts.',
   },
   {
     icon: QrCode,
@@ -63,11 +89,13 @@ function detectSuggestedRole(errMsg) {
 export function LoginPage() {
   const { login, authNotice, clearAuthNotice } = useAuth();
   const [selectedRole, setSelectedRole] = useState('student');
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [copiedKey, setCopiedKey] = useState('');
+  const submitBtnRef = useRef(null);
 
   const suggestedRole = detectSuggestedRole(error);
 
@@ -78,11 +106,45 @@ export function LoginPage() {
     clearAuthNotice?.();
   };
 
+  const handleCopy = async (key, value) => {
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = value;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+      } finally {
+        document.body.removeChild(ta);
+      }
+    }
+    setCopiedKey(key);
+    window.setTimeout(() => {
+      setCopiedKey((curr) => (curr === key ? '' : curr));
+    }, 1500);
+  };
+
+  const handleFillDemo = (card) => {
+    setSelectedRole(card.role);
+    setIdentifier(card.id);
+    setPassword(card.password);
+    setFieldErrors({});
+    setError('');
+    clearAuthNotice?.();
+    requestAnimationFrame(() => {
+      submitBtnRef.current?.focus({ preventScroll: false });
+      submitBtnRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  };
+
   const validateForm = () => {
     const nextErrors = {};
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail || !EMAIL_RE.test(trimmedEmail)) {
-      nextErrors.email = 'Please enter a valid email address.';
+    if (!identifier.trim()) {
+      nextErrors.identifier = 'Please enter your ID or email.';
     }
     if (!password) {
       nextErrors.password = 'Please enter your password.';
@@ -98,7 +160,7 @@ export function LoginPage() {
 
     setLoading(true);
     try {
-      await login(email.trim(), password, selectedRole);
+      await login(identifier.trim(), password, selectedRole);
     } catch (err) {
       setError(err.message || 'Sign in failed.');
     } finally {
@@ -158,9 +220,9 @@ export function LoginPage() {
       </aside>
 
       {/* Sign-In Form Column */}
-      <div className="flex min-h-screen flex-col items-center justify-center px-3 py-8 sm:px-6 lg:col-span-7">
+      <div className="flex min-h-screen flex-col items-center justify-center px-3 py-5 sm:px-6 lg:col-span-7">
         <div className="w-full max-w-md">
-          <div className="mb-6 text-center lg:text-left">
+          <div className="mb-4 text-center lg:text-left">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-xs lg:hidden">
               <UtensilsCrossed className="h-6 w-6" aria-hidden="true" />
             </div>
@@ -172,8 +234,8 @@ export function LoginPage() {
             </p>
           </div>
 
-          <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs sm:p-6">
-            <div className="mb-5">
+          <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs sm:p-5">
+            <div className="mb-4">
               <GlassSegmented
                 ariaLabel="Account type"
                 value={selectedRole}
@@ -194,32 +256,34 @@ export function LoginPage() {
               </p>
             )}
 
-            <form onSubmit={handleSubmit} noValidate className="space-y-4">
+            <form onSubmit={handleSubmit} noValidate className="space-y-3">
               <div>
-                <label htmlFor="auth-email" className="block text-sm font-medium text-stone-700">
-                  Email
+                <label htmlFor="auth-identifier" className="block text-sm font-medium text-stone-700">
+                  ID or Email
                 </label>
                 <input
-                  id="auth-email"
-                  type="email"
+                  id="auth-identifier"
+                  type="text"
                   required
-                  autoComplete="email"
-                  value={email}
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  value={identifier}
                   onChange={(e) => {
-                    setEmail(e.target.value);
-                    setFieldErrors((p) => ({ ...p, email: '' }));
+                    setIdentifier(e.target.value);
+                    setFieldErrors((p) => ({ ...p, identifier: '' }));
                   }}
                   placeholder={ROLE_PLACEHOLDERS[selectedRole]}
-                  aria-invalid={Boolean(fieldErrors.email)}
+                  aria-invalid={Boolean(fieldErrors.identifier)}
                   className={`mt-1 min-h-[44px] w-full rounded-xl border bg-white px-3.5 text-sm text-stone-900 transition-colors duration-150 ${
-                    fieldErrors.email
+                    fieldErrors.identifier
                       ? 'border-rose-300 bg-rose-50/30'
                       : 'border-stone-200'
                   }`}
                 />
-                {fieldErrors.email && (
+                {fieldErrors.identifier && (
                   <p role="alert" className="animate-fade-in-up mt-1 text-xs font-medium text-rose-700">
-                    {fieldErrors.email}
+                    {fieldErrors.identifier}
                   </p>
                 )}
               </div>
@@ -257,6 +321,7 @@ export function LoginPage() {
               )}
 
               <button
+                ref={submitBtnRef}
                 type="submit"
                 disabled={loading}
                 className={`min-h-[44px] w-full px-4 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
@@ -267,7 +332,7 @@ export function LoginPage() {
               </button>
             </form>
 
-            <div className="mt-5 space-y-1.5 border-t border-stone-100 pt-4 text-center text-xs text-stone-500">
+            <div className="mt-3.5 space-y-1 border-t border-stone-100 pt-3 text-center text-xs text-stone-500">
               <p className="flex items-center justify-center gap-1.5">
                 <Lock className="h-3.5 w-3.5 shrink-0 text-stone-400" aria-hidden="true" />
                 Accounts are provisioned by your Mess Manager.
@@ -278,6 +343,108 @@ export function LoginPage() {
               </p>
             </div>
           </section>
+
+          {SHOW_DEMO_LOGIN && (
+            <section
+              aria-label="Demo Access (HR / Testing)"
+              className="mt-3 rounded-2xl border border-emerald-200/80 bg-white p-3.5 shadow-xs"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="pw-heading text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+                    Demo Access (HR / Testing)
+                  </h2>
+                  <p className="mt-0.5 text-[11px] text-stone-500">
+                    Click Fill to populate credentials above, or copy ID &amp; password.
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                  Demo
+                </span>
+              </div>
+
+              <div className="mt-2.5 space-y-2">
+                {DEMO_CARDS.map((card) => {
+                  const idKey = `${card.role}-id`;
+                  const pwKey = `${card.role}-pw`;
+                  return (
+                    <div
+                      key={card.role}
+                      className="rounded-xl border border-stone-200 bg-stone-50/70 p-2.5 transition-colors hover:border-emerald-300/80"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-stone-900">{card.label}</p>
+                          <p className="text-[11px] text-stone-500">{card.hint}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleFillDemo(card)}
+                          className="pw-press inline-flex min-h-[30px] shrink-0 items-center rounded-full border border-emerald-500/30 bg-emerald-500/15 px-3 text-[11px] font-semibold text-emerald-800 transition-colors hover:bg-emerald-500/25"
+                        >
+                          Fill
+                        </button>
+                      </div>
+
+                      <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                        <div className="flex items-center justify-between gap-1.5 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5">
+                          <span className="min-w-0 truncate text-[11px] text-stone-500">
+                            ID:{' '}
+                            <code className="font-mono font-semibold text-stone-900">{card.id}</code>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleCopy(idKey, card.id)}
+                            aria-label={`Copy ${card.label} ID`}
+                            className="inline-flex shrink-0 items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold text-stone-600 hover:bg-stone-100 hover:text-emerald-800"
+                          >
+                            {copiedKey === idKey ? (
+                              <>
+                                <Check className="h-3 w-3 text-emerald-700" aria-hidden="true" />
+                                <span className="text-emerald-700">Copied</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3 w-3" aria-hidden="true" />
+                                Copy
+                              </>
+                            )}
+                          </button>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-1.5 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5">
+                          <span className="min-w-0 truncate text-[11px] text-stone-500">
+                            PW:{' '}
+                            <code className="font-mono font-semibold text-stone-900">
+                              {card.password}
+                            </code>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleCopy(pwKey, card.password)}
+                            aria-label={`Copy ${card.label} password`}
+                            className="inline-flex shrink-0 items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold text-stone-600 hover:bg-stone-100 hover:text-emerald-800"
+                          >
+                            {copiedKey === pwKey ? (
+                              <>
+                                <Check className="h-3 w-3 text-emerald-700" aria-hidden="true" />
+                                <span className="text-emerald-700">Copied</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3 w-3" aria-hidden="true" />
+                                Copy
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
         </div>
       </div>
     </main>

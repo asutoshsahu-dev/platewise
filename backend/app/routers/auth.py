@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..auth import (
@@ -56,11 +56,19 @@ def login(
     payload: LoginRequest,
     db: Session = Depends(get_db),
 ) -> AuthResponse:
-    user = db.execute(select(User).where(User.email == payload.email)).scalar_one_or_none()
+    ident_lower = payload.resolved_identifier.lower()
+    user = db.execute(
+        select(User).where(
+            or_(
+                func.lower(User.email) == ident_lower,
+                func.lower(User.student_id) == ident_lower,
+            )
+        )
+    ).scalar_one_or_none()
     if user is None or not verify_password(payload.password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password.",
+            detail="Invalid ID/email or password.",
         )
 
     if payload.expected_role is not None and user.role != payload.expected_role:

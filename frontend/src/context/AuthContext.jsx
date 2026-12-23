@@ -37,10 +37,10 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = useCallback(
-    async (email, password, expectedRole = null) =>
+    async (identifier, password, expectedRole = null) =>
       persist(
         await api.login({
-          email,
+          identifier,
           password,
           ...(expectedRole ? { expected_role: expectedRole } : {}),
         }),

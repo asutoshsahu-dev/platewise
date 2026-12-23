@@ -85,14 +85,28 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    email: str = Field(min_length=3, max_length=150)
+    identifier: str | None = Field(default=None, min_length=1, max_length=150)
+    email: str | None = Field(default=None, min_length=1, max_length=150)
     password: str = Field(min_length=1, max_length=72)
     expected_role: Role | None = None
 
-    @field_validator("email")
+    @field_validator("identifier", "email")
     @classmethod
-    def normalize_email(cls, value: str) -> str:
-        return value.strip().lower()
+    def strip_identifier(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+    @model_validator(mode="after")
+    def require_identifier_or_email(self) -> LoginRequest:
+        if not self.identifier and not self.email:
+            raise ValueError("Please enter your ID or email.")
+        return self
+
+    @property
+    def resolved_identifier(self) -> str:
+        return (self.identifier or self.email or "").strip()
 
 
 class UserOut(BaseModel):
