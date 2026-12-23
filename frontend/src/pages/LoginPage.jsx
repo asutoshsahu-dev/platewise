@@ -1,11 +1,15 @@
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   CalendarCheck2,
   Check,
+  ClipboardList,
   Copy,
+  Eye,
+  EyeOff,
   Lock,
   QrCode,
   ShieldCheck,
+  Utensils,
   UtensilsCrossed,
   Wallet,
 } from 'lucide-react';
@@ -36,27 +40,36 @@ const ROLE_SUBTITLES = {
   manager: 'Live kitchen headcounts, QR check-in scanner, polls, and PDF exports.',
 };
 
-const DEMO_CARDS = [
+const DEMO_ACCOUNTS = [
   {
     role: 'student',
+    tabLabel: 'Hostel',
     label: 'Hostel Student',
-    hint: 'Meals, Polls & Guest Pass',
+    hint: 'Meals, polls & guest passes',
     id: 'HS-DEMO-01',
     password: 'Hostel@123',
+    icon: Utensils,
+    iconCls: 'text-emerald-600',
   },
   {
     role: 'day_scholar',
+    tabLabel: 'Day Scholar',
     label: 'Day Scholar',
-    hint: 'Canteen QR & Top-Up',
+    hint: 'Canteen QR & wallet top-up',
     id: 'DS-DEMO-01',
     password: 'Scholar@123',
+    icon: QrCode,
+    iconCls: 'text-amber-600',
   },
   {
     role: 'manager',
+    tabLabel: 'Manager',
     label: 'Mess Manager',
-    hint: 'Prep Board, Scanner & Approvals',
+    hint: 'Prep board, scanner & approvals',
     id: 'MGR-DEMO-01',
     password: 'Manager@123',
+    icon: ClipboardList,
+    iconCls: 'text-emerald-700',
   },
 ];
 
@@ -86,27 +99,51 @@ function detectSuggestedRole(errMsg) {
   return null;
 }
 
-export function LoginPage() {
-  const { login, authNotice, clearAuthNotice } = useAuth();
-  const [selectedRole, setSelectedRole] = useState('student');
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
-  const [fieldErrors, setFieldErrors] = useState({});
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+function DemoAccountsPanel({ onFill }) {
+  const [activeRole, setActiveRole] = useState('student');
   const [copiedKey, setCopiedKey] = useState('');
-  const submitBtnRef = useRef(null);
+  const [filledRole, setFilledRole] = useState('');
+  const [showPassword, setShowPassword] = useState(true);
+  const trackRef = useRef(null);
+  const tabRefs = useRef(new Map());
+  const copyTimerRef = useRef(null);
+  const fillTimerRef = useRef(null);
+  const readyRef = useRef(false);
+  const [indicator, setIndicator] = useState({ x: 0, w: 0, ready: false });
 
-  const suggestedRole = detectSuggestedRole(error);
+  const active = DEMO_ACCOUNTS.find((a) => a.role === activeRole) || DEMO_ACCOUNTS[0];
 
-  const switchRole = (nextRole) => {
-    setSelectedRole(nextRole);
-    setFieldErrors({});
-    setError('');
-    clearAuthNotice?.();
-  };
+  const measureIndicator = useCallback(() => {
+    const el = tabRefs.current.get(activeRole);
+    const track = trackRef.current;
+    if (!el || !track) return;
+    setIndicator({
+      x: el.offsetLeft,
+      w: el.offsetWidth,
+      ready: readyRef.current,
+    });
+    if (!readyRef.current) {
+      readyRef.current = true;
+      requestAnimationFrame(() => {
+        setIndicator((prev) => ({ ...prev, ready: true }));
+      });
+    }
+  }, [activeRole]);
 
-  const handleCopy = async (key, value) => {
+  useLayoutEffect(() => {
+    measureIndicator();
+  }, [measureIndicator]);
+
+  useEffect(() => {
+    window.addEventListener('resize', measureIndicator);
+    return () => {
+      window.removeEventListener('resize', measureIndicator);
+      window.clearTimeout(copyTimerRef.current);
+      window.clearTimeout(fillTimerRef.current);
+    };
+  }, [measureIndicator]);
+
+  const copyValue = async (key, value) => {
     try {
       await navigator.clipboard.writeText(value);
     } catch {
@@ -123,21 +160,246 @@ export function LoginPage() {
       }
     }
     setCopiedKey(key);
-    window.setTimeout(() => {
-      setCopiedKey((curr) => (curr === key ? '' : curr));
-    }, 1500);
+    window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => setCopiedKey(''), 1500);
   };
 
-  const handleFillDemo = (card) => {
-    setSelectedRole(card.role);
-    setIdentifier(card.id);
-    setPassword(card.password);
+  const handleFill = () => {
+    onFill(active);
+    setFilledRole(active.role);
+    window.clearTimeout(fillTimerRef.current);
+    fillTimerRef.current = window.setTimeout(() => setFilledRole(''), 1500);
+  };
+
+  const isFilled = filledRole === active.role;
+  const idCopied = copiedKey === `${active.role}-id`;
+  const pwCopied = copiedKey === `${active.role}-pw`;
+
+  return (
+    <section
+      aria-label="Demo Accounts"
+      className="mt-4 rounded-2xl border border-stone-200 bg-white p-4 shadow-xs"
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+        <h2 className="pw-heading text-[13px] font-semibold text-stone-900 sm:text-sm">
+          Demo Accounts
+        </h2>
+        <p className="text-xs text-stone-500">Pick a role to preview PlateWise.</p>
+      </div>
+
+      {/* 3-Role Segmented Switcher with smooth 180ms GPU sliding indicator */}
+      <div
+        ref={trackRef}
+        role="tablist"
+        aria-label="Demo role"
+        className="relative mt-3 grid grid-cols-3 rounded-full bg-stone-100 p-1"
+      >
+        <span
+          aria-hidden="true"
+          style={{
+            width: `${indicator.w}px`,
+            transform: `translate3d(${indicator.x}px, 0, 0)`,
+          }}
+          className={`pointer-events-none absolute bottom-1 left-0 top-1 rounded-full bg-white shadow-xs ${
+            indicator.ready
+              ? 'transition-[transform,width] duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none'
+              : ''
+          }`}
+        />
+        {DEMO_ACCOUNTS.map((acct) => {
+          const Icon = acct.icon;
+          const selected = acct.role === activeRole;
+          return (
+            <button
+              key={acct.role}
+              ref={(node) => {
+                if (node) tabRefs.current.set(acct.role, node);
+                else tabRefs.current.delete(acct.role);
+              }}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => {
+                setActiveRole(acct.role);
+                setCopiedKey('');
+              }}
+              className={`relative z-10 flex min-h-[34px] items-center justify-center gap-1.5 rounded-full px-2 text-xs font-medium transition-colors duration-[180ms] focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-emerald-600 motion-reduce:transition-none ${
+                selected ? 'text-stone-900 font-semibold' : 'text-stone-600 hover:text-stone-900'
+              }`}
+            >
+              <Icon
+                className={`h-3.5 w-3.5 shrink-0 ${selected ? acct.iconCls : 'text-stone-400'}`}
+                aria-hidden="true"
+              />
+              <span className="truncate">{acct.tabLabel}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Single Compact Active Role Panel */}
+      <div
+        key={active.role}
+        role="tabpanel"
+        className="animate-fade-in-up mt-3.5 space-y-3 motion-reduce:animate-none"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[13px] font-semibold text-stone-900">{active.label}</p>
+            <p className="mt-0.5 text-xs text-stone-500">{active.hint}</p>
+          </div>
+          <button
+            type="button"
+            onClick={handleFill}
+            className={`pw-press inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 motion-reduce:transition-none ${
+              isFilled
+                ? 'bg-emerald-500/15 text-emerald-800'
+                : 'bg-stone-100 text-stone-800 hover:bg-emerald-500/15 hover:text-emerald-800'
+            }`}
+          >
+            {isFilled ? (
+              <>
+                Filled
+                <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+              </>
+            ) : (
+              'Fill Login →'
+            )}
+          </button>
+        </div>
+
+        {/* Sleek Tonal Credential Pills (no nested borders, WCAG-clean sibling buttons) */}
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <button
+            type="button"
+            aria-label={`Copy ${active.label} ID`}
+            onClick={() => copyValue(`${active.role}-id`, active.id)}
+            className="group flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-2 rounded-xl bg-stone-50 px-3 py-2 text-left transition-colors hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 motion-reduce:transition-none"
+          >
+            <div className="min-w-0">
+              <span className="block text-[10px] font-medium uppercase tracking-wider text-stone-400">
+                ID
+              </span>
+              <code className="block truncate font-mono text-xs font-semibold text-stone-900">
+                {active.id}
+              </code>
+            </div>
+            <span
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors ${
+                idCopied
+                  ? 'bg-emerald-500/15 text-emerald-800'
+                  : 'text-stone-500 group-hover:bg-white group-hover:text-emerald-800'
+              }`}
+            >
+              {idCopied ? (
+                <>
+                  Copied
+                  <Check className="h-3 w-3" aria-hidden="true" />
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3 w-3" aria-hidden="true" />
+                  Copy
+                </>
+              )}
+            </span>
+          </button>
+
+          <div className="group flex min-h-[44px] w-full items-center rounded-xl bg-stone-50 pr-1.5 transition-colors hover:bg-stone-100">
+            <button
+              type="button"
+              aria-label={`Copy ${active.label} password`}
+              onClick={() => copyValue(`${active.role}-pw`, active.password)}
+              className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-1.5 rounded-xl px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+            >
+              <div className="min-w-0">
+                <span className="block text-[10px] font-medium uppercase tracking-wider text-stone-400">
+                  Password
+                </span>
+                <code className="block truncate font-mono text-xs font-semibold text-stone-900">
+                  {showPassword ? active.password : '••••••••••'}
+                </code>
+              </div>
+              <span
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-1.5 py-1 text-[11px] font-medium transition-colors ${
+                  pwCopied
+                    ? 'bg-emerald-500/15 text-emerald-800'
+                    : 'text-stone-500 group-hover:bg-white group-hover:text-emerald-800'
+                }`}
+              >
+                {pwCopied ? (
+                  <>
+                    Copied
+                    <Check className="h-3 w-3" aria-hidden="true" />
+                  </>
+                ) : (
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </span>
+            </button>
+            <button
+              type="button"
+              aria-label={showPassword ? 'Hide demo password' : 'Show demo password'}
+              onClick={() => setShowPassword((v) => !v)}
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-stone-400 transition-colors hover:bg-white hover:text-stone-700 focus-visible:outline-2 focus-visible:outline-emerald-600"
+            >
+              {showPassword ? (
+                <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function LoginPage() {
+  const { login, authNotice, clearAuthNotice } = useAuth();
+  const [selectedRole, setSelectedRole] = useState('student');
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [formHighlighted, setFormHighlighted] = useState(false);
+  const formCardRef = useRef(null);
+  const submitBtnRef = useRef(null);
+  const highlightTimerRef = useRef(null);
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(highlightTimerRef.current);
+    },
+    [],
+  );
+
+  const suggestedRole = detectSuggestedRole(error);
+
+  const switchRole = (nextRole) => {
+    setSelectedRole(nextRole);
     setFieldErrors({});
     setError('');
     clearAuthNotice?.();
+  };
+
+  const handleFillDemo = (account) => {
+    setSelectedRole(account.role);
+    setIdentifier(account.id);
+    setPassword(account.password);
+    setFieldErrors({});
+    setError('');
+    clearAuthNotice?.();
+    setFormHighlighted(true);
+    window.clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = window.setTimeout(() => setFormHighlighted(false), 1200);
     requestAnimationFrame(() => {
-      submitBtnRef.current?.focus({ preventScroll: false });
-      submitBtnRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (window.innerWidth < 1024) {
+        formCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      submitBtnRef.current?.focus({ preventScroll: window.innerWidth >= 1024 });
     });
   };
 
@@ -220,9 +482,9 @@ export function LoginPage() {
       </aside>
 
       {/* Sign-In Form Column */}
-      <div className="flex min-h-screen flex-col items-center justify-center px-3 py-5 sm:px-6 lg:col-span-7">
+      <div className="flex min-h-screen flex-col items-center justify-center px-3 py-6 sm:px-6 lg:col-span-7">
         <div className="w-full max-w-md">
-          <div className="mb-4 text-center lg:text-left">
+          <div className="mb-5 text-center lg:text-left">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-xs lg:hidden">
               <UtensilsCrossed className="h-6 w-6" aria-hidden="true" />
             </div>
@@ -234,8 +496,15 @@ export function LoginPage() {
             </p>
           </div>
 
-          <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs sm:p-5">
-            <div className="mb-4">
+          <section
+            ref={formCardRef}
+            className={`rounded-2xl border bg-white p-4 shadow-xs transition-[border-color,box-shadow] duration-200 sm:p-6 motion-reduce:transition-none ${
+              formHighlighted
+                ? 'border-emerald-400 ring-2 ring-emerald-500/20'
+                : 'border-stone-200'
+            }`}
+          >
+            <div className="mb-5">
               <GlassSegmented
                 ariaLabel="Account type"
                 value={selectedRole}
@@ -256,7 +525,7 @@ export function LoginPage() {
               </p>
             )}
 
-            <form onSubmit={handleSubmit} noValidate className="space-y-3">
+            <form onSubmit={handleSubmit} noValidate className="space-y-4">
               <div>
                 <label htmlFor="auth-identifier" className="block text-sm font-medium text-stone-700">
                   ID or Email
@@ -332,7 +601,7 @@ export function LoginPage() {
               </button>
             </form>
 
-            <div className="mt-3.5 space-y-1 border-t border-stone-100 pt-3 text-center text-xs text-stone-500">
+            <div className="mt-4 space-y-1.5 border-t border-stone-100 pt-3.5 text-center text-xs text-stone-500">
               <p className="flex items-center justify-center gap-1.5">
                 <Lock className="h-3.5 w-3.5 shrink-0 text-stone-400" aria-hidden="true" />
                 Accounts are provisioned by your Mess Manager.
@@ -344,107 +613,7 @@ export function LoginPage() {
             </div>
           </section>
 
-          {SHOW_DEMO_LOGIN && (
-            <section
-              aria-label="Demo Access (HR / Testing)"
-              className="mt-3 rounded-2xl border border-emerald-200/80 bg-white p-3.5 shadow-xs"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="pw-heading text-[11px] font-bold uppercase tracking-wider text-emerald-800">
-                    Demo Access (HR / Testing)
-                  </h2>
-                  <p className="mt-0.5 text-[11px] text-stone-500">
-                    Click Fill to populate credentials above, or copy ID &amp; password.
-                  </p>
-                </div>
-                <span className="shrink-0 rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
-                  Demo
-                </span>
-              </div>
-
-              <div className="mt-2.5 space-y-2">
-                {DEMO_CARDS.map((card) => {
-                  const idKey = `${card.role}-id`;
-                  const pwKey = `${card.role}-pw`;
-                  return (
-                    <div
-                      key={card.role}
-                      className="rounded-xl border border-stone-200 bg-stone-50/70 p-2.5 transition-colors hover:border-emerald-300/80"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-stone-900">{card.label}</p>
-                          <p className="text-[11px] text-stone-500">{card.hint}</p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleFillDemo(card)}
-                          className="pw-press inline-flex min-h-[30px] shrink-0 items-center rounded-full border border-emerald-500/30 bg-emerald-500/15 px-3 text-[11px] font-semibold text-emerald-800 transition-colors hover:bg-emerald-500/25"
-                        >
-                          Fill
-                        </button>
-                      </div>
-
-                      <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                        <div className="flex items-center justify-between gap-1.5 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5">
-                          <span className="min-w-0 truncate text-[11px] text-stone-500">
-                            ID:{' '}
-                            <code className="font-mono font-semibold text-stone-900">{card.id}</code>
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleCopy(idKey, card.id)}
-                            aria-label={`Copy ${card.label} ID`}
-                            className="inline-flex shrink-0 items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold text-stone-600 hover:bg-stone-100 hover:text-emerald-800"
-                          >
-                            {copiedKey === idKey ? (
-                              <>
-                                <Check className="h-3 w-3 text-emerald-700" aria-hidden="true" />
-                                <span className="text-emerald-700">Copied</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="h-3 w-3" aria-hidden="true" />
-                                Copy
-                              </>
-                            )}
-                          </button>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-1.5 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5">
-                          <span className="min-w-0 truncate text-[11px] text-stone-500">
-                            PW:{' '}
-                            <code className="font-mono font-semibold text-stone-900">
-                              {card.password}
-                            </code>
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleCopy(pwKey, card.password)}
-                            aria-label={`Copy ${card.label} password`}
-                            className="inline-flex shrink-0 items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold text-stone-600 hover:bg-stone-100 hover:text-emerald-800"
-                          >
-                            {copiedKey === pwKey ? (
-                              <>
-                                <Check className="h-3 w-3 text-emerald-700" aria-hidden="true" />
-                                <span className="text-emerald-700">Copied</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="h-3 w-3" aria-hidden="true" />
-                                Copy
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          )}
+          {SHOW_DEMO_LOGIN && <DemoAccountsPanel onFill={handleFillDemo} />}
         </div>
       </div>
     </main>
