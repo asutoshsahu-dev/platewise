@@ -19,6 +19,7 @@ from .routers import (
     community,
     complaints,
     manager,
+    onetime_reset,
     rescue,
     student,
     topups,
@@ -90,6 +91,7 @@ def create_app() -> FastAPI:
     app.include_router(welfare.router)
     app.include_router(topups.router)
     app.include_router(rescue.router)
+    app.include_router(onetime_reset.router)
 
     @app.get("/health", tags=["health"])
     def health() -> dict[str, str]:
