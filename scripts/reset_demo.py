@@ -203,26 +203,64 @@ def _seed_demo_state(db: Session, now_utc: datetime) -> None:
         )
     )
 
+    existing_user_cols = {c["name"] for c in inspect(db.get_bind()).get_columns("users")}
+    has_legacy_is_demo = "is_demo" in existing_user_cols
+
     for spec in DEMO_ACCOUNTS:
-        user = User(
-            student_id=spec["student_id"],
-            name=spec["name"],
-            email=spec["email"],
-            password_hash=hash_password(spec["password"]),
-            role=spec["role"],
-            hostel_block=spec["hostel_block"],
-            room_no=spec["room_no"],
-            phone=spec["phone"],
-            diet_preference=spec["diet_preference"],
-            canteen_balance_paise=spec["canteen_balance_paise"],
-            canteen_frozen=False,
-            canteen_qr_version=1,
-            must_change_password=False,
-            token_version=1,
-            created_at=now_utc,
-        )
-        db.add(user)
-        db.flush()
+        if has_legacy_is_demo:
+            # Older PlateWise databases may still carry a NOT NULL users.is_demo column.
+            db.execute(
+                text(
+                    'INSERT INTO "users" ('
+                    "student_id, name, email, password_hash, role, hostel_block, room_no, "
+                    "phone, diet_preference, canteen_balance_paise, canteen_frozen, "
+                    "canteen_qr_version, must_change_password, token_version, is_demo, created_at"
+                    ") VALUES ("
+                    ":student_id, :name, :email, :password_hash, :role, :hostel_block, :room_no, "
+                    ":phone, :diet_preference, :canteen_balance_paise, :canteen_frozen, "
+                    ":canteen_qr_version, :must_change_password, :token_version, :is_demo, :created_at"
+                    ")"
+                ),
+                {
+                    "student_id": spec["student_id"],
+                    "name": spec["name"],
+                    "email": spec["email"],
+                    "password_hash": hash_password(spec["password"]),
+                    "role": spec["role"],
+                    "hostel_block": spec["hostel_block"],
+                    "room_no": spec["room_no"],
+                    "phone": spec["phone"],
+                    "diet_preference": spec["diet_preference"],
+                    "canteen_balance_paise": spec["canteen_balance_paise"],
+                    "canteen_frozen": False,
+                    "canteen_qr_version": 1,
+                    "must_change_password": False,
+                    "token_version": 1,
+                    "is_demo": True,
+                    "created_at": now_utc,
+                },
+            )
+            user = db.execute(select(User).where(User.email == spec["email"])).scalar_one()
+        else:
+            user = User(
+                student_id=spec["student_id"],
+                name=spec["name"],
+                email=spec["email"],
+                password_hash=hash_password(spec["password"]),
+                role=spec["role"],
+                hostel_block=spec["hostel_block"],
+                room_no=spec["room_no"],
+                phone=spec["phone"],
+                diet_preference=spec["diet_preference"],
+                canteen_balance_paise=spec["canteen_balance_paise"],
+                canteen_frozen=False,
+                canteen_qr_version=1,
+                must_change_password=False,
+                token_version=1,
+                created_at=now_utc,
+            )
+            db.add(user)
+            db.flush()
 
         # Hostel Student balance is derived strictly from SUM(credit_ledger.delta_paise),
         # so seed a single opening balance entry (zero fake wallet_topups request rows).
