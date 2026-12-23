@@ -210,6 +210,44 @@ _REQUIRED_COMPAT_COLUMNS: tuple[tuple[str, str], ...] = (
 )
 
 
+_PERF_INDEX_DDL: tuple[tuple[str, str], ...] = (
+    ("ix_users_role", 'CREATE INDEX IF NOT EXISTS ix_users_role ON "users" (role)'),
+    ("ix_waste_logs_created", 'CREATE INDEX IF NOT EXISTS ix_waste_logs_created ON "waste_logs" (created_at)'),
+    ("ix_meal_polls_status_date", 'CREATE INDEX IF NOT EXISTS ix_meal_polls_status_date ON "meal_polls" (status, meal_date)'),
+    (
+        "ix_special_requests_status_date",
+        'CREATE INDEX IF NOT EXISTS ix_special_requests_status_date ON "special_requests" (status, meal_date)',
+    ),
+    (
+        "ix_notifications_user_read_created",
+        'CREATE INDEX IF NOT EXISTS ix_notifications_user_read_created ON "notifications" (user_id, is_read, created_at)',
+    ),
+    (
+        "ix_complaints_status_created",
+        'CREATE INDEX IF NOT EXISTS ix_complaints_status_created ON "complaints" (status, created_at)',
+    ),
+    (
+        "ix_wallet_topups_status_created",
+        'CREATE INDEX IF NOT EXISTS ix_wallet_topups_status_created ON "wallet_topups" (status, created_at)',
+    ),
+    (
+        "ix_canteen_shared_status_expires",
+        'CREATE INDEX IF NOT EXISTS ix_canteen_shared_status_expires ON "canteen_shared_passes" (status, expires_at)',
+    ),
+)
+
+
+def _ensure_perf_indexes(target_engine: Engine) -> None:
+    """Idempotently create composite performance indexes on existing SQLite or Postgres DBs."""
+    with target_engine.begin() as conn:
+        existing_tables = set(inspect(conn).get_table_names())
+        for idx_name, ddl in _PERF_INDEX_DDL:
+            target_table = ddl.split(' ON "', 1)[1].split('"', 1)[0]
+            if target_table not in existing_tables:
+                continue
+            conn.execute(text(ddl))
+
+
 def _schema_is_current(target_engine: Engine) -> bool:
     """Single round-trip schema guard to avoid repeated metadata checks on cold serverless starts."""
     try:
@@ -224,7 +262,15 @@ def _schema_is_current(target_engine: Engine) -> bool:
                     )
                 ).all()
                 present = {(str(t), str(c)) for t, c in rows}
-                return all(pair in present for pair in _REQUIRED_COMPAT_COLUMNS)
+                if not all(pair in present for pair in _REQUIRED_COMPAT_COLUMNS):
+                    return False
+                idx_rows = conn.execute(
+                    text(
+                        "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() "
+                        "AND indexname = 'ix_canteen_shared_status_expires'"
+                    )
+                ).first()
+                return idx_rows is not None
             conn.execute(text("SELECT must_change_password, token_version FROM users LIMIT 0"))
             conn.execute(
                 text(
@@ -249,6 +295,13 @@ def _schema_is_current(target_engine: Engine) -> bool:
                     "notify_new_complaints, notify_topup_requests FROM escalation_settings LIMIT 0"
                 )
             )
+            sqlite_idx = conn.execute(
+                text(
+                    "SELECT name FROM sqlite_master WHERE type='index' "
+                    "AND name='ix_canteen_shared_status_expires'"
+                )
+            ).first()
+            return sqlite_idx is not None
         return True
     except Exception:
         return False
@@ -264,6 +317,7 @@ def init_db(target_engine: Engine | None = None) -> None:
         return
     Base.metadata.create_all(bind=eng)
     _ensure_compat_columns(eng)
+    _ensure_perf_indexes(eng)
 
 
 def get_db() -> Generator[Session, None, None]:

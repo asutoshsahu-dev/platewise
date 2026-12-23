@@ -17,16 +17,21 @@ import {
 } from 'lucide-react';
 import { api, isAbortError } from './api';
 import { readCacheData, userCacheKey, writeCache } from './cache';
-import { AccountModal } from './components/AccountModal';
 import { DesktopSidebar } from './components/DesktopSidebar';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { MealQrModal } from './components/MealQrModal';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { Navbar } from './components/Navbar';
 import { useAuth } from './context/AuthContext';
 import { useToast } from './context/ToastContext';
 import { DEFAULT_TAB, useAppRoute } from './hooks/useAppRoute';
 import { prefetchTab, routeLoaders, scheduleRolePrefetch } from './routePrefetch';
+
+const AccountModal = lazy(() =>
+  import('./components/AccountModal').then((m) => ({ default: m.AccountModal })),
+);
+const MealQrModal = lazy(() =>
+  import('./components/MealQrModal').then((m) => ({ default: m.MealQrModal })),
+);
 
 const AnalyticsPage = lazy(() =>
   routeLoaders.analytics().then((m) => ({ default: m.AnalyticsPage })),
@@ -116,19 +121,19 @@ export default function App() {
 
   const handlePrefetchTab = useCallback(
     (tabId) => {
-      if (user?.role) prefetchTab(tabId, user.role);
+      if (user?.role) prefetchTab(tabId, user.role, token);
     },
-    [user?.role],
+    [user?.role, token],
   );
 
   const notifReqIdRef = useRef(0);
   const balanceReqIdRef = useRef(0);
 
-  const loadNotifications = useCallback(async (signal) => {
+  const loadNotifications = useCallback(async (signal, force = false) => {
     if (!token) return;
     const reqId = ++notifReqIdRef.current;
     try {
-      const data = await api.getNotifications(token, { signal });
+      const data = await api.getNotifications(token, { signal, force });
       if (reqId === notifReqIdRef.current && data) {
         writeCache(userCacheKey(token, 'notifications'), data);
         setNotifications(data);
@@ -170,9 +175,9 @@ export default function App() {
     loadSidebarBalance(controller.signal);
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') {
-        loadNotifications(controller.signal);
+        loadNotifications(controller.signal, true);
       }
-    }, 30000);
+    }, 60000);
     return () => {
       controller.abort();
       clearInterval(timer);
@@ -188,37 +193,62 @@ export default function App() {
 
   const handleMarkNotifRead = useCallback(
     async (notifId) => {
+      const prevSnap = notifications;
+      const nextItems = (prevSnap.items || []).map((n) =>
+        n.id === notifId ? { ...n, is_read: true } : n,
+      );
+      const nextUnread = Math.max(
+        0,
+        Number(prevSnap.unread_count || 0) -
+          ((prevSnap.items || []).some((n) => n.id === notifId && !n.is_read) ? 1 : 0),
+      );
+      const optimistic = { ...prevSnap, items: nextItems, unread_count: nextUnread };
+      writeCache(userCacheKey(token, 'notifications'), optimistic);
+      setNotifications(optimistic);
       try {
         await api.markNotificationRead(token, notifId);
-        await loadNotifications();
       } catch {
-        // Ignore transient failure.
+        writeCache(userCacheKey(token, 'notifications'), prevSnap);
+        setNotifications(prevSnap);
+        showToast({ tone: 'rose', text: 'Could not mark notification read.' });
       }
     },
-    [token, loadNotifications],
+    [token, notifications, showToast],
   );
 
   const handleMarkAllNotifRead = useCallback(async () => {
+    const prevSnap = notifications;
+    const optimistic = {
+      ...prevSnap,
+      unread_count: 0,
+      items: (prevSnap.items || []).map((n) => ({ ...n, is_read: true })),
+    };
+    writeCache(userCacheKey(token, 'notifications'), optimistic);
+    setNotifications(optimistic);
     try {
       await api.markAllNotificationsRead(token);
-      await loadNotifications();
       showToast({ tone: 'stone', text: 'All notifications marked read.' });
     } catch {
-      // Ignore transient failure.
+      writeCache(userCacheKey(token, 'notifications'), prevSnap);
+      setNotifications(prevSnap);
+      showToast({ tone: 'rose', text: 'Could not mark all notifications read.' });
     }
-  }, [token, loadNotifications, showToast]);
+  }, [token, notifications, showToast]);
 
   const handleClearAllNotif = useCallback(async () => {
+    const prevSnap = notifications;
+    const cleared = { unread_count: 0, items: [] };
+    writeCache(userCacheKey(token, 'notifications'), cleared);
+    setNotifications(cleared);
     try {
       await api.clearAllNotifications(token);
-      const cleared = { unread_count: 0, items: [] };
-      writeCache(userCacheKey(token, 'notifications'), cleared);
-      setNotifications(cleared);
       showToast({ tone: 'stone', text: 'Notifications cleared.' });
     } catch {
+      writeCache(userCacheKey(token, 'notifications'), prevSnap);
+      setNotifications(prevSnap);
       showToast({ tone: 'rose', text: 'Could not clear notifications.' });
     }
-  }, [token, showToast]);
+  }, [token, notifications, showToast]);
 
   const handleConfirmMealFromBell = useCallback(
     async (mealId, nextStatus, notifId) => {
@@ -706,16 +736,20 @@ export default function App() {
       />
 
       {qrModalMeal && (
-        <MealQrModal meal={qrModalMeal} user={user} onClose={() => setQrModalMeal(null)} />
+        <Suspense fallback={null}>
+          <MealQrModal meal={qrModalMeal} user={user} onClose={() => setQrModalMeal(null)} />
+        </Suspense>
       )}
       {showAccountModal && (
-        <AccountModal
-          token={token}
-          user={user}
-          onUserUpdated={updateUser}
-          onLogout={handleLogout}
-          onClose={() => setShowAccountModal(false)}
-        />
+        <Suspense fallback={null}>
+          <AccountModal
+            token={token}
+            user={user}
+            onUserUpdated={updateUser}
+            onLogout={handleLogout}
+            onClose={() => setShowAccountModal(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

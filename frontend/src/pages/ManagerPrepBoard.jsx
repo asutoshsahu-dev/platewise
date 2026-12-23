@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CalendarDays,
@@ -31,9 +31,14 @@ import {
   SEMANTIC_GREEN_BTN_CLS,
 } from '../components/GlassControls';
 import { Collapsible } from '../components/Collapsible';
-import { DonateFoodModal } from '../components/DonateFoodModal';
-import { ExportPdfModal } from '../components/ExportPdfModal';
 import { MealSlotBadge } from '../components/MealCard';
+
+const DonateFoodModal = lazy(() =>
+  import('../components/DonateFoodModal').then((m) => ({ default: m.DonateFoodModal })),
+);
+const ExportPdfModal = lazy(() =>
+  import('../components/ExportPdfModal').then((m) => ({ default: m.ExportPdfModal })),
+);
 import { PrepBoardSkeleton } from '../components/Skeletons';
 import { DayTagBadge } from '../components/StatusPill';
 import { useToast } from '../context/ToastContext';
@@ -1428,23 +1433,27 @@ export function ManagerPrepBoard({ token, user = null }) {
         </>
       )}
       {showDonateModal && (
-        <DonateFoodModal
-          token={token}
-          user={user}
-          defaultPickupGate={defaultPickupGate}
-          meals={upcomingMeals.length > 0 ? upcomingMeals : meals}
-          defaultMealId={selectedMealId ?? activeTodaySlot?.meal_id ?? null}
-          defaultPlates={Math.max(1, unclaimedPrepared || preparedPlates || 1)}
-          onCreated={() => void loadSummary()}
-          onClose={() => setShowDonateModal(false)}
-        />
+        <Suspense fallback={null}>
+          <DonateFoodModal
+            token={token}
+            user={user}
+            defaultPickupGate={defaultPickupGate}
+            meals={upcomingMeals.length > 0 ? upcomingMeals : meals}
+            defaultMealId={selectedMealId ?? activeTodaySlot?.meal_id ?? null}
+            defaultPlates={Math.max(1, unclaimedPrepared || preparedPlates || 1)}
+            onCreated={() => void loadSummary()}
+            onClose={() => setShowDonateModal(false)}
+          />
+        </Suspense>
       )}
       {showExportPdf && (
-        <ExportPdfModal
-          token={token}
-          defaultReportType="meals_polls"
-          onClose={() => setShowExportPdf(false)}
-        />
+        <Suspense fallback={null}>
+          <ExportPdfModal
+            token={token}
+            defaultReportType="meals_polls"
+            onClose={() => setShowExportPdf(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

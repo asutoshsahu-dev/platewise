@@ -1,4 +1,4 @@
-import { cachedFetch, publicCacheKey } from './cache';
+import { STALE_TIMES, cachedFetch, invalidateCache, publicCacheKey, userCacheKey } from './cache';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
 const DEFAULT_TIMEOUT_MS = 15000;
@@ -117,7 +117,12 @@ export const api = {
     apiRequest('/api/auth/logout-all', { method: 'POST', token }),
 
   // Student
-  getUpcomingMeals: (token, opts = {}) => apiRequest('/api/meals/upcoming', { token, ...opts }),
+  getUpcomingMeals: (token, opts = {}) =>
+    cachedFetch(
+      userCacheKey(token, 'api:meals:upcoming'),
+      () => apiRequest('/api/meals/upcoming', { token, timeoutMs: opts.timeoutMs }),
+      { ttlMs: STALE_TIMES.OPS, force: Boolean(opts.force) },
+    ),
   setPreference: (token, mealId, status, skipReason = null, skipNote = null) =>
     apiRequest(`/api/meals/${mealId}/preference`, {
       method: 'POST',
@@ -127,6 +132,13 @@ export const api = {
         ...(skipReason ? { skip_reason: skipReason } : {}),
         ...(skipNote ? { skip_note: skipNote } : {}),
       },
+    }).then((res) => {
+      invalidateCache('api:meals:');
+      invalidateCache('api:wallet');
+      invalidateCache('api:polls:');
+      invalidateCache('api:manager:today-prep');
+      invalidateCache('student-meals-bundle');
+      return res;
     }),
   bulkSkipMeals: (token, mealIds, skipReason = 'going_home', skipNote = null) =>
     apiRequest('/api/meals/bulk-skip', {
@@ -137,37 +149,108 @@ export const api = {
         skip_reason: skipReason,
         ...(skipNote ? { skip_note: skipNote } : {}),
       },
+    }).then((res) => {
+      invalidateCache('api:meals:');
+      invalidateCache('api:wallet');
+      invalidateCache('api:polls:');
+      invalidateCache('student-meals-bundle');
+      return res;
     }),
-  getWallet: (token, opts = {}) => apiRequest('/api/wallet', { token, ...opts }),
-  getGuestPasses: (token, opts = {}) => apiRequest('/api/guest-passes', { token, ...opts }),
+  getWallet: (token, opts = {}) =>
+    cachedFetch(
+      userCacheKey(token, 'api:wallet'),
+      () => apiRequest('/api/wallet', { token, timeoutMs: opts.timeoutMs }),
+      { ttlMs: STALE_TIMES.OPS, force: Boolean(opts.force) },
+    ),
+  getGuestPasses: (token, opts = {}) =>
+    cachedFetch(
+      userCacheKey(token, 'api:guest-passes'),
+      () => apiRequest('/api/guest-passes', { token, timeoutMs: opts.timeoutMs }),
+      { ttlMs: STALE_TIMES.OPS, force: Boolean(opts.force) },
+    ),
   createGuestPass: (token, mealId, guestName) =>
     apiRequest('/api/guest-passes', {
       method: 'POST',
       token,
       body: { meal_id: mealId, guest_name: guestName },
+    }).then((res) => {
+      invalidateCache('api:guest-passes');
+      invalidateCache('api:wallet');
+      invalidateCache('wallet-page-bundle');
+      return res;
     }),
   createGuestPassRange: (token, payload) =>
     apiRequest('/api/guest-passes/range', {
       method: 'POST',
       token,
       body: payload,
+    }).then((res) => {
+      invalidateCache('api:guest-passes');
+      invalidateCache('api:wallet');
+      invalidateCache('wallet-page-bundle');
+      return res;
     }),
-  getWeeklyMenu: (token, opts = {}) => apiRequest('/api/menu/weekly', { token, ...opts }),
+  getWeeklyMenu: (token, opts = {}) =>
+    cachedFetch(
+      userCacheKey(token, 'api:menu:weekly'),
+      () => apiRequest('/api/menu/weekly', { token, timeoutMs: opts.timeoutMs }),
+      { ttlMs: STALE_TIMES.MENU, force: Boolean(opts.force) },
+    ),
   cancelGuestPass: (token, passId) =>
-    apiRequest(`/api/guest-passes/${passId}/cancel`, { method: 'POST', token }),
+    apiRequest(`/api/guest-passes/${passId}/cancel`, { method: 'POST', token }).then((res) => {
+      invalidateCache('api:guest-passes');
+      invalidateCache('api:wallet');
+      invalidateCache('wallet-page-bundle');
+      return res;
+    }),
 
   // Manager
   getManagerMeals: (token, scope = 'upcoming_7', opts = {}) =>
-    apiRequest(`/api/manager/meals?scope=${encodeURIComponent(scope)}`, { token, ...opts }),
+    cachedFetch(
+      userCacheKey(token, `api:manager:meals:${scope}`),
+      () =>
+        apiRequest(`/api/manager/meals?scope=${encodeURIComponent(scope)}`, {
+          token,
+          timeoutMs: opts.timeoutMs,
+        }),
+      { ttlMs: STALE_TIMES.OPS, force: Boolean(opts.force) },
+    ),
   createMeal: (token, payload) =>
-    apiRequest('/api/manager/meals', { method: 'POST', token, body: payload }),
+    apiRequest('/api/manager/meals', { method: 'POST', token, body: payload }).then((res) => {
+      invalidateCache('api:manager:meals:');
+      invalidateCache('api:manager:today-prep');
+      invalidateCache('api:menu:weekly');
+      invalidateCache('prep-board');
+      return res;
+    }),
   updateMeal: (token, mealId, payload) =>
-    apiRequest(`/api/manager/meals/${mealId}`, { method: 'PATCH', token, body: payload }),
+    apiRequest(`/api/manager/meals/${mealId}`, { method: 'PATCH', token, body: payload }).then(
+      (res) => {
+        invalidateCache('api:manager:meals:');
+        invalidateCache('api:manager:today-prep');
+        invalidateCache('api:menu:weekly');
+        invalidateCache('prep-board');
+        return res;
+      },
+    ),
   applyMenuPreset: (token, payload) =>
-    apiRequest('/api/manager/meals/apply-preset', { method: 'POST', token, body: payload }),
+    apiRequest('/api/manager/meals/apply-preset', { method: 'POST', token, body: payload }).then(
+      (res) => {
+        invalidateCache('api:manager:meals:');
+        invalidateCache('api:manager:today-prep');
+        invalidateCache('api:menu:weekly');
+        invalidateCache('prep-board');
+        return res;
+      },
+    ),
   getPrepSummary: (token, mealId, opts = {}) =>
     apiRequest(`/api/manager/prep-summary?meal_id=${encodeURIComponent(mealId)}`, { token, ...opts }),
-  getTodayPrep: (token, opts = {}) => apiRequest('/api/manager/today-prep', { token, ...opts }),
+  getTodayPrep: (token, opts = {}) =>
+    cachedFetch(
+      userCacheKey(token, 'api:manager:today-prep'),
+      () => apiRequest('/api/manager/today-prep', { token, timeoutMs: opts.timeoutMs }),
+      { ttlMs: STALE_TIMES.OPS, force: Boolean(opts.force) },
+    ),
   getUnresponsiveStudents: (token, mealId, opts = {}) =>
     apiRequest(`/api/manager/meals/${mealId}/unresponsive`, { token, ...opts }),
   nudgeStudents: (token, mealId, userIds, channel = 'message') =>
@@ -186,6 +269,10 @@ export const api = {
         ...(skipReason ? { skip_reason: skipReason } : {}),
         ...(skipNote ? { skip_note: skipNote } : {}),
       },
+    }).then((res) => {
+      invalidateCache('api:manager:today-prep');
+      invalidateCache('prep-board');
+      return res;
     }),
   verifyCheckin: (token, mealId, qrPayload) =>
     apiRequest('/api/manager/checkin/verify', {
@@ -200,19 +287,53 @@ export const api = {
       body: { meal_id: mealId, user_id: userId },
     }),
   getForecast: (token, days = 7, opts = {}) =>
-    apiRequest(`/api/manager/forecast?days=${encodeURIComponent(days)}`, { token, ...opts }),
+    cachedFetch(
+      userCacheKey(token, `api:manager:forecast:${days}`),
+      () =>
+        apiRequest(`/api/manager/forecast?days=${encodeURIComponent(days)}`, {
+          token,
+          timeoutMs: opts.timeoutMs,
+        }),
+      { ttlMs: STALE_TIMES.ANALYTICS, force: Boolean(opts.force) },
+    ),
   logWaste: (token, payload) =>
-    apiRequest('/api/manager/waste', { method: 'POST', token, body: payload }),
-  getAnalytics: (token, opts = {}) => apiRequest('/api/manager/analytics', { token, ...opts }),
+    apiRequest('/api/manager/waste', { method: 'POST', token, body: payload }).then((res) => {
+      invalidateCache('api:manager:analytics');
+      invalidateCache('analytics-bundle');
+      return res;
+    }),
+  getAnalytics: (token, opts = {}) => {
+    const days = opts.days ?? 'all';
+    const qs = days && days !== 'all' ? `?days=${encodeURIComponent(days)}` : '';
+    return cachedFetch(
+      userCacheKey(token, `api:manager:analytics:${days}`),
+      () => apiRequest(`/api/manager/analytics${qs}`, { token, timeoutMs: opts.timeoutMs }),
+      { ttlMs: STALE_TIMES.ANALYTICS, force: Boolean(opts.force) },
+    );
+  },
 
   // Notifications
-  getNotifications: (token, opts = {}) => apiRequest('/api/notifications', { token, ...opts }),
+  getNotifications: (token, opts = {}) =>
+    cachedFetch(
+      userCacheKey(token, 'api:notifications'),
+      () => apiRequest('/api/notifications', { token, timeoutMs: opts.timeoutMs }),
+      { ttlMs: STALE_TIMES.NOTIFICATIONS, force: Boolean(opts.force) },
+    ),
   markNotificationRead: (token, notifId) =>
-    apiRequest(`/api/notifications/${notifId}/read`, { method: 'POST', token }),
+    apiRequest(`/api/notifications/${notifId}/read`, { method: 'POST', token }).then((res) => {
+      invalidateCache('api:notifications');
+      return res;
+    }),
   markAllNotificationsRead: (token) =>
-    apiRequest('/api/notifications/read-all', { method: 'POST', token }),
+    apiRequest('/api/notifications/read-all', { method: 'POST', token }).then((res) => {
+      invalidateCache('api:notifications');
+      return res;
+    }),
   clearAllNotifications: (token) =>
-    apiRequest('/api/notifications', { method: 'DELETE', token }),
+    apiRequest('/api/notifications', { method: 'DELETE', token }).then((res) => {
+      invalidateCache('api:notifications');
+      return res;
+    }),
 
   // Real-Time Server Clock, Standard Schedules & Daily Meal Polls
   getServerTime: ({ force = false } = {}) =>
@@ -227,124 +348,261 @@ export const api = {
       { ttlMs: 30 * 60 * 1000 },
     ),
   getPolls: (token, scope = 'today', opts = {}) =>
-    apiRequest(`/api/polls?scope=${encodeURIComponent(scope)}`, { token, ...opts }),
+    cachedFetch(
+      userCacheKey(token, `api:polls:${scope}`),
+      () =>
+        apiRequest(`/api/polls?scope=${encodeURIComponent(scope)}`, {
+          token,
+          timeoutMs: opts.timeoutMs,
+        }),
+      { ttlMs: STALE_TIMES.OPS, force: Boolean(opts.force) },
+    ),
   createPoll: (token, payload) =>
-    apiRequest('/api/manager/polls', { method: 'POST', token, body: payload }),
+    apiRequest('/api/manager/polls', { method: 'POST', token, body: payload }).then((res) => {
+      invalidateCache('api:polls:');
+      invalidateCache('api:menu:weekly');
+      invalidateCache('polls:');
+      return res;
+    }),
   updatePoll: (token, pollId, payload) =>
-    apiRequest(`/api/manager/polls/${pollId}`, { method: 'PATCH', token, body: payload }),
+    apiRequest(`/api/manager/polls/${pollId}`, { method: 'PATCH', token, body: payload }).then(
+      (res) => {
+        invalidateCache('api:polls:');
+        invalidateCache('polls:');
+        return res;
+      },
+    ),
   deletePoll: (token, pollId) =>
-    apiRequest(`/api/manager/polls/${pollId}`, { method: 'DELETE', token }),
+    apiRequest(`/api/manager/polls/${pollId}`, { method: 'DELETE', token }).then((res) => {
+      invalidateCache('api:polls:');
+      invalidateCache('api:menu:weekly');
+      invalidateCache('polls:');
+      return res;
+    }),
   votePoll: (token, pollId, optionId) =>
     apiRequest(`/api/polls/${pollId}/vote`, {
       method: 'POST',
       token,
       body: { option_id: optionId },
+    }).then((res) => {
+      invalidateCache('api:polls:');
+      invalidateCache('polls:');
+      return res;
     }),
   closePoll: (token, pollId, winningOptionId = null) =>
     apiRequest(`/api/manager/polls/${pollId}/close`, {
       method: 'POST',
       token,
       body: { winning_option_id: winningOptionId },
+    }).then((res) => {
+      invalidateCache('api:polls:');
+      invalidateCache('api:menu:weekly');
+      invalidateCache('polls:');
+      return res;
     }),
   applyPollWinner: (token, pollId) =>
     apiRequest(`/api/manager/polls/${pollId}/apply-winner`, {
       method: 'POST',
       token,
+    }).then((res) => {
+      invalidateCache('api:polls:');
+      invalidateCache('api:manager:meals:');
+      invalidateCache('api:menu:weekly');
+      invalidateCache('polls:');
+      return res;
     }),
 
   // Special Meal Requests
-  getSpecialRequests: (token, opts = {}) => apiRequest('/api/special-requests', { token, ...opts }),
+  getSpecialRequests: (token, opts = {}) =>
+    cachedFetch(
+      userCacheKey(token, 'api:special-requests'),
+      () => apiRequest('/api/special-requests', { token, timeoutMs: opts.timeoutMs }),
+      { ttlMs: STALE_TIMES.OPS, force: Boolean(opts.force) },
+    ),
   createSpecialRequest: (token, payload) =>
-    apiRequest('/api/special-requests', { method: 'POST', token, body: payload }),
+    apiRequest('/api/special-requests', { method: 'POST', token, body: payload }).then((res) => {
+      invalidateCache('api:special-requests');
+      return res;
+    }),
   cancelSpecialRequest: (token, requestId) =>
-    apiRequest(`/api/special-requests/${requestId}/cancel`, { method: 'POST', token }),
+    apiRequest(`/api/special-requests/${requestId}/cancel`, { method: 'POST', token }).then(
+      (res) => {
+        invalidateCache('api:special-requests');
+        return res;
+      },
+    ),
   decideSpecialRequest: (token, requestId, payload) =>
     apiRequest(`/api/manager/special-requests/${requestId}/decision`, {
       method: 'POST',
       token,
       body: payload,
+    }).then((res) => {
+      invalidateCache('api:special-requests');
+      return res;
     }),
   paySpecialRequest: (token, requestId) =>
-    apiRequest(`/api/special-requests/${requestId}/pay`, { method: 'POST', token }),
+    apiRequest(`/api/special-requests/${requestId}/pay`, { method: 'POST', token }).then((res) => {
+      invalidateCache('api:special-requests');
+      invalidateCache('api:wallet');
+      return res;
+    }),
   fulfillSpecialRequest: (token, requestId, payload) =>
     apiRequest(`/api/manager/special-requests/${requestId}/fulfill`, {
       method: 'POST',
       token,
       body: payload,
+    }).then((res) => {
+      invalidateCache('api:special-requests');
+      return res;
     }),
 
   // Complaints & Escalation
   getComplaintContacts: (token, opts = {}) =>
-    apiRequest('/api/complaints/contacts', { token, ...opts }),
+    cachedFetch(
+      userCacheKey(token, 'api:complaints:contacts'),
+      () => apiRequest('/api/complaints/contacts', { token, timeoutMs: opts.timeoutMs }),
+      { ttlMs: STALE_TIMES.MENU, force: Boolean(opts.force) },
+    ),
   updateComplaintContacts: (token, payload) =>
     apiRequest('/api/manager/complaints/contacts', {
       method: 'PATCH',
       token,
       body: payload,
+    }).then((res) => {
+      invalidateCache('api:complaints:contacts');
+      return res;
     }),
-  getComplaints: (token, opts = {}) => apiRequest('/api/complaints', { token, ...opts }),
+  getComplaints: (token, opts = {}) =>
+    cachedFetch(
+      userCacheKey(token, 'api:complaints'),
+      () => apiRequest('/api/complaints', { token, timeoutMs: opts.timeoutMs }),
+      { ttlMs: STALE_TIMES.OPS, force: Boolean(opts.force) },
+    ),
   createComplaint: (token, payload) =>
-    apiRequest('/api/complaints', { method: 'POST', token, body: payload }),
+    apiRequest('/api/complaints', { method: 'POST', token, body: payload }).then((res) => {
+      invalidateCache('api:complaints');
+      return res;
+    }),
   respondComplaint: (token, complaintId, payload) =>
     apiRequest(`/api/manager/complaints/${complaintId}/respond`, {
       method: 'POST',
       token,
       body: payload,
+    }).then((res) => {
+      invalidateCache('api:complaints');
+      return res;
     }),
   escalateComplaint: (token, complaintId, payload) =>
     apiRequest(`/api/complaints/${complaintId}/escalate`, {
       method: 'POST',
       token,
       body: payload,
+    }).then((res) => {
+      invalidateCache('api:complaints');
+      return res;
     }),
   resolveComplaintByStudent: (token, complaintId, payload) =>
     apiRequest(`/api/complaints/${complaintId}/resolve`, {
       method: 'POST',
       token,
       body: payload,
+    }).then((res) => {
+      invalidateCache('api:complaints');
+      return res;
     }),
 
   // Admin / Manager User Provisioning
   getManagedUsers: (token, role = 'all', opts = {}) =>
-    apiRequest(`/api/manager/users?role=${encodeURIComponent(role)}`, { token, ...opts }),
+    cachedFetch(
+      userCacheKey(token, `api:manager:users:${role}`),
+      () =>
+        apiRequest(`/api/manager/users?role=${encodeURIComponent(role)}`, {
+          token,
+          timeoutMs: opts.timeoutMs,
+        }),
+      { ttlMs: STALE_TIMES.OPS, force: Boolean(opts.force) },
+    ),
   provisionUser: (token, payload) =>
-    apiRequest('/api/manager/users', { method: 'POST', token, body: payload }),
+    apiRequest('/api/manager/users', { method: 'POST', token, body: payload }).then((res) => {
+      invalidateCache('api:manager:users:');
+      return res;
+    }),
   updateManagedUser: (token, userId, payload) =>
-    apiRequest(`/api/manager/users/${userId}`, { method: 'PATCH', token, body: payload }),
+    apiRequest(`/api/manager/users/${userId}`, { method: 'PATCH', token, body: payload }).then(
+      (res) => {
+        invalidateCache('api:manager:users:');
+        return res;
+      },
+    ),
   resetUserPassword: (token, userId, payload) =>
     apiRequest(`/api/manager/users/${userId}/reset-password`, {
       method: 'POST',
       token,
       body: payload,
+    }).then((res) => {
+      invalidateCache('api:manager:users:');
+      return res;
     }),
   deleteManagedUser: (token, userId) =>
-    apiRequest(`/api/manager/users/${userId}`, { method: 'DELETE', token }),
+    apiRequest(`/api/manager/users/${userId}`, { method: 'DELETE', token }).then((res) => {
+      invalidateCache('api:manager:users:');
+      return res;
+    }),
   importUsersCsv: (token, csvText) =>
     apiRequest('/api/manager/users/import-csv', {
       method: 'POST',
       token,
       body: { csv_text: csvText },
+    }).then((res) => {
+      invalidateCache('api:manager:users:');
+      return res;
     }),
 
   // Day Scholar Canteen QR Pass
-  getCanteenPass: (token, opts = {}) => apiRequest('/api/canteen/pass', { token, ...opts }),
+  getCanteenPass: (token, opts = {}) =>
+    cachedFetch(
+      userCacheKey(token, 'api:canteen:pass'),
+      () => apiRequest('/api/canteen/pass', { token, timeoutMs: opts.timeoutMs }),
+      { ttlMs: STALE_TIMES.OPS, force: Boolean(opts.force) },
+    ),
   topupCanteen: (token, amountPaise, note = null) =>
     apiRequest('/api/canteen/topup', {
       method: 'POST',
       token,
       body: { amount_paise: amountPaise, ...(note ? { note } : {}) },
+    }).then((res) => {
+      invalidateCache('api:canteen:pass');
+      invalidateCache('day-scholar-bundle');
+      return res;
     }),
   freezeCanteenPass: (token, frozen) =>
     apiRequest('/api/canteen/freeze', {
       method: 'POST',
       token,
       body: { frozen },
+    }).then((res) => {
+      invalidateCache('api:canteen:pass');
+      invalidateCache('day-scholar-bundle');
+      return res;
     }),
-  rotateCanteenQr: (token) => apiRequest('/api/canteen/rotate-qr', { method: 'POST', token }),
+  rotateCanteenQr: (token) =>
+    apiRequest('/api/canteen/rotate-qr', { method: 'POST', token }).then((res) => {
+      invalidateCache('api:canteen:pass');
+      invalidateCache('day-scholar-bundle');
+      return res;
+    }),
   createCanteenShare: (token, payload) =>
-    apiRequest('/api/canteen/shares', { method: 'POST', token, body: payload }),
+    apiRequest('/api/canteen/shares', { method: 'POST', token, body: payload }).then((res) => {
+      invalidateCache('api:canteen:pass');
+      invalidateCache('day-scholar-bundle');
+      return res;
+    }),
   revokeCanteenShare: (token, shareId) =>
-    apiRequest(`/api/canteen/shares/${shareId}/revoke`, { method: 'POST', token }),
+    apiRequest(`/api/canteen/shares/${shareId}/revoke`, { method: 'POST', token }).then((res) => {
+      invalidateCache('api:canteen:pass');
+      invalidateCache('day-scholar-bundle');
+      return res;
+    }),
   getCanteenTransactions: (token) => apiRequest('/api/canteen/transactions', { token }),
   redeemCanteenQr: (token, payload) =>
     apiRequest('/api/manager/canteen/redeem', { method: 'POST', token, body: payload }),
@@ -420,16 +678,35 @@ export const api = {
   getWelfareSummary: (token) => apiRequest('/api/manager/welfare/summary', { token }),
 
   // Wallet Top-Ups (Add Balance)
-  getWalletTopups: (token, opts = {}) => apiRequest('/api/wallet/topups', { token, ...opts }),
+  getWalletTopups: (token, opts = {}) =>
+    cachedFetch(
+      userCacheKey(token, 'api:wallet:topups'),
+      () => apiRequest('/api/wallet/topups', { token, timeoutMs: opts.timeoutMs }),
+      { ttlMs: STALE_TIMES.OPS, force: Boolean(opts.force) },
+    ),
   createWalletTopup: (token, payload) =>
-    apiRequest('/api/wallet/topups', { method: 'POST', token, body: payload }),
+    apiRequest('/api/wallet/topups', { method: 'POST', token, body: payload }).then((res) => {
+      invalidateCache('api:wallet:topups');
+      invalidateCache('wallet-page-bundle');
+      invalidateCache('day-scholar-bundle');
+      return res;
+    }),
   cancelWalletTopup: (token, topupId) =>
-    apiRequest(`/api/wallet/topups/${topupId}/cancel`, { method: 'POST', token }),
+    apiRequest(`/api/wallet/topups/${topupId}/cancel`, { method: 'POST', token }).then((res) => {
+      invalidateCache('api:wallet:topups');
+      invalidateCache('wallet-page-bundle');
+      invalidateCache('day-scholar-bundle');
+      return res;
+    }),
   reviewWalletTopup: (token, topupId, payload) =>
     apiRequest(`/api/manager/wallet/topups/${topupId}/review`, {
       method: 'POST',
       token,
       body: payload,
+    }).then((res) => {
+      invalidateCache('api:wallet:topups');
+      invalidateCache('api:wallet');
+      return res;
     }),
 
   // Meal Transfers, Surplus Alerts & Gentle No-Show Nudge

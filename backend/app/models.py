@@ -112,6 +112,7 @@ class User(Base):
             name="ck_users_diet_pref",
         ),
         CheckConstraint("canteen_balance_paise >= 0", name="ck_users_canteen_balance_nonneg"),
+        Index("ix_users_role", "role"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -373,6 +374,7 @@ class WasteLog(Base):
     __table_args__ = (
         CheckConstraint("cooked_kg >= 0", name="ck_waste_logs_cooked_nonneg"),
         CheckConstraint("leftover_kg >= 0", name="ck_waste_logs_leftover_nonneg"),
+        Index("ix_waste_logs_created", "created_at"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -400,6 +402,7 @@ class MealPoll(Base):
         ),
         CheckConstraint("status IN ('open', 'closed')", name="ck_meal_polls_status"),
         CheckConstraint("opens_at < closes_at", name="ck_meal_polls_window"),
+        Index("ix_meal_polls_status_date", "status", "meal_date"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -483,6 +486,7 @@ class SpecialMealRequest(Base):
             "price_paise IS NULL OR price_paise > 0",
             name="ck_special_requests_price_positive",
         ),
+        Index("ix_special_requests_status_date", "status", "meal_date"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -512,6 +516,9 @@ class Notification(Base):
     """In-app notifications for polls, approvals, payments, preparation, and refunds."""
 
     __tablename__ = "notifications"
+    __table_args__ = (
+        Index("ix_notifications_user_read_created", "user_id", "is_read", "created_at"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(
@@ -583,6 +590,7 @@ class Complaint(Base):
             "'escalated_overdue', 'escalated_warden', 'escalated_fscw')",
             name="ck_complaints_status",
         ),
+        Index("ix_complaints_status_created", "status", "created_at"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -658,6 +666,7 @@ class WalletTopupRequest(Base):
             "status IN ('pending', 'approved', 'rejected', 'cancelled')",
             name="ck_wallet_topups_status",
         ),
+        Index("ix_wallet_topups_status_created", "status", "created_at"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -743,6 +752,7 @@ class CanteenSharedPass(Base):
             name="ck_canteen_shared_status",
         ),
         Index("ix_canteen_shared_owner_status", "owner_user_id", "status"),
+        Index("ix_canteen_shared_status_expires", "status", "expires_at"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)

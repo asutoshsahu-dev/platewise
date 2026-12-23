@@ -713,14 +713,24 @@ def log_waste(
 
 @router.get("/analytics", response_model=AnalyticsResponse)
 def get_analytics(
+    days: int | None = Query(default=None, ge=1, le=365),
     _manager: User = Depends(require_manager),
     db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
 ) -> AnalyticsResponse:
-    waste_rows = db.execute(
+    cutoff_date: date | None = (
+        ist_today(ensure_utc(now_utc)) - timedelta(days=days) if days is not None else None
+    )
+
+    waste_stmt = (
         select(WasteLog, Meal)
         .join(Meal, Meal.id == WasteLog.meal_id)
-        .order_by(Meal.meal_date.asc(), Meal.starts_at.asc())
-    ).all()
+        .order_by(Meal.meal_date.desc(), Meal.starts_at.desc())
+        .limit(60)
+    )
+    if cutoff_date is not None:
+        waste_stmt = waste_stmt.where(Meal.meal_date >= cutoff_date)
+    waste_rows = list(reversed(db.execute(waste_stmt).all()))
     waste_trend: list[WasteTrendItem] = []
     for waste_log, meal in waste_rows:
         cooked = float(waste_log.cooked_kg)
@@ -737,21 +747,13 @@ def get_analytics(
             )
         )
 
-    total_rebates_paise = int(
-        db.execute(
-            select(func.coalesce(func.sum(CreditLedger.delta_paise), 0)).where(
-                CreditLedger.tx_type.in_(
-                    ("opt_out_credit", "opt_in_reversal", "walkin_penalty")
-                )
-            )
-        ).scalar_one()
+    rebate_stmt = select(func.coalesce(func.sum(CreditLedger.delta_paise), 0)).where(
+        CreditLedger.tx_type.in_(("opt_out_credit", "opt_in_reversal", "walkin_penalty"))
     )
-    total_skipped_meals = int(
-        db.execute(
-            select(func.count(MealPreference.id)).where(MealPreference.status == "skipped")
-        ).scalar_one()
+    skipped_stmt = select(func.count(MealPreference.id)).where(
+        MealPreference.status == "skipped"
     )
-    top_rows = db.execute(
+    top_stmt = (
         select(
             Meal.id,
             Meal.meal_date,
@@ -764,7 +766,19 @@ def get_analytics(
         .group_by(Meal.id, Meal.meal_date, Meal.meal_type, Meal.menu_items)
         .order_by(desc("skipped_count"), Meal.meal_date.desc())
         .limit(5)
-    ).all()
+    )
+    if cutoff_date is not None:
+        rebate_stmt = rebate_stmt.join(Meal, Meal.id == CreditLedger.meal_id).where(
+            Meal.meal_date >= cutoff_date
+        )
+        skipped_stmt = skipped_stmt.join(Meal, Meal.id == MealPreference.meal_id).where(
+            Meal.meal_date >= cutoff_date
+        )
+        top_stmt = top_stmt.where(Meal.meal_date >= cutoff_date)
+
+    total_rebates_paise = int(db.execute(rebate_stmt).scalar_one())
+    total_skipped_meals = int(db.execute(skipped_stmt).scalar_one())
+    top_rows = db.execute(top_stmt).all()
     top_skipped_meals = [
         TopSkippedMealItem(
             meal_id=row.id,

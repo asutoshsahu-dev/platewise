@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Copy,
@@ -18,7 +18,10 @@ import {
 import { api, isAbortError } from '../api';
 import { readCacheData, userCacheKey, writeCache } from '../cache';
 import { Collapsible } from '../components/Collapsible';
-import { ImportCsvModal } from '../components/ImportCsvModal';
+
+const ImportCsvModal = lazy(() =>
+  import('../components/ImportCsvModal').then((m) => ({ default: m.ImportCsvModal })),
+);
 import {
   GLASS_NEUTRAL_BTN_CLS,
   GlassChips,
@@ -221,9 +224,14 @@ export function ManagerUsersPage({ token }) {
   };
 
   const handleToggleFreeze = async (targetUser) => {
+    const prevUsers = users;
+    const nextFrozen = !targetUser.canteen_frozen;
+    // Optimistic flip with rollback on failure.
+    setUsers((prev) =>
+      prev.map((u) => (u.id === targetUser.id ? { ...u, canteen_frozen: nextFrozen } : u)),
+    );
     setFreezingId(targetUser.id);
     try {
-      const nextFrozen = !targetUser.canteen_frozen;
       const updated = await api.updateManagedUser(token, targetUser.id, {
         canteen_frozen: nextFrozen,
       });
@@ -233,6 +241,7 @@ export function ManagerUsersPage({ token }) {
         text: `${targetUser.name} is now ${nextFrozen ? 'Frozen (QR access blocked)' : 'Active'}.`,
       });
     } catch (err) {
+      setUsers(prevUsers);
       showToast({ tone: 'rose', text: err.message || 'Could not update account status.' });
     } finally {
       setFreezingId(null);
@@ -834,11 +843,13 @@ export function ManagerUsersPage({ token }) {
       </div>
 
       {showCsvImport && (
-        <ImportCsvModal
-          token={token}
-          onImported={() => void loadUsers()}
-          onClose={() => setShowCsvImport(false)}
-        />
+        <Suspense fallback={null}>
+          <ImportCsvModal
+            token={token}
+            onImported={() => void loadUsers()}
+            onClose={() => setShowCsvImport(false)}
+          />
+        </Suspense>
       )}
       {editingUser && (
         <EditUserModal

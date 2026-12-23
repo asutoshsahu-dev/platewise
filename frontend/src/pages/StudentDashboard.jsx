@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BellRing, CalendarDays, CalendarOff, ChevronDown, Info, QrCode, RefreshCw } from 'lucide-react';
 import { api, isAbortError } from '../api';
 import { readCacheData, userCacheKey, writeCache } from '../cache';
-import { BulkSkipModal } from '../components/BulkSkipModal';
 import { Collapsible } from '../components/Collapsible';
 import {
   GLASS_NEUTRAL_BTN_CLS,
@@ -13,8 +12,14 @@ import {
 import { MealCard } from '../components/MealCard';
 import { MealCardsSkeleton } from '../components/Skeletons';
 import { DayTagBadge } from '../components/StatusPill';
-import { TransferMealModal } from '../components/TransferMealModal';
 import { useToast } from '../context/ToastContext';
+
+const BulkSkipModal = lazy(() =>
+  import('../components/BulkSkipModal').then((m) => ({ default: m.BulkSkipModal })),
+);
+const TransferMealModal = lazy(() =>
+  import('../components/TransferMealModal').then((m) => ({ default: m.TransferMealModal })),
+);
 import {
   formatCompactDayLabel,
   formatCountdown,
@@ -157,6 +162,43 @@ export function StudentDashboard({
   }, [nowMs, meals, loadMeals]);
 
   const handleToggle = async (mealId, nextStatus, skipReason = null, skipNote = null) => {
+    const target = meals.find((m) => m.id === mealId);
+    const prevMeals = meals;
+    const prevBal = walletBalancePaise;
+    const prevSaved = monthlySavedPaise;
+    const prevSkipped = monthlySkippedCount;
+
+    // Optimistic UI update — flip immediately, reconcile or roll back when server responds.
+    if (target) {
+      const creditDelta =
+        target.status !== nextStatus
+          ? nextStatus === 'skipped'
+            ? Number(target.credit_value_paise || 0)
+            : -Number(target.credit_value_paise || 0)
+          : 0;
+      setMeals((prev) =>
+        prev.map((m) =>
+          m.id === mealId
+            ? {
+                ...m,
+                status: nextStatus,
+                skip_reason: nextStatus === 'skipped' ? skipReason : null,
+                skip_note: nextStatus === 'skipped' ? skipNote : null,
+                has_explicit_response: true,
+                pending_nudge: false,
+              }
+            : m,
+        ),
+      );
+      if (creditDelta !== 0) {
+        const nextBal = Math.max(0, prevBal + creditDelta);
+        setWalletBalancePaise(nextBal);
+        onBalanceChange?.(nextBal);
+        setMonthlySavedPaise(Math.max(0, prevSaved + creditDelta));
+        setMonthlySkippedCount(Math.max(0, prevSkipped + (creditDelta > 0 ? 1 : -1)));
+      }
+    }
+
     setUpdatingId(mealId);
     try {
       const res = await api.setPreference(token, mealId, nextStatus, skipReason, skipNote);
@@ -177,10 +219,13 @@ export function StudentDashboard({
       onBalanceChange?.(res.balance_paise);
       setWalletBalancePaise(Number(res.balance_paise || 0));
       if (res.changed) {
-        setMonthlySavedPaise((prev) => Math.max(0, prev + Number(res.delta_paise || 0)));
-        setMonthlySkippedCount((prev) =>
-          Math.max(0, prev + (res.delta_paise > 0 ? 1 : -1)),
+        setMonthlySavedPaise(Math.max(0, prevSaved + Number(res.delta_paise || 0)));
+        setMonthlySkippedCount(
+          Math.max(0, prevSkipped + (res.delta_paise > 0 ? 1 : -1)),
         );
+      } else {
+        setMonthlySavedPaise(prevSaved);
+        setMonthlySkippedCount(prevSkipped);
       }
       onNotificationsChange?.();
       if (res.changed) {
@@ -198,8 +243,12 @@ export function StudentDashboard({
         showToast({ tone: 'emerald', text: 'Confirmed — your plate is reserved.' });
       }
     } catch (err) {
+      setMeals(prevMeals);
+      setWalletBalancePaise(prevBal);
+      setMonthlySavedPaise(prevSaved);
+      setMonthlySkippedCount(prevSkipped);
+      onBalanceChange?.(prevBal);
       showToast({ tone: 'rose', text: err.message || 'Could not update meal status.' });
-      await loadMeals();
     } finally {
       setUpdatingId(null);
     }
@@ -219,37 +268,51 @@ export function StudentDashboard({
     }
   };
 
-  const nextMeal = meals[0] ?? null;
-  const nextOpenMeal = meals.find((m) => !m.is_locked && nowMs < new Date(m.cutoff_at).getTime()) ?? null;
-  const nextCountdown = nextOpenMeal ? formatCountdown(nextOpenMeal.cutoff_at, nowMs) : null;
-  const eatingCount = meals.filter((m) => m.status === 'eating').length;
-  const skippedMeals = meals.filter((m) => m.status === 'skipped');
-  const skippedCount = skippedMeals.length;
-  const skippedRebatePaise = skippedMeals.reduce(
-    (sum, m) => sum + Number(m.credit_value_paise || 0),
-    0,
-  );
-  const pendingNudgeMeals = meals.filter((m) => m.pending_nudge);
-  const dateGroups = groupMealsByDate(meals, nowMs);
+  const {
+    nextMeal,
+    nextOpenMeal,
+    nextCountdown,
+    eatingCount,
+    skippedCount,
+    skippedRebatePaise,
+    pendingNudgeMeals,
+    dateGroups,
+    dayTabs,
+    openMealsCount,
+  } = useMemo(() => {
+    const openMeal =
+      meals.find((m) => !m.is_locked && nowMs < new Date(m.cutoff_at).getTime()) ?? null;
+    const skipped = meals.filter((m) => m.status === 'skipped');
+    const groups = groupMealsByDate(meals, nowMs);
+    return {
+      nextMeal: meals[0] ?? null,
+      nextOpenMeal: openMeal,
+      nextCountdown: openMeal ? formatCountdown(openMeal.cutoff_at, nowMs) : null,
+      eatingCount: meals.filter((m) => m.status === 'eating').length,
+      skippedCount: skipped.length,
+      skippedRebatePaise: skipped.reduce((sum, m) => sum + Number(m.credit_value_paise || 0), 0),
+      pendingNudgeMeals: meals.filter((m) => m.pending_nudge),
+      dateGroups: groups,
+      dayTabs: [
+        ...groups.map((g) => ({
+          value: g.date,
+          label: formatCompactDayLabel(g.date, nowMs),
+          mobileLabel: formatCompactDayLabel(g.date, nowMs),
+        })),
+        {
+          value: 'all',
+          label: `All ${groups.length} Days`,
+          mobileLabel: 'All',
+        },
+      ],
+      openMealsCount: meals.filter((m) => !m.is_locked && nowMs < new Date(m.cutoff_at).getTime()).length,
+    };
+  }, [meals, nowMs]);
   const effectiveSelectedDate = selectedDate || dateGroups[0]?.date || 'all';
   const visibleGroups =
     effectiveSelectedDate === 'all'
       ? dateGroups
       : dateGroups.filter((g) => g.date === effectiveSelectedDate);
-
-  const dayTabs = [
-    ...dateGroups.map((g) => ({
-      value: g.date,
-      label: formatCompactDayLabel(g.date, nowMs),
-      mobileLabel: formatCompactDayLabel(g.date, nowMs),
-    })),
-    {
-      value: 'all',
-      label: `All ${dateGroups.length} Days`,
-      mobileLabel: 'All',
-    },
-  ];
-  const openMealsCount = meals.filter((m) => !m.is_locked && nowMs < new Date(m.cutoff_at).getTime()).length;
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
@@ -517,36 +580,40 @@ export function StudentDashboard({
       )}
 
       {showBulkSkip && (
-        <BulkSkipModal
-          token={token}
-          meals={meals}
-          nowMs={nowMs}
-          onCompleted={(res) => {
-            showToast({
-              tone: res.skipped_count > 0 ? 'emerald' : 'stone',
-              text: `Skipped ${res.skipped_count} ${res.skipped_count === 1 ? 'meal' : 'meals'} · +${formatRupeesFromPaise(res.total_credited_paise)} credited.`,
-            });
-            loadMeals();
-            onNotificationsChange?.();
-          }}
-          onNavigateRequests={onNavigateRequests}
-          onClose={() => setShowBulkSkip(false)}
-        />
+        <Suspense fallback={null}>
+          <BulkSkipModal
+            token={token}
+            meals={meals}
+            nowMs={nowMs}
+            onCompleted={(res) => {
+              showToast({
+                tone: res.skipped_count > 0 ? 'emerald' : 'stone',
+                text: `Skipped ${res.skipped_count} ${res.skipped_count === 1 ? 'meal' : 'meals'} · +${formatRupeesFromPaise(res.total_credited_paise)} credited.`,
+              });
+              loadMeals();
+              onNotificationsChange?.();
+            }}
+            onNavigateRequests={onNavigateRequests}
+            onClose={() => setShowBulkSkip(false)}
+          />
+        </Suspense>
       )}
 
       {transferMeal && (
-        <TransferMealModal
-          token={token}
-          meal={transferMeal}
-          onTransferred={(res) => {
-            showToast({
-              tone: 'emerald',
-              text: `Passed ${transferMeal.meal_type} QR to ${res.to_user_name} (${res.transfer_code}).`,
-            });
-            loadMeals();
-          }}
-          onClose={() => setTransferMeal(null)}
-        />
+        <Suspense fallback={null}>
+          <TransferMealModal
+            token={token}
+            meal={transferMeal}
+            onTransferred={(res) => {
+              showToast({
+                tone: 'emerald',
+                text: `Passed ${transferMeal.meal_type} QR to ${res.to_user_name} (${res.transfer_code}).`,
+              });
+              loadMeals();
+            }}
+            onClose={() => setTransferMeal(null)}
+          />
+        </Suspense>
       )}
     </div>
   );

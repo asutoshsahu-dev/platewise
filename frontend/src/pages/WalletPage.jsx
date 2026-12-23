@@ -1,17 +1,22 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Plus, RefreshCw, Ticket, Wallet as WalletIcon } from 'lucide-react';
 import { api, isAbortError } from '../api';
 import { readCacheData, userCacheKey, writeCache } from '../cache';
-import { AddBalanceModal } from '../components/AddBalanceModal';
 import {
   GLASS_NEUTRAL_BTN_CLS,
   SEMANTIC_GREEN_BTN_CLS,
   SEMANTIC_GREEN_SUBMIT_CLS,
   SEMANTIC_RED_BTN_CLS,
 } from '../components/GlassControls';
-import { GuestPassModal } from '../components/GuestPassModal';
 import { PassCodeBadge } from '../components/PassCodeBadge';
+
+const AddBalanceModal = lazy(() =>
+  import('../components/AddBalanceModal').then((m) => ({ default: m.AddBalanceModal })),
+);
+const GuestPassModal = lazy(() =>
+  import('../components/GuestPassModal').then((m) => ({ default: m.GuestPassModal })),
+);
 import { WalletSkeleton } from '../components/Skeletons';
 import { LedgerPill } from '../components/StatusPill';
 import { useToast } from '../context/ToastContext';
@@ -472,18 +477,22 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
       )}
 
       {showModal && wallet && (
-        <GuestPassModal
-          balancePaise={wallet.balance_paise}
-          onClose={() => setShowModal(false)}
-          onSubmitRange={handleCreatePassRange}
-        />
+        <Suspense fallback={null}>
+          <GuestPassModal
+            balancePaise={wallet.balance_paise}
+            onClose={() => setShowModal(false)}
+            onSubmitRange={handleCreatePassRange}
+          />
+        </Suspense>
       )}
       {showTopupModal && wallet && (
-        <AddBalanceModal
-          currentBalancePaise={wallet.balance_paise}
-          onClose={() => setShowTopupModal(false)}
-          onRequestTopup={handleRequestTopup}
-        />
+        <Suspense fallback={null}>
+          <AddBalanceModal
+            currentBalancePaise={wallet.balance_paise}
+            onClose={() => setShowTopupModal(false)}
+            onRequestTopup={handleRequestTopup}
+          />
+        </Suspense>
       )}
     </div>
   );

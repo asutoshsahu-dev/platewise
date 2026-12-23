@@ -9,43 +9,43 @@ import { ModalShell } from './ModalShell';
  */
 
 export const GLASS_CONTAINER_CLS =
-  'rounded-full bg-stone-900/[0.04] backdrop-blur-md border border-stone-200/70 p-1';
+  'rounded-full bg-stone-900/[0.04] border border-stone-200/70 p-1';
 export const GLASS_ACTIVE_CLS =
-  'rounded-full bg-emerald-500/15 text-emerald-800 border border-emerald-500/25 shadow-xs backdrop-blur-sm';
+  'rounded-full bg-emerald-500/15 text-emerald-800 border border-emerald-500/25 shadow-xs';
 export const GLASS_INACTIVE_CLS =
-  'rounded-full border border-transparent text-stone-600 hover:bg-white/70 hover:text-stone-900';
+  'rounded-full border border-transparent text-stone-600 hover:bg-white/80 hover:text-stone-900';
 
 export const GLASS_NEUTRAL_BTN_CLS =
-  'pw-press rounded-full border border-stone-200/80 bg-white/80 text-stone-700 backdrop-blur-md hover:border-stone-300 hover:bg-white hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-50';
+  'pw-press rounded-full border border-stone-200/80 bg-white/90 text-stone-700 hover:border-stone-300 hover:bg-white hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-50';
 
 // Fresh Emerald & Warm Stone semantic tokens (calm neutral stone at rest; semantic color on hover)
 export const SEMANTIC_GREEN_CLS =
-  'border border-emerald-500/25 bg-emerald-500/15 text-emerald-800 backdrop-blur-sm';
+  'border border-emerald-500/25 bg-emerald-500/15 text-emerald-800';
 export const SEMANTIC_GREEN_BTN_CLS =
-  'pw-press rounded-full border border-stone-200/80 bg-white/80 text-stone-700 backdrop-blur-md hover:border-emerald-500/35 hover:bg-emerald-500/15 hover:text-emerald-800 focus-visible:border-emerald-500/40 focus-visible:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-50';
+  'pw-press rounded-full border border-stone-200/80 bg-white/90 text-stone-700 hover:border-emerald-500/35 hover:bg-emerald-500/15 hover:text-emerald-800 focus-visible:border-emerald-500/40 focus-visible:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-50';
 export const SEMANTIC_GREEN_SUBMIT_CLS =
   'pw-press rounded-full bg-emerald-600 text-white shadow-xs hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60';
 
 export const SEMANTIC_AMBER_CLS =
-  'border border-amber-500/25 bg-amber-500/12 text-amber-800 backdrop-blur-sm';
+  'border border-amber-500/25 bg-amber-500/12 text-amber-800';
 export const SEMANTIC_AMBER_BTN_CLS =
-  'pw-press rounded-full border border-stone-200/80 bg-white/80 text-stone-700 backdrop-blur-md hover:border-amber-500/40 hover:bg-amber-500/15 hover:text-amber-800 focus-visible:border-amber-500/40 focus-visible:text-amber-800 disabled:cursor-not-allowed disabled:opacity-50';
+  'pw-press rounded-full border border-stone-200/80 bg-white/90 text-stone-700 hover:border-amber-500/40 hover:bg-amber-500/15 hover:text-amber-800 focus-visible:border-amber-500/40 focus-visible:text-amber-800 disabled:cursor-not-allowed disabled:opacity-50';
 
 export const SEMANTIC_RED_CLS =
-  'border border-rose-500/25 bg-rose-500/12 text-rose-700 backdrop-blur-sm';
+  'border border-rose-500/25 bg-rose-500/12 text-rose-700';
 export const SEMANTIC_RED_BTN_CLS =
-  'pw-press rounded-full border border-stone-200/80 bg-white/80 text-stone-700 backdrop-blur-md hover:border-rose-500/35 hover:bg-rose-500/12 hover:text-rose-700 focus-visible:border-rose-500/40 focus-visible:text-rose-700 disabled:cursor-not-allowed disabled:opacity-50';
+  'pw-press rounded-full border border-stone-200/80 bg-white/90 text-stone-700 hover:border-rose-500/35 hover:bg-rose-500/12 hover:text-rose-700 focus-visible:border-rose-500/40 focus-visible:text-rose-700 disabled:cursor-not-allowed disabled:opacity-50';
 export const SEMANTIC_RED_SUBMIT_CLS =
-  'pw-press rounded-full border border-stone-200/80 bg-white/80 text-stone-700 backdrop-blur-md hover:border-rose-600 hover:bg-rose-600 hover:text-white focus-visible:border-rose-600 focus-visible:text-rose-700 disabled:cursor-not-allowed disabled:opacity-60';
+  'pw-press rounded-full border border-stone-200/80 bg-white/90 text-stone-700 hover:border-rose-600 hover:bg-rose-600 hover:text-white focus-visible:border-rose-600 focus-visible:text-rose-700 disabled:cursor-not-allowed disabled:opacity-60';
 
 export const SEMANTIC_NEUTRAL_CLS =
-  'border border-stone-200/70 bg-stone-900/[0.04] text-stone-600 backdrop-blur-md';
+  'border border-stone-200/70 bg-stone-900/[0.04] text-stone-600';
 export const SEMANTIC_EXPIRED_CLS =
-  'border border-stone-200/80 bg-stone-900/[0.05] text-stone-400 backdrop-blur-sm';
+  'border border-stone-200/80 bg-stone-900/[0.05] text-stone-400';
 export const SEMANTIC_EXPIRED_BTN_CLS =
-  'rounded-full border border-stone-200/80 bg-stone-900/[0.05] text-stone-400 backdrop-blur-sm cursor-not-allowed';
+  'rounded-full border border-stone-200/80 bg-stone-900/[0.05] text-stone-400 cursor-not-allowed';
 export const SEMANTIC_EXPIRED_CONTAINER_CLS =
-  'rounded-full border border-stone-200/80 bg-stone-900/[0.05] text-stone-400 backdrop-blur-sm cursor-not-allowed';
+  'rounded-full border border-stone-200/80 bg-stone-900/[0.05] text-stone-400 cursor-not-allowed';
 
 function activeChipToneClass(tone) {
   if (tone === 'amber') {

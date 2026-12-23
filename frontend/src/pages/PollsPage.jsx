@@ -310,12 +310,30 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
   };
 
   const handleVote = async (pollId, optionId) => {
+    const prevPolls = polls;
+    // Optimistically reflect vote counts and percentages immediately; roll back on error.
+    setPolls((prev) =>
+      prev.map((p) => {
+        if (p.id !== pollId || p.my_option_id === optionId) return p;
+        const oldOptId = p.my_option_id;
+        const nextTotal = oldOptId ? p.total_votes : Number(p.total_votes || 0) + 1;
+        const nextOpts = p.options.map((o) => {
+          let votes = Number(o.votes || 0);
+          if (o.id === oldOptId) votes = Math.max(0, votes - 1);
+          if (o.id === optionId) votes += 1;
+          const percentage = nextTotal > 0 ? Math.round((votes / nextTotal) * 1000) / 10 : 0;
+          return { ...o, votes, percentage };
+        });
+        return { ...p, my_option_id: optionId, total_votes: nextTotal, options: nextOpts };
+      }),
+    );
     setBusyId(pollId);
     try {
       const updated = await api.votePoll(token, pollId, optionId);
       setPolls((prev) => prev.map((p) => (p.id === pollId ? updated : p)));
       showToast({ tone: 'emerald', text: 'Vote recorded.' });
     } catch (err) {
+      setPolls(prevPolls);
       showToast({ tone: 'rose', text: err.message || 'Could not submit vote.' });
     } finally {
       setBusyId(null);
