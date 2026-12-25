@@ -300,7 +300,7 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                       Monthly Mess Bill (Auto-Updated)
                     </h2>
                     <p className="mt-0.5 text-xs text-stone-500">
-                      Updates automatically on every meal scan and auto-finalizes at month-end.
+                      Info summary only — updates on every scan. Regular meals do not deduct from your wallet balance.
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -336,7 +336,7 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                     <p className="text-[10px] text-stone-500">{activeBill.meals_missed_count} missed</p>
                   </div>
                   <div className="rounded-xl border border-stone-200 bg-stone-50/70 px-3 py-2.5 text-xs">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-stone-500">Base &amp; Extras</p>
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-stone-500">Monthly Estimate</p>
                     <p className="mt-0.5 font-bold tabular-nums text-stone-900">
                       {formatRupeesFromPaise(activeBill.gross_meal_charge_paise)}
                     </p>

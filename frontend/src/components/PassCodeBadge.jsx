@@ -4,7 +4,7 @@ import { useToast } from '../context/ToastContext';
 
 export function PassCodeBadge({
   code,
-  label = "4-Digit Pass Code (if QR won't scan)",
+  label = '4-Digit Pass Code',
   hint = '',
   compact = false,
   muted = false,

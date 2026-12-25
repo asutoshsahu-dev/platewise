@@ -67,8 +67,7 @@ export function MealQrModal({ meal, user, onClose }) {
             {meal.pass_code && (
               <PassCodeBadge
                 code={meal.pass_code}
-                label="Pass Number (if QR won't scan)"
-                hint="Read this code to the counter staff if your screen has glare."
+                label="Pass Code"
                 className="mt-4"
               />
             )}
@@ -80,7 +79,7 @@ export function MealQrModal({ meal, user, onClose }) {
               </span>
             </p>
             <p className="mt-1 text-center text-xs text-stone-600">
-              Show this QR or pass number at the mess counter.
+              Show QR or 4-digit code at the counter.
             </p>
           </div>
         </>

@@ -450,9 +450,10 @@ export function ManagerUsersPage({ token }) {
                 setForm((p) => ({ ...p, studentId: e.target.value }));
                 setFieldErrors((p) => ({ ...p, studentId: '' }));
               }}
-              placeholder={form.role === 'day_scholar' ? 'DS-2026-014' : 'HS-2026-021'}
+              placeholder={form.role === 'day_scholar' ? 'BCS25-01 or BBA25-01' : 'BCA25-01'}
               className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 bg-white px-3 text-sm uppercase text-stone-900"
             />
+            <p className="mt-1 text-[11px] text-stone-500">Format: BCA25-01, BCS25-01, or BBA25-01</p>
             {fieldErrors.studentId && (
               <p role="alert" className="animate-fade-in-up mt-1 text-xs font-medium text-rose-700">
                 {fieldErrors.studentId}

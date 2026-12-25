@@ -30,8 +30,8 @@ const LOGIN_ROLE_OPTIONS = [
 ];
 
 const ROLE_PLACEHOLDERS = {
-  student: 'e.g. HS-DEMO-01 or email',
-  day_scholar: 'e.g. DS-DEMO-01 or email',
+  student: 'e.g. BCA25-01 or HS-DEMO-01',
+  day_scholar: 'e.g. BCS25-01 or DS-DEMO-01',
   manager: 'e.g. MGR-DEMO-01 or email',
   dean: 'e.g. DEAN-DEMO-01 or email',
 };

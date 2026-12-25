@@ -1243,7 +1243,7 @@ export function CounterScanner({ token, initialMealId }) {
                 spellCheck={false}
                 value={manualCode}
                 onChange={(e) => setManualCode(e.target.value.toUpperCase())}
-                placeholder={scanMode === 'canteen' ? 'e.g. 4827' : 'e.g. 4827 or HS-DEMO-01'}
+                placeholder={scanMode === 'canteen' ? 'e.g. 4827' : 'e.g. 4827 or BCA25-14'}
                 className="mt-3 min-h-[48px] w-full rounded-xl border border-stone-300 bg-stone-50 px-3.5 font-mono text-base font-bold uppercase tracking-[0.2em] text-stone-900 placeholder:font-sans placeholder:text-sm placeholder:font-normal placeholder:normal-case placeholder:tracking-normal placeholder:text-stone-400 focus:border-emerald-500 focus:bg-white focus:outline-none"
               />
               {scanMode === 'canteen' && (

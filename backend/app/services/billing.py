@@ -214,10 +214,14 @@ def sync_user_monthly_bill(
                     attended_ids.add(int(mid))
 
         ended_ids = {m.id for m in meals if ensure_utc(m.ends_at) < effective_now}
+        user_created_utc = ensure_utc(user.created_at) if user.created_at is not None else None
         missed_cnt = sum(
             1
             for mid in ended_ids
-            if mid not in skipped_ids and mid not in attended_ids and mid not in transferred_out_ids
+            if mid not in skipped_ids
+            and mid not in attended_ids
+            and mid not in transferred_out_ids
+            and (user_created_utc is None or ensure_utc(meal_map[mid].starts_at) >= user_created_utc)
         )
         attended_value = sum(int(meal_map[mid].credit_value_paise) for mid in attended_ids if mid in meal_map)
 

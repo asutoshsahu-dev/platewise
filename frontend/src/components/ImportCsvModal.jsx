@@ -10,8 +10,9 @@ import {
 import { ModalShell } from './ModalShell';
 
 const SAMPLE_CSV = `student_id,name,role,phone,initial_password
-HS-2026-101,Aarav Panda,student,9876543210,Temp@123
-DS-2026-201,Priya Das,day_scholar,9123456780,Temp@123
+BCA25-01,Aarav Panda,student,9000000101,Temp@123
+BCS25-02,Priya Das,day_scholar,9000000102,Temp@123
+BBA25-03,Rohan Mohanty,day_scholar,9000000103,Temp@123
 `;
 
 export function ImportCsvModal({ token, onImported, onClose }) {
