@@ -12,7 +12,11 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from sqlalchemy import func, inspect, or_, select, text
+
+from .auth import hash_password
 from .database import SessionLocal, get_db_utc_now, init_db
+from .models import User
 from .routers import (
     auth,
     canteen,
@@ -44,9 +48,88 @@ async def _background_maintenance_loop() -> None:
         await asyncio.sleep(30)
 
 
+def _seed_demo_dean_if_enabled() -> None:
+    """Idempotently insert DEAN-DEMO-01 only when PLATEWISE_SEED_DEMO_DEAN=true."""
+    if os.getenv("PLATEWISE_SEED_DEMO_DEAN", "").strip().lower() != "true":
+        return
+    dean_id = "DEAN-DEMO-01"
+    dean_email = "dean@platewise.demo"
+    dean_password = os.getenv("PLATEWISE_DEMO_DEAN_PASSWORD", "Dean@123")
+    try:
+        with SessionLocal() as db:
+            exists = db.execute(
+                select(User.id).where(
+                    or_(
+                        func.lower(User.student_id) == dean_id.lower(),
+                        func.lower(User.email) == dean_email.lower(),
+                    )
+                )
+            ).scalar_one_or_none()
+            if exists is not None:
+                return
+            now_utc = get_db_utc_now(db)
+            cols = {c["name"] for c in inspect(db.get_bind()).get_columns("users")}
+            if "is_demo" in cols:
+                db.execute(
+                    text(
+                        'INSERT INTO "users" ('
+                        "student_id, name, email, password_hash, role, hostel_block, room_no, "
+                        "phone, diet_preference, canteen_balance_paise, canteen_frozen, "
+                        "canteen_qr_version, must_change_password, token_version, is_demo, created_at"
+                        ") VALUES ("
+                        ":student_id, :name, :email, :password_hash, :role, :hostel_block, :room_no, "
+                        ":phone, :diet_preference, :canteen_balance_paise, :canteen_frozen, "
+                        ":canteen_qr_version, :must_change_password, :token_version, :is_demo, :created_at"
+                        ")"
+                    ),
+                    {
+                        "student_id": dean_id,
+                        "name": "Demo Dean",
+                        "email": dean_email,
+                        "password_hash": hash_password(dean_password),
+                        "role": "dean",
+                        "hostel_block": "Office of the Dean",
+                        "room_no": None,
+                        "phone": "+91 00000 00000",
+                        "diet_preference": None,
+                        "canteen_balance_paise": 0,
+                        "canteen_frozen": False,
+                        "canteen_qr_version": 1,
+                        "must_change_password": False,
+                        "token_version": 1,
+                        "is_demo": True,
+                        "created_at": now_utc,
+                    },
+                )
+            else:
+                db.add(
+                    User(
+                        student_id=dean_id,
+                        name="Demo Dean",
+                        email=dean_email,
+                        password_hash=hash_password(dean_password),
+                        role="dean",
+                        hostel_block="Office of the Dean",
+                        room_no=None,
+                        phone="+91 00000 00000",
+                        diet_preference=None,
+                        canteen_balance_paise=0,
+                        canteen_frozen=False,
+                        canteen_qr_version=1,
+                        must_change_password=False,
+                        token_version=1,
+                        created_at=now_utc,
+                    )
+                )
+            db.commit()
+    except Exception:
+        logger.exception("Optional demo Dean seed failed.")
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     init_db()
+    _seed_demo_dean_if_enabled()
     task: asyncio.Task[None] | None = None
     if not os.getenv("VERCEL"):
         task = asyncio.create_task(_background_maintenance_loop())
