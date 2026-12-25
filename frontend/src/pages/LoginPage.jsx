@@ -360,7 +360,7 @@ function DemoAccountsPanel({ onFill }) {
               type="button"
               aria-label={showPassword ? 'Hide demo password' : 'Show demo password'}
               onClick={() => setShowPassword((v) => !v)}
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-stone-400 transition-colors hover:bg-white hover:text-stone-700 focus-visible:outline-2 focus-visible:outline-emerald-600"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-stone-400 transition-colors hover:bg-white hover:text-stone-700 focus-visible:outline-2 focus-visible:outline-emerald-600"
             >
               {showPassword ? (
                 <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />

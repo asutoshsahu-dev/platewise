@@ -495,7 +495,7 @@ export function ManagerPrepBoard({ token, user = null }) {
           {/* Top Strip: All 4 of Today's Meals */}
           {todaySlots.length > 0 && (
             <section aria-label="Today's four meal slots" className="mt-6">
-              <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
+              <div className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
                 {todaySlots.map((slot) => {
                   const active = slot.meal_id === activeTodaySlot?.meal_id;
                   return (
@@ -512,7 +512,7 @@ export function ManagerPrepBoard({ token, user = null }) {
                             : 'border-stone-200/80 bg-white/80 hover:border-stone-300 hover:bg-white'
                       }`}
                     >
-                      <div className="flex w-full items-center justify-between gap-1">
+                      <div className="flex w-full flex-wrap items-center justify-between gap-1.5">
                         <MealSlotBadge
                           mealType={slot.meal_type}
                           compact

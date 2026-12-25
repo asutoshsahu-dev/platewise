@@ -352,7 +352,7 @@ export function NotificationBell({
         <div
           role="region"
           aria-label="Notifications list"
-          className={`absolute right-0 z-50 mt-2 w-[min(24rem,calc(100vw-1.5rem))] rounded-2xl border border-stone-200 bg-white p-3.5 shadow-2xl ${
+          className={`fixed inset-x-3 top-[calc(env(safe-area-inset-top,0px)+3.85rem)] z-50 rounded-2xl border border-stone-200 bg-white p-3.5 shadow-2xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 ${
             phase === 'exit' ? 'pw-popover-out-right' : 'pw-popover-in-right'
           }`}
         >

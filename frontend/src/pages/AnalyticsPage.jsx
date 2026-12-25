@@ -380,7 +380,7 @@ export function AnalyticsPage({ token, onNavigatePolls }) {
                             return next;
                           });
                         }}
-                        className={`min-h-[28px] px-2.5 text-[11px] font-semibold ${
+                        className={`min-h-[36px] px-3 text-xs font-semibold ${
                           applied ? SEMANTIC_GREEN_BTN_CLS : GLASS_NEUTRAL_BTN_CLS
                         }`}
                       >
@@ -455,7 +455,7 @@ export function AnalyticsPage({ token, onNavigatePolls }) {
                                   : `Buffer applied to ${formatMealType(item.meal_type)}.`,
                               });
                             }}
-                            className={`min-h-[30px] px-3 text-[11px] font-semibold ${
+                            className={`min-h-[36px] whitespace-nowrap px-3 text-[11px] font-semibold ${
                               applied ? SEMANTIC_GREEN_BTN_CLS : GLASS_NEUTRAL_BTN_CLS
                             }`}
                           >
@@ -540,7 +540,7 @@ export function AnalyticsPage({ token, onNavigatePolls }) {
                         <button
                           type="button"
                           onClick={onNavigatePolls}
-                          className="shrink-0 text-[11px] font-semibold text-emerald-700 hover:underline"
+                          className="inline-flex min-h-[34px] shrink-0 items-center rounded-full px-2 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 hover:underline"
                         >
                           Suggest Poll →
                         </button>
@@ -585,7 +585,7 @@ export function AnalyticsPage({ token, onNavigatePolls }) {
                           <button
                             type="button"
                             onClick={onNavigatePolls}
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:underline"
+                            className="inline-flex min-h-[34px] items-center gap-1 rounded-full px-2 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 hover:underline"
                           >
                             <Vote className="h-3 w-3" aria-hidden="true" />
                             Run Poll →
@@ -685,7 +685,7 @@ export function AnalyticsPage({ token, onNavigatePolls }) {
                         key={chip}
                         type="button"
                         onClick={() => setWasteForm((p) => ({ ...p, notes: chip }))}
-                        className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                        className={`inline-flex min-h-[34px] items-center rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
                           wasteForm.notes === chip
                             ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
                             : 'border-stone-200 bg-white text-stone-600 hover:bg-stone-50'

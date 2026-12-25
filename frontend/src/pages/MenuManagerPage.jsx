@@ -646,7 +646,7 @@ export function MenuManagerPage({ token }) {
                         <button
                           type="button"
                           onClick={() => openPollLinkModal(m)}
-                          className={`inline-flex min-h-[30px] items-center gap-1 px-2.5 text-[11px] font-semibold ${
+                          className={`inline-flex min-h-[36px] items-center gap-1.5 px-3 text-[11px] font-semibold ${
                             m.is_poll_slot ? SEMANTIC_GREEN_BTN_CLS : GLASS_NEUTRAL_BTN_CLS
                           }`}
                         >

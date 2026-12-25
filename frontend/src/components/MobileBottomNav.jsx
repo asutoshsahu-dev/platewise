@@ -130,7 +130,7 @@ export function MobileBottomNav({
           }`}
         >
           <div
-            className={`pw-safe-bottom w-full rounded-t-3xl border-t border-stone-200 bg-white px-4 pb-5 pt-3 shadow-2xl ${
+            className={`pw-safe-bottom mx-auto w-full max-w-xl rounded-t-3xl border-t border-stone-200 bg-white px-4 pb-5 pt-3 shadow-2xl ${
               phase === 'exit' ? 'pw-sheet-out' : 'pw-sheet-in'
             }`}
           >

@@ -129,7 +129,7 @@ function StudentPollBadge({ slot, pollDetail = null, isLive, onNavigatePolls }) 
           }
         }}
         aria-expanded={isLive ? undefined : open}
-        className={`pw-press inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
+        className={`pw-press inline-flex min-h-[34px] items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors sm:min-h-[32px] ${
           isLive
             ? 'border-emerald-400 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
             : 'border-amber-500/30 bg-amber-50 text-amber-800 hover:bg-amber-100'
@@ -426,8 +426,8 @@ export function WeeklyMenuPage({ token, onNavigatePolls }) {
         </div>
       ) : (
         <div key={modeFilter} className="animate-fade-in-up mt-4">
-          {/* Desktop Monday-Sunday Table (compact padding so more days fit above the fold) */}
-          <div className="hidden overflow-visible rounded-2xl border border-stone-200 bg-white shadow-xs md:block">
+          {/* Desktop Monday-Sunday Table (xl+ so tablets never clip Dinner column) */}
+          <div className="hidden overflow-visible rounded-2xl border border-stone-200 bg-white shadow-xs xl:block">
             <div className="pw-scrollbar overflow-x-auto overflow-y-visible rounded-2xl">
               <table className="w-full min-w-[820px] table-fixed text-left">
                 <thead className="border-b border-stone-200 bg-stone-50">
@@ -507,8 +507,8 @@ export function WeeklyMenuPage({ token, onNavigatePolls }) {
             </div>
           </div>
 
-          {/* Mobile Collapsible Day Cards (zero horizontal overflow) */}
-          <div className="space-y-2.5 md:hidden">
+          {/* Mobile & Tablet Collapsible Day Cards (2×2 meal grid on tablet, zero clipping) */}
+          <div className="space-y-2.5 xl:hidden">
             {rows.map((row) => {
               const isOpen = openDays.has(row.weekday);
               return (
@@ -549,9 +549,9 @@ export function WeeklyMenuPage({ token, onNavigatePolls }) {
                     />
                   </button>
                   <Collapsible open={isOpen}>
-                    <div className="divide-y divide-stone-100 border-t border-stone-100 bg-white px-4 pb-2.5">
+                    <div className="grid grid-cols-1 divide-y divide-stone-100 border-t border-stone-100 bg-white px-4 pb-3 md:grid-cols-2 md:gap-3 md:divide-y-0 md:pt-3">
                       {SLOT_HEADERS.map((sh) => (
-                        <div key={sh.key} className="py-2.5">
+                        <div key={sh.key} className="py-2.5 md:rounded-xl md:border md:border-stone-100 md:bg-stone-50/60 md:p-3">
                           <div className="mb-1 flex items-center justify-between gap-2">
                             <span className="text-[11px] font-bold uppercase tracking-wider text-stone-600">
                               {sh.label}

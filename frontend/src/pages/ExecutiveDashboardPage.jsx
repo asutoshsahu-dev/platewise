@@ -457,7 +457,7 @@ export function ExecutiveDashboardPage({ token, user, onNavigateTab }) {
                   Food Donations
                 </p>
                 <p className="mt-1.5 text-sm font-semibold tabular-nums text-stone-800">
-                  {k.donation_plates_offered} plates offered ({k.donation_alerts} alerts)
+                  {k.donation_plates_offered} {k.donation_plates_offered === 1 ? 'plate' : 'plates'} offered ({k.donation_alerts} {k.donation_alerts === 1 ? 'alert' : 'alerts'})
                 </p>
                 <p className="mt-0.5 text-[11px] text-stone-500">
                   {k.donation_plates_distributed} marked distributed
@@ -524,11 +524,11 @@ export function ExecutiveDashboardPage({ token, user, onNavigateTab }) {
                     <table className="w-full text-left text-xs">
                       <thead className="border-b border-stone-100 text-[10px] uppercase tracking-wider text-stone-500">
                         <tr>
-                          <th className="py-2 pr-2">Block</th>
-                          <th className="px-2 py-2 text-right">Students</th>
-                          <th className="px-2 py-2 text-right">Check-ins</th>
-                          <th className="px-2 py-2 text-right">Skips</th>
-                          <th className="px-2 py-2 text-right">Rating</th>
+                          <th className="whitespace-nowrap py-2 pr-2">Block</th>
+                          <th className="whitespace-nowrap px-2 py-2 text-right">Students</th>
+                          <th className="whitespace-nowrap px-2 py-2 text-right">Check-ins</th>
+                          <th className="whitespace-nowrap px-2 py-2 text-right">Skips</th>
+                          <th className="whitespace-nowrap px-2 py-2 text-right">Rating</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-stone-100 tabular-nums text-stone-700">

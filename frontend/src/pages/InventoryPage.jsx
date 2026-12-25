@@ -249,7 +249,7 @@ export function InventoryPage({ token, user }) {
                   type="button"
                   disabled={busy === 'seed'}
                   onClick={handleSeedStarter}
-                  className="text-xs font-semibold text-emerald-700 hover:underline"
+                  className="inline-flex min-h-[36px] items-center rounded-full px-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 hover:underline"
                 >
                   + Add missing starter items
                 </button>
@@ -259,54 +259,93 @@ export function InventoryPage({ token, user }) {
                   No ingredients tracked yet. Click &ldquo;Load Odisha Starter Pantry&rdquo; or add an item below.
                 </p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="border-b border-stone-100 text-[10px] uppercase tracking-wider text-stone-500">
-                      <tr>
-                        <th className="px-4 py-2.5">Ingredient</th>
-                        <th className="px-4 py-2.5">Stock</th>
-                        <th className="px-4 py-2.5">Reorder</th>
-                        <th className="px-4 py-2.5">Expiry</th>
-                        <th className="px-4 py-2.5">Supplier</th>
-                        <th className="px-4 py-2.5 text-right">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-stone-100 text-stone-700">
-                      {ingredients.map((ing) => (
-                        <tr key={ing.id}>
-                          <td className="px-4 py-2.5 font-semibold text-stone-900">{ing.name}</td>
-                          <td className="px-4 py-2.5 font-bold tabular-nums">
-                            {ing.current_stock} {ing.unit}
-                          </td>
-                          <td className="px-4 py-2.5 tabular-nums text-stone-500">
-                            {ing.reorder_level} {ing.unit}
-                          </td>
-                          <td className="px-4 py-2.5 tabular-nums">{ing.expiry_date || '—'}</td>
-                          <td className="px-4 py-2.5">{ing.supplier_name || '—'}</td>
-                          <td className="px-4 py-2.5 text-right">
-                            {ing.is_expired ? (
-                              <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700">
-                                Expired
-                              </span>
-                            ) : ing.is_expiring_soon ? (
-                              <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                                Expiring Soon
-                              </span>
-                            ) : ing.is_low_stock ? (
-                              <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                                Low Stock
-                              </span>
-                            ) : (
-                              <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                                OK
-                              </span>
-                            )}
-                          </td>
+                <>
+                  {/* Mobile Stock Cards (all fields visible without horizontal scrolling) */}
+                  <ul className="divide-y divide-stone-100 md:hidden">
+                    {ingredients.map((ing) => (
+                      <li key={ing.id} className="space-y-1.5 px-4 py-3 text-xs">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="min-w-0 font-semibold text-stone-900">{ing.name}</p>
+                          {ing.is_expired ? (
+                            <span className="shrink-0 whitespace-nowrap rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+                              Expired
+                            </span>
+                          ) : ing.is_expiring_soon ? (
+                            <span className="shrink-0 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                              Expiring Soon
+                            </span>
+                          ) : ing.is_low_stock ? (
+                            <span className="shrink-0 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                              Low Stock
+                            </span>
+                          ) : (
+                            <span className="shrink-0 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                              OK
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] tabular-nums text-stone-600">
+                          <span>
+                            Stock: <strong className="text-stone-900">{ing.current_stock} {ing.unit}</strong>
+                          </span>
+                          <span>Reorder: {ing.reorder_level} {ing.unit}</span>
+                          {ing.expiry_date && <span>Exp: {ing.expiry_date}</span>}
+                        </div>
+                        {ing.supplier_name && (
+                          <p className="truncate text-[11px] text-stone-500">{ing.supplier_name}</p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-stone-100 text-[10px] uppercase tracking-wider text-stone-500">
+                        <tr>
+                          <th className="px-4 py-2.5">Ingredient</th>
+                          <th className="whitespace-nowrap px-4 py-2.5">Stock</th>
+                          <th className="whitespace-nowrap px-4 py-2.5">Reorder</th>
+                          <th className="whitespace-nowrap px-4 py-2.5">Expiry</th>
+                          <th className="px-4 py-2.5">Supplier</th>
+                          <th className="whitespace-nowrap px-4 py-2.5 text-right">Status</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-stone-100 text-stone-700">
+                        {ingredients.map((ing) => (
+                          <tr key={ing.id}>
+                            <td className="px-4 py-2.5 font-semibold text-stone-900">{ing.name}</td>
+                            <td className="whitespace-nowrap px-4 py-2.5 font-bold tabular-nums">
+                              {ing.current_stock} {ing.unit}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-stone-500">
+                              {ing.reorder_level} {ing.unit}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-2.5 tabular-nums">{ing.expiry_date || '—'}</td>
+                            <td className="px-4 py-2.5">{ing.supplier_name || '—'}</td>
+                            <td className="whitespace-nowrap px-4 py-2.5 text-right">
+                              {ing.is_expired ? (
+                                <span className="whitespace-nowrap rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+                                  Expired
+                                </span>
+                              ) : ing.is_expiring_soon ? (
+                                <span className="whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                  Expiring Soon
+                                </span>
+                              ) : ing.is_low_stock ? (
+                                <span className="whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                  Low Stock
+                                </span>
+                              ) : (
+                                <span className="whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                                  OK
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </section>
 
@@ -497,44 +536,76 @@ export function InventoryPage({ token, user }) {
                   Add ingredients with per-plate rates (or load starter pantry) to compute procurement estimates.
                 </p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="border-b border-stone-100 bg-stone-50 text-[10px] uppercase tracking-wider text-stone-500">
-                      <tr>
-                        <th className="px-4 py-2.5">Ingredient</th>
-                        <th className="px-4 py-2.5 text-right">Est. Needed</th>
-                        <th className="px-4 py-2.5 text-right">In Stock</th>
-                        <th className="px-4 py-2.5 text-right">Est. Shortage</th>
-                        <th className="px-4 py-2.5 text-right">Suggested Order</th>
-                        <th className="px-4 py-2.5 text-right">Est. Cost</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-stone-100 tabular-nums text-stone-700">
-                      {proc.items.map((item) => (
-                        <tr key={item.ingredient_id}>
-                          <td className="px-4 py-2.5 font-semibold text-stone-900">{item.name}</td>
-                          <td className="px-4 py-2.5 text-right">
-                            {item.estimated_required} {item.unit}
-                          </td>
-                          <td className="px-4 py-2.5 text-right">
-                            {item.current_stock} {item.unit}
-                          </td>
-                          <td className="px-4 py-2.5 text-right">
-                            <span className={item.estimated_shortage > 0 ? 'font-bold text-rose-700' : 'text-stone-400'}>
-                              {item.estimated_shortage} {item.unit}
+                <>
+                  <ul className="divide-y divide-stone-100 md:hidden">
+                    {proc.items.map((item) => (
+                      <li key={item.ingredient_id} className="space-y-1 px-4 py-3 text-xs tabular-nums">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="font-semibold text-stone-900">{item.name}</span>
+                          <span
+                            className={`shrink-0 whitespace-nowrap font-bold ${
+                              item.suggested_purchase_qty > 0 ? 'text-emerald-800' : 'text-stone-400'
+                            }`}
+                          >
+                            {item.suggested_purchase_qty > 0
+                              ? `Order ${item.suggested_purchase_qty} ${item.unit}`
+                              : 'Sufficient'}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-stone-600">
+                          <span>Need: {item.estimated_required} {item.unit}</span>
+                          <span>Stock: {item.current_stock} {item.unit}</span>
+                          {item.estimated_shortage > 0 && (
+                            <span className="font-bold text-rose-700">
+                              Short: {item.estimated_shortage} {item.unit}
                             </span>
-                          </td>
-                          <td className="px-4 py-2.5 text-right font-bold text-emerald-800">
-                            {item.suggested_purchase_qty > 0 ? `${item.suggested_purchase_qty} ${item.unit}` : 'Sufficient'}
-                          </td>
-                          <td className="px-4 py-2.5 text-right">
-                            {item.estimated_cost_paise > 0 ? formatRupeesFromPaise(item.estimated_cost_paise) : '—'}
-                          </td>
+                          )}
+                          {item.estimated_cost_paise > 0 && (
+                            <span>{formatRupeesFromPaise(item.estimated_cost_paise)}</span>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-stone-100 bg-stone-50 text-[10px] uppercase tracking-wider text-stone-500">
+                        <tr>
+                          <th className="px-4 py-2.5">Ingredient</th>
+                          <th className="whitespace-nowrap px-4 py-2.5 text-right">Est. Needed</th>
+                          <th className="whitespace-nowrap px-4 py-2.5 text-right">In Stock</th>
+                          <th className="whitespace-nowrap px-4 py-2.5 text-right">Est. Shortage</th>
+                          <th className="whitespace-nowrap px-4 py-2.5 text-right">Suggested Order</th>
+                          <th className="whitespace-nowrap px-4 py-2.5 text-right">Est. Cost</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-stone-100 tabular-nums text-stone-700">
+                        {proc.items.map((item) => (
+                          <tr key={item.ingredient_id}>
+                            <td className="px-4 py-2.5 font-semibold text-stone-900">{item.name}</td>
+                            <td className="whitespace-nowrap px-4 py-2.5 text-right">
+                              {item.estimated_required} {item.unit}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-2.5 text-right">
+                              {item.current_stock} {item.unit}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-2.5 text-right">
+                              <span className={item.estimated_shortage > 0 ? 'font-bold text-rose-700' : 'text-stone-400'}>
+                                {item.estimated_shortage} {item.unit}
+                              </span>
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-2.5 text-right font-bold text-emerald-800">
+                              {item.suggested_purchase_qty > 0 ? `${item.suggested_purchase_qty} ${item.unit}` : 'Sufficient'}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-2.5 text-right">
+                              {item.estimated_cost_paise > 0 ? formatRupeesFromPaise(item.estimated_cost_paise) : '—'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
               {proc?.estimated_total_cost_paise > 0 && (
                 <div className="flex justify-end border-t border-stone-200 bg-stone-50 px-5 py-3 text-xs font-bold text-stone-900">

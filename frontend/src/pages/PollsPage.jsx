@@ -427,8 +427,8 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
     <div
       className={`mx-auto px-4 py-6 sm:px-6 lg:px-8 lg:py-8 ${isManager ? 'max-w-6xl' : 'max-w-5xl'}`}
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+        <div className="min-w-0 sm:min-w-[220px] sm:flex-1">
           <h1 className="pw-heading text-2xl font-bold tracking-tight text-stone-900">
             Dish Choice Polls
           </h1>
