@@ -462,6 +462,10 @@ input[type='password']::-ms-clear {
   animation: pw-sheet-out 180ms var(--pw-ease-exit) both;
 }
 
+.pw-safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
 .pw-safe-bottom {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }

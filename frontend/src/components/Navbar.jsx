@@ -21,8 +21,8 @@ export function Navbar({
   const isDayScholar = user.role === 'day_scholar';
 
   return (
-    <header className="sticky top-0 z-20 h-14 border-b border-stone-200/80 bg-white/95 backdrop-blur-md sm:h-16">
-      <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+    <header className="pw-safe-top sticky top-0 z-20 border-b border-stone-200/80 bg-white/95 backdrop-blur-md">
+      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:h-16 sm:px-6 lg:px-8">
         {/* Mobile Brand + Active View Title */}
         <div className="flex min-w-0 items-center gap-2.5 lg:hidden">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">

@@ -449,7 +449,7 @@ export function LoginPage() {
   };
 
   return (
-    <main className="min-h-screen bg-stone-50 lg:grid lg:grid-cols-12">
+    <main className="pw-safe-top pw-safe-bottom min-h-screen bg-stone-50 lg:grid lg:grid-cols-12">
       {/* Desktop Context Panel */}
       <aside className="hidden flex-col justify-between border-r border-stone-200 bg-white px-10 py-10 lg:col-span-5 lg:flex xl:px-14">
         <div className="flex items-center gap-3">
