@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { api } from '../api';
 import {
   CalendarCheck2,
   Check,
@@ -382,17 +383,23 @@ export function LoginPage() {
   const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [slowLogin, setSlowLogin] = useState(false);
   const [formHighlighted, setFormHighlighted] = useState(false);
   const formCardRef = useRef(null);
   const submitBtnRef = useRef(null);
   const highlightTimerRef = useRef(null);
+  const slowLoginTimerRef = useRef(null);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // Silently warm up Vercel Python Lambda + Neon PostgreSQL while user interacts with /login.
+    const controller = new AbortController();
+    api.warmupServer({ signal: controller.signal });
+    return () => {
+      controller.abort();
       window.clearTimeout(highlightTimerRef.current);
-    },
-    [],
-  );
+      window.clearTimeout(slowLoginTimerRef.current);
+    };
+  }, []);
 
   const suggestedRole = detectSuggestedRole(error);
 
@@ -439,11 +446,16 @@ export function LoginPage() {
     if (!validateForm()) return;
 
     setLoading(true);
+    setSlowLogin(false);
+    window.clearTimeout(slowLoginTimerRef.current);
+    slowLoginTimerRef.current = window.setTimeout(() => setSlowLogin(true), 3500);
     try {
       await login(identifier.trim(), password, selectedRole);
     } catch (err) {
       setError(err.message || 'Sign in failed.');
     } finally {
+      window.clearTimeout(slowLoginTimerRef.current);
+      setSlowLogin(false);
       setLoading(false);
     }
   };
@@ -554,11 +566,13 @@ export function LoginPage() {
                   required
                   autoComplete="username"
                   autoCapitalize="none"
+                  autoCorrect="off"
                   spellCheck={false}
                   value={identifier}
                   onChange={(e) => {
                     setIdentifier(e.target.value);
                     setFieldErrors((p) => ({ ...p, identifier: '' }));
+                    if (error) setError('');
                   }}
                   placeholder={ROLE_PLACEHOLDERS[selectedRole]}
                   aria-invalid={Boolean(fieldErrors.identifier)}
@@ -582,6 +596,7 @@ export function LoginPage() {
                 onChange={(e) => {
                   setPassword(e.target.value);
                   setFieldErrors((p) => ({ ...p, password: '' }));
+                  if (error) setError('');
                 }}
                 minLength={1}
                 autoComplete="current-password"
@@ -614,7 +629,9 @@ export function LoginPage() {
                 className={`min-h-[44px] w-full px-4 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
               >
                 {loading
-                  ? 'Signing in...'
+                  ? slowLogin
+                    ? 'Connecting to server...'
+                    : 'Signing in...'
                   : `Sign In as ${LOGIN_ROLE_OPTIONS.find((r) => r.value === selectedRole)?.label}`}
               </button>
             </form>

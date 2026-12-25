@@ -102,8 +102,10 @@ def create_db_engine(database_url: str) -> Engine:
         # ensuring write locks are acquired before read-modify-write ledger checks.
         connect_args["isolation_level"] = None
     elif is_psycopg:
-        # Disable server-side prepared statements for PgBouncer transaction pooling (e.g. Neon).
+        # Disable server-side prepared statements for PgBouncer transaction pooling (e.g. Neon),
+        # and fail fast on stalled cold-start TCP handshakes instead of hanging past the UI timeout.
         connect_args["prepare_threshold"] = None
+        connect_args["connect_timeout"] = 10
 
     engine_kwargs: dict[str, Any] = {
         "connect_args": connect_args,
@@ -114,6 +116,7 @@ def create_db_engine(database_url: str) -> Engine:
         engine_kwargs["pool_size"] = 3
         engine_kwargs["max_overflow"] = 2
         engine_kwargs["pool_recycle"] = 180
+        engine_kwargs["pool_timeout"] = 10
 
     engine = create_engine(database_url, **engine_kwargs)
 

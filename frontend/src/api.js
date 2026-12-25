@@ -107,7 +107,25 @@ export async function apiRequest(
 
 export const api = {
   // Auth (public self-signup is disabled; managers provision accounts via /api/manager/users)
-  login: (payload) => apiRequest('/api/auth/login', { method: 'POST', body: payload }),
+  warmupServer: ({ signal } = {}) =>
+    apiRequest('/api/time', { timeoutMs: 20000, signal }).catch(() => null),
+  login: async (payload) => {
+    const attempt = () =>
+      apiRequest('/api/auth/login', { method: 'POST', body: payload, timeoutMs: 25000 });
+    try {
+      return await attempt();
+    } catch (err) {
+      const transient =
+        err?.status === 0 ||
+        err?.status === 408 ||
+        err?.status === 502 ||
+        err?.status === 503 ||
+        err?.status === 504;
+      if (!transient) throw err;
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      return attempt();
+    }
+  },
   getMe: (token, opts = {}) => apiRequest('/api/auth/me', { token, ...opts }),
   updateProfile: (token, payload) =>
     apiRequest('/api/auth/me', { method: 'PATCH', token, body: payload }),
