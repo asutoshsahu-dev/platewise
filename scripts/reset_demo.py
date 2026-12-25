@@ -92,6 +92,19 @@ DEMO_ACCOUNTS = (
         "canteen_balance_paise": 0,
         "opening_wallet_paise": 0,
     },
+    {
+        "student_id": "DEAN-DEMO-01",
+        "email": "dean@platewise.demo",
+        "password": os.getenv("PLATEWISE_DEMO_DEAN_PASSWORD", "Dean@123"),
+        "name": "Demo Dean",
+        "role": "dean",
+        "hostel_block": "Office of the Dean",
+        "room_no": None,
+        "phone": "+91 00000 00000",
+        "diet_preference": None,
+        "canteen_balance_paise": 0,
+        "opening_wallet_paise": 0,
+    },
 )
 
 TRANSACTIONAL_EMPTY_TABLES = (
@@ -305,7 +318,7 @@ def _seed_demo_state(db: Session, now_utc: datetime) -> None:
 
 def _verify_clean_state(eng: Engine) -> dict[str, int]:
     counts = _read_counts(eng)
-    assert counts.get("users") == 3, f"Expected 3 users, got {counts.get('users')}"
+    assert counts.get("users") == 4, f"Expected 4 users, got {counts.get('users')}"
     assert counts.get("meals") == 28, f"Expected 28 upcoming menu slots, got {counts.get('meals')}"
     assert counts.get("escalation_settings") == 1, "Expected 1 escalation_settings row"
     assert counts.get("credit_ledger") == 1, f"Expected 1 opening ledger entry, got {counts.get('credit_ledger')}"
@@ -317,9 +330,11 @@ def _verify_clean_state(eng: Engine) -> dict[str, int]:
         hs = db.execute(select(User).where(User.student_id == "HS-DEMO-01")).scalar_one()
         ds = db.execute(select(User).where(User.student_id == "DS-DEMO-01")).scalar_one()
         mgr = db.execute(select(User).where(User.student_id == "MGR-DEMO-01")).scalar_one()
+        dean = db.execute(select(User).where(User.student_id == "DEAN-DEMO-01")).scalar_one()
         assert hs.role == "student" and not hs.must_change_password and not hs.canteen_frozen
         assert ds.role == "day_scholar" and ds.canteen_balance_paise == 50000 and not ds.canteen_frozen
         assert mgr.role == "manager" and not mgr.must_change_password
+        assert dean.role == "dean" and not dean.must_change_password and not dean.canteen_frozen
         hs_sum = db.execute(
             text('SELECT COALESCE(SUM(delta_paise), 0) FROM "credit_ledger" WHERE user_id = :uid'),
             {"uid": hs.id},
@@ -372,7 +387,7 @@ def main() -> int:
             print(
                 "\nDRY RUN ONLY — no rows were modified.\n"
                 "Re-run with `--yes` to truncate all tables, reset sequences to 1, "
-                "and seed the 3 clean HR demo accounts + 7-day Odisha Regular Menu."
+                "and seed the 4 clean demo accounts + 7-day Odisha Regular Menu."
             )
             return 0
 

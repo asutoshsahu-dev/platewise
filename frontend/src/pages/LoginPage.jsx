@@ -33,7 +33,7 @@ const ROLE_PLACEHOLDERS = {
   student: 'e.g. HS-DEMO-01 or email',
   day_scholar: 'e.g. DS-DEMO-01 or email',
   manager: 'e.g. MGR-DEMO-01 or email',
-  dean: 'e.g. DEAN-01 or email',
+  dean: 'e.g. DEAN-DEMO-01 or email',
 };
 
 const ROLE_SUBTITLES = {
@@ -47,6 +47,7 @@ const DEMO_ACCOUNTS = [
   {
     role: 'student',
     tabLabel: 'Hostel',
+    mobileLabel: 'Hostel',
     label: 'Hostel Student',
     hint: 'Meals, polls & guest passes',
     id: 'HS-DEMO-01',
@@ -56,7 +57,8 @@ const DEMO_ACCOUNTS = [
   },
   {
     role: 'day_scholar',
-    tabLabel: 'Day Scholar',
+    tabLabel: 'Scholar',
+    mobileLabel: 'Scholar',
     label: 'Day Scholar',
     hint: 'Canteen QR & wallet top-up',
     id: 'DS-DEMO-01',
@@ -67,12 +69,24 @@ const DEMO_ACCOUNTS = [
   {
     role: 'manager',
     tabLabel: 'Manager',
+    mobileLabel: 'Manager',
     label: 'Mess Manager',
     hint: 'Prep board, scanner & approvals',
     id: 'MGR-DEMO-01',
     password: 'Manager@123',
     icon: ClipboardList,
     iconCls: 'text-emerald-700',
+  },
+  {
+    role: 'dean',
+    tabLabel: 'Dean',
+    mobileLabel: 'Dean',
+    label: 'Dean / Principal',
+    hint: 'Executive overview & PDF reports',
+    id: 'DEAN-DEMO-01',
+    password: 'Dean@123',
+    icon: ShieldCheck,
+    iconCls: 'text-emerald-600',
   },
 ];
 
@@ -191,12 +205,12 @@ function DemoAccountsPanel({ onFill }) {
         <p className="text-xs text-stone-500">Pick a role to preview PlateWise.</p>
       </div>
 
-      {/* 3-Role Segmented Switcher with smooth 180ms GPU sliding indicator */}
+      {/* 4-Role Segmented Switcher with smooth 180ms GPU sliding indicator */}
       <div
         ref={trackRef}
         role="tablist"
         aria-label="Demo role"
-        className="relative mt-3 grid grid-cols-3 rounded-full bg-stone-100 p-1"
+        className="relative mt-3 grid grid-cols-4 rounded-full bg-stone-100 p-1"
       >
         <span
           aria-hidden="true"
@@ -227,12 +241,12 @@ function DemoAccountsPanel({ onFill }) {
                 setActiveRole(acct.role);
                 setCopiedKey('');
               }}
-              className={`relative z-10 flex min-h-[34px] items-center justify-center gap-1.5 rounded-full px-2 text-xs font-medium transition-colors duration-[180ms] focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-emerald-600 motion-reduce:transition-none ${
+              className={`relative z-10 flex min-h-[34px] items-center justify-center gap-1 rounded-full px-1.5 text-[11px] font-medium transition-colors duration-[180ms] focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-emerald-600 sm:gap-1.5 sm:px-2 sm:text-xs motion-reduce:transition-none ${
                 selected ? 'text-stone-900 font-semibold' : 'text-stone-600 hover:text-stone-900'
               }`}
             >
               <Icon
-                className={`h-3.5 w-3.5 shrink-0 ${selected ? acct.iconCls : 'text-stone-400'}`}
+                className={`hidden h-3.5 w-3.5 shrink-0 sm:block ${selected ? acct.iconCls : 'text-stone-400'}`}
                 aria-hidden="true"
               />
               <span className="truncate">{acct.tabLabel}</span>

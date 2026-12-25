@@ -104,7 +104,7 @@ def test_reset_demo_dry_run_yes_and_id_login(tmp_path: Path) -> None:
         assert conn.execute(text("SELECT COUNT(*) FROM complaints")).scalar_one() == 1
     eng_check.dispose()
 
-    # 2. Explicit --yes resets everything, restarts sequence at 1, and seeds 3 clean accounts
+    # 2. Explicit --yes resets everything, restarts sequence at 1, and seeds 4 clean accounts
     run_yes = subprocess.run(
         [sys.executable, str(RESET_SCRIPT), "--database-url", db_url, "--yes"],
         capture_output=True,
@@ -159,6 +159,17 @@ def test_reset_demo_dry_run_yes_and_id_login(tmp_path: Path) -> None:
         assert r_mgr.status_code == 200, r_mgr.text
         mgr_tok = r_mgr.json()["access_token"]
 
+        r_dean = client.post(
+            "/api/auth/login",
+            json={"identifier": "dean-demo-01", "password": "Dean@123", "expected_role": "dean"},
+        )
+        assert r_dean.status_code == 200, r_dean.text
+        dean_tok = r_dean.json()["access_token"]
+        assert r_dean.json()["user"]["student_id"] == "DEAN-DEMO-01"
+        assert r_dean.json()["user"]["must_change_password"] is False
+        assert client.get("/api/executive/overview?range=monthly", headers={"Authorization": f"Bearer {dean_tok}"}).status_code == 200
+        assert client.get("/api/manager/users", headers={"Authorization": f"Bearer {dean_tok}"}).status_code == 403
+
         # Bad password gives clean message
         r_bad = client.post(
             "/api/auth/login",
@@ -205,10 +216,10 @@ def test_reset_demo_dry_run_yes_and_id_login(tmp_path: Path) -> None:
         assert new_c.status_code == 201, new_c.text
         assert new_c.json()["id"] == 1
 
-        # Manager sees strictly 3 accounts
+        # Manager sees strictly 4 accounts
         mgr_users = client.get("/api/manager/users", headers={"Authorization": f"Bearer {mgr_tok}"})
         assert mgr_users.status_code == 200
-        assert sorted(u["student_id"] for u in mgr_users.json()) == ["DS-DEMO-01", "HS-DEMO-01", "MGR-DEMO-01"]
+        assert sorted(u["student_id"] for u in mgr_users.json()) == ["DEAN-DEMO-01", "DS-DEMO-01", "HS-DEMO-01", "MGR-DEMO-01"]
     finally:
         app.dependency_overrides.clear()
         eng2.dispose()
