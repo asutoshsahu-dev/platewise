@@ -4,7 +4,17 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-059669.svg)](./LICENSE)
 [![Vercel](https://img.shields.io/badge/Deployed%20on-Vercel%20Services-000000?logo=vercel)](https://platewisemess.vercel.app)
 
-> **Live at [platewisemess.vercel.app](https://platewisemess.vercel.app)** — Hostel/PG Meal Opt-Out Ledger, Counter QR Anti-Ghosting Scanner, Day Scholar Canteen QR Pass, Kitchen Demand Forecaster, Daily Menu Polls, Paid Special Requests, Grievance Escalation & Student Care System.
+> **Final Release (v2.1 — December 25, 2026) · Live at [platewisemess.vercel.app](https://platewisemess.vercel.app)** — Hostel/PG Meal Opt-Out Ledger, Unique 4-Digit Anti-Ghosting QR Scanner, Day Scholar Canteen QR Pass, Auto-Updated Monthly Billing, Kitchen Demand Forecaster, 7-Day Pantry Inventory, Food Safety Hygiene Logs, Daily Menu Polls, Grievance Escalation & Non-PII Dean Executive Dashboard.
+
+**Full Documentation:** [`PLATEWISE_COMPLETE_PROJECT_DOCUMENTATION.md`](./PLATEWISE_COMPLETE_PROJECT_DOCUMENTATION.md) · [`PLATEWISE_DEAN_REVIEW.md`](./PLATEWISE_DEAN_REVIEW.md) · [`platewise_design_system.md`](./platewise_design_system.md)
+
+### Final Release Highlights (v2.1)
+- **4-Digit Non-Repeatable Pass Codes (`issued_pass_codes`):** Unique CSPRNG 4-digit numeric codes (`0000`–`9999`) for Hostel Meal passes, Guest passes, Meal Transfers, Day Scholar Canteen passes, and Shared passes; retired immediately after scan/revoke/rotation (Day Scholar code auto-rotates after every scan).
+- **Auto-Attendance & Info-Only Monthly Auto-Billing (`monthly_bills`):** Scanning marks `MealCheckin` + `eating` preference atomically and updates monthly statements (`Accruing` → auto-`Finalized` at month-end). Hostel bills show as an info summary (regular meals do not deduct from the credit wallet), with missed counts aligned to `user.created_at`.
+- **4-Role RBAC Including Read-Only Dean (`/executive`):** Institutional Dean settings (`dean_notification_preferences`), custom IST reporting date ranges, PII-redacted audit logs, Impact Calculator, Before/After comparison, and `executive_summary` A4 PDF export.
+- **Inventory, Smart Procurement, Ratings & Hygiene (`/inventory`):** 15 pantry items with 7-day stock tracking, low-stock/expiry alerts, WMA procurement estimates, 8-point shift hygiene checklists, keyword allergen tags, and post-check-in anonymous meal ratings.
+- **ID Format & Safe Demo Roster:** Student ID placeholders/templates follow `BCA25-XX`, `BCS25-XX`, and `BBA25-XX`. Demo logins (`HS-DEMO-01`, `DS-DEMO-01`, `MGR-DEMO-01`, `DEAN-DEMO-01`) sit alongside synthetic campus seed data via [`scripts/seed_realistic_campus.py`](./scripts/seed_realistic_campus.py) (zero real personal/parent phone numbers).
+- **Verified Status:** `45 passed` backend pytest tests · `vite build` (`4.10s`) · `0` Vercel production error logs.
 
 Built with **FastAPI + SQLAlchemy + Neon PostgreSQL (`psycopg` v3) / SQLite** on the backend and **React (Vite) + Tailwind CSS v4** on the frontend, deployed together on one domain via **Vercel Services (Beta)** in `sin1`, following the *Fresh Emerald & Warm Stone* design system in [`platewise_design_system.md`](./platewise_design_system.md).
 
@@ -96,7 +106,7 @@ platewise/
 │   ├── app/
 │   │   ├── main.py                    # FastAPI app, CORS, router mounts (serverless-safe lifespan)
 │   │   ├── database.py                # psycopg v3 URL normalization, PgBouncer pool, UTCDateTime, SQLite WAL
-│   │   ├── models.py                  # 22 SQLAlchemy ORM tables + immutability guards
+│   │   ├── models.py                  # 30 SQLAlchemy ORM tables + immutability guards
 │   │   ├── schedules.py               # Canonical IST hostel meal & poll windows
 │   │   ├── schemas.py                 # Pydantic v2 schemas & paise formatting helpers
 │   │   ├── auth.py                    # bcrypt hashing, typed JWTs, role guards
@@ -126,7 +136,7 @@ platewise/
 │   │       └── welfare.py             # Charter, care requests & welfare summary
 │   ├── seed.py                        # Idempotent realistic hostel seed data
 │   ├── tests/
-│   │   └── test_platewise.py          # 33 pytest unit, API & concurrency tests
+│   │   └── test_platewise.py          # Core + institutional suites (45 pytest tests total)
 │   ├── pytest.ini
 │   └── requirements.txt
 └── frontend/
