@@ -68,6 +68,7 @@ export function DayScholarDashboard({
   const initialBundle = readCacheData(cacheKey);
   const [pass, setPass] = useState(() => initialBundle?.pass ?? null);
   const [topups, setTopups] = useState(() => initialBundle?.topups ?? []);
+  const [monthlyBills, setMonthlyBills] = useState(() => initialBundle?.monthlyBills ?? []);
   const [loading, setLoading] = useState(() => initialBundle === undefined);
   const [busy, setBusy] = useState('');
   const [customTopup, setCustomTopup] = useState('');
@@ -88,15 +89,18 @@ export function DayScholarDashboard({
 
   const loadPass = useCallback(async (signal) => {
     try {
-      const [data, topupRows] = await Promise.all([
+      const [data, topupRows, billResp] = await Promise.all([
         api.getCanteenPass(token, { signal }),
         api.getWalletTopups(token, { signal }).catch(() => []),
+        api.getCanteenMonthlyBills(token, { signal }).catch(() => null),
       ]);
       if (signal?.aborted) return;
       const nextTopups = Array.isArray(topupRows) ? topupRows : [];
-      writeCache(cacheKey, { pass: data, topups: nextTopups });
+      const nextBills = Array.isArray(billResp?.bills) ? billResp.bills : [];
+      writeCache(cacheKey, { pass: data, topups: nextTopups, monthlyBills: nextBills });
       setPass(data);
       setTopups(nextTopups);
+      setMonthlyBills(nextBills);
       onBalanceChange?.(data.balance_paise, data.pass_status);
       setNowMs(Date.now());
     } catch (err) {
@@ -424,8 +428,8 @@ export function DayScholarDashboard({
             {pass.pass_code && (
               <PassCodeBadge
                 code={pass.pass_code}
-                label="Pass Number (if QR won't scan)"
-                hint="Rotates immediately when you tap Rotate QR."
+                label="One-Time 4-Digit Code"
+                hint="Auto-changes after every scan or Rotate QR — never repeats."
                 muted={pass.is_frozen || pass.balance_paise <= 0}
                 className="mt-4"
               />
@@ -924,7 +928,33 @@ export function DayScholarDashboard({
       )}
 
       {activeTab === 'transactions' && (
-        <div className="mt-5">
+        <div className="mt-5 space-y-4">
+          {monthlyBills.length > 0 && (
+            <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-stone-600">
+                  Monthly Canteen Statement ({monthlyBills[0].bill_month})
+                </p>
+                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold capitalize text-emerald-800">
+                  Prepaid · {monthlyBills[0].status}
+                </span>
+              </div>
+              <div className="mt-2.5 grid grid-cols-3 gap-2 text-xs tabular-nums">
+                <div className="rounded-xl border border-stone-100 bg-stone-50 px-3 py-2">
+                  <p className="text-[10px] text-stone-500">Scans</p>
+                  <p className="font-bold text-stone-900">{monthlyBills[0].meals_attended_count}</p>
+                </div>
+                <div className="rounded-xl border border-stone-100 bg-stone-50 px-3 py-2">
+                  <p className="text-[10px] text-stone-500">Spent</p>
+                  <p className="font-bold text-rose-700">{formatRupeesFromPaise(monthlyBills[0].canteen_spend_paise)}</p>
+                </div>
+                <div className="rounded-xl border border-stone-100 bg-stone-50 px-3 py-2">
+                  <p className="text-[10px] text-stone-500">Top-Ups</p>
+                  <p className="font-bold text-emerald-700">{formatRupeesFromPaise(monthlyBills[0].topups_paise)}</p>
+                </div>
+              </div>
+            </div>
+          )}
           {pass.transactions.length === 0 ? (
             <div className="rounded-2xl border border-stone-200 bg-white p-10 text-center">
               <History className="mx-auto h-9 w-9 text-stone-400" aria-hidden="true" />

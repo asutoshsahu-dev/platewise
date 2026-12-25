@@ -73,6 +73,13 @@ from ..services.ledger import (
     InvalidStateError,
     NotFoundError,
 )
+from ..services.billing import (
+    MONTH_RE,
+    auto_finalize_past_month_bills,
+    current_ist_month,
+    serialize_bill,
+    sync_all_monthly_bills,
+)
 from ..services.pdf_reports import ReportType, generate_manager_report_pdf
 from ..services.polls import auto_finalize_expired_polls
 
@@ -623,6 +630,9 @@ def verify_checkin(
         guest_pass_id=res.guest_pass_id,
         checked_in_at=res.checked_in_at,
         opted_out_at=res.opted_out_at,
+        attendance_marked=bool(res.attendance_marked),
+        bill_updated=bool(res.bill_updated),
+        monthly_bill_payable_paise=res.monthly_bill_payable_paise,
     )
 
 
@@ -923,3 +933,70 @@ def export_manager_report_pdf_route(
             "Cache-Control": "no-store",
         },
     )
+
+
+def _bills_payload(bill_month: str, pairs: list[tuple[object, User]]) -> dict[str, object]:
+    bills = [serialize_bill(b, u) for b, u in pairs]
+    return {
+        "month": bill_month,
+        "bills": bills,
+        "summary": {
+            "total_accounts": len(bills),
+            "hostel_students": sum(1 for b in bills if b["role"] == "student"),
+            "day_scholars": sum(1 for b in bills if b["role"] == "day_scholar"),
+            "total_attended": sum(int(b["meals_attended_count"]) for b in bills if b["role"] == "student"),
+            "total_skipped": sum(int(b["meals_skipped_count"]) for b in bills if b["role"] == "student"),
+            "total_missed": sum(int(b["meals_missed_count"]) for b in bills if b["role"] == "student"),
+            "total_payable_paise": sum(int(b["net_payable_paise"]) for b in bills),
+            "total_payable_rupees": format_paise_rupees(sum(int(b["net_payable_paise"]) for b in bills)),
+            "total_canteen_spend_paise": sum(int(b["canteen_spend_paise"]) for b in bills),
+            "total_canteen_spend_rupees": format_paise_rupees(sum(int(b["canteen_spend_paise"]) for b in bills)),
+            "finalized_count": sum(1 for b in bills if b["status"] == "finalized"),
+        },
+    }
+
+
+@router.get("/monthly-bills")
+def list_monthly_bills_route(
+    month: str | None = Query(default=None),
+    _manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> dict[str, object]:
+    """Auto-sync and list live monthly mess & canteen bills for all students (Manager only)."""
+    effective_now = ensure_utc(now_utc)
+    auto_finalize_past_month_bills(db, now_utc=effective_now)
+    target_month = (month or current_ist_month(effective_now)).strip()
+    if not MONTH_RE.match(target_month):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Month must be in YYYY-MM format.",
+        )
+    pairs = sync_all_monthly_bills(db, target_month, effective_now, force_finalize=False)
+    return _bills_payload(target_month, pairs)
+
+
+@router.post("/monthly-bills/generate")
+def generate_monthly_bills_route(
+    month: str | None = Query(default=None),
+    finalize: bool = Query(default=False),
+    _manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> dict[str, object]:
+    """Idempotently recalculate (and optionally finalize) monthly bills for YYYY-MM."""
+    effective_now = ensure_utc(now_utc)
+    cur_m = current_ist_month(effective_now)
+    target_month = (month or cur_m).strip()
+    if not MONTH_RE.match(target_month):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Month must be in YYYY-MM format.",
+        )
+    pairs = sync_all_monthly_bills(
+        db,
+        target_month,
+        effective_now,
+        force_finalize=bool(finalize),
+    )
+    return _bills_payload(target_month, pairs)

@@ -32,15 +32,22 @@ const REPORT_TYPES = [
   },
 ];
 
-export function ExportPdfModal({ token, onClose, defaultReportType = 'meals_polls', deanOnly = false }) {
+export function ExportPdfModal({
+  token,
+  onClose,
+  defaultReportType = 'meals_polls',
+  deanOnly = false,
+  initialFromDate = null,
+  initialToDate = null,
+}) {
   const { showToast } = useToast();
   const visibleReportTypes = deanOnly
     ? REPORT_TYPES.filter((r) => r.value === 'executive_summary')
     : REPORT_TYPES;
   const today = getIstDateStr(0);
   const [reportType, setReportType] = useState(deanOnly ? 'executive_summary' : defaultReportType);
-  const [fromDate, setFromDate] = useState(addDaysToDateStr(today, -14));
-  const [toDate, setToDate] = useState(today);
+  const [fromDate, setFromDate] = useState(initialFromDate || addDaysToDateStr(today, -14));
+  const [toDate, setToDate] = useState(initialToDate || today);
   const [error, setError] = useState('');
   const [exporting, setExporting] = useState(false);
 

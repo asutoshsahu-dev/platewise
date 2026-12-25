@@ -187,7 +187,9 @@ export function StudentMyQrView({ token, user }) {
 
             <div
               className={`rounded-xl bg-white p-2 shadow-xs transition-opacity duration-200 ${
-                selected.is_ended ? 'opacity-50 grayscale' : ''
+                selected.is_ended || selected.has_checked_in || selected.pass_code_used
+                  ? 'opacity-50 grayscale'
+                  : ''
               }`}
             >
               <QRCodeSVG
@@ -203,9 +205,17 @@ export function StudentMyQrView({ token, user }) {
             {selected.pass_code && (
               <PassCodeBadge
                 code={selected.pass_code}
-                label="Pass Number (if QR won't scan)"
-                hint="Share this code or your Student ID if the scanner can't read the QR."
-                muted={selected.is_ended}
+                label={
+                  selected.has_checked_in || selected.pass_code_used
+                    ? '4-Digit Code (Used — Retired)'
+                    : '4-Digit Pass Code (One-Time Use)'
+                }
+                hint={
+                  selected.has_checked_in || selected.pass_code_used
+                    ? 'Attendance already marked. This code cannot be reused.'
+                    : 'Give this unique 4-digit code if the scanner cannot read your QR.'
+                }
+                muted={selected.is_ended || selected.has_checked_in || selected.pass_code_used}
                 className="mt-4"
               />
             )}
@@ -216,20 +226,24 @@ export function StudentMyQrView({ token, user }) {
             </p>
             <p
               className={`mt-1 text-center text-sm font-medium ${
-                selected.is_ended
-                  ? 'text-stone-400'
-                  : selected.status === 'skipped' || selected.active_transfer_code
-                    ? 'text-rose-700'
-                    : 'text-emerald-700'
+                selected.has_checked_in
+                  ? 'text-emerald-700'
+                  : selected.is_ended
+                    ? 'text-stone-400'
+                    : selected.status === 'skipped' || selected.active_transfer_code
+                      ? 'text-rose-700'
+                      : 'text-emerald-700'
               }`}
             >
-              {selected.is_ended
-                ? 'Expired — serving window ended.'
-                : selected.active_transfer_code
-                  ? `Transferred to ${selected.active_transfer_to_name || 'a friend'} — original QR blocked.`
-                  : selected.status === 'skipped'
-                    ? 'Opted out — counter scan blocked.'
-                    : 'Confirmed eating — ready to scan.'}
+              {selected.has_checked_in
+                ? 'Already eaten — attendance recorded & bill updated.'
+                : selected.is_ended
+                  ? 'Expired — serving window ended.'
+                  : selected.active_transfer_code
+                    ? `Transferred to ${selected.active_transfer_to_name || 'a friend'} — original QR blocked.`
+                    : selected.status === 'skipped'
+                      ? 'Opted out — counter scan blocked.'
+                      : 'Confirmed eating — ready to scan.'}
             </p>
           </div>
         </section>

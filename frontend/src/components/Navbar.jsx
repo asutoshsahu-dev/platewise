@@ -41,7 +41,7 @@ export function Navbar({
         {/* Desktop Context Breadcrumb */}
         <div className="hidden min-w-0 items-center gap-2 text-sm lg:flex">
           <span className="font-medium text-stone-500">
-            {isDean ? 'Executive View' : isManager ? 'Kitchen Console' : isDayScholar ? 'Canteen Pass' : 'Student Mess'}
+            {isDean ? 'Institutional' : isManager ? 'Kitchen Console' : isDayScholar ? 'Canteen Pass' : 'Student Mess'}
           </span>
           <span className="text-stone-300" aria-hidden="true">
             /
@@ -93,6 +93,7 @@ export function Navbar({
           <NotificationBell
             unreadCount={notifications?.unread_count ?? 0}
             items={notifications?.items ?? []}
+            userRole={user.role}
             onMarkRead={onMarkNotifRead}
             onMarkAllRead={onMarkAllNotifRead}
             onClearAll={onClearAllNotif}

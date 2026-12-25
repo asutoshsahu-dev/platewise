@@ -12,6 +12,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..auth import decode_typed_token, verify_meal_pass_code
+from .billing import current_ist_month, sync_user_monthly_bill
+from .pass_codes import (
+    deactivate_pass_code,
+    lookup_pass_code,
+    normalize_four_digit_code,
+)
 from ..database import ensure_utc
 from ..models import (
     CreditLedger,
@@ -55,6 +61,9 @@ class CheckinResult:
     guest_pass_id: int | None = None
     checked_in_at: datetime | None = None
     opted_out_at: datetime | None = None
+    attendance_marked: bool = False
+    bill_updated: bool = False
+    monthly_bill_payable_paise: int | None = None
 
 
 @dataclass(frozen=True)
@@ -106,6 +115,14 @@ def _verify_guest_pass_scan(
 
     guest_pass.status = "used"
     guest_pass.used_at = effective_now
+    deactivate_pass_code(
+        db,
+        code=guest_pass.pass_code,
+        pass_kind="guest_pass",
+        ref_id=guest_pass.id,
+        mark_used=True,
+        now_utc=effective_now,
+    )
     checkin = MealCheckin(
         meal_id=meal_id,
         user_id=None,
@@ -114,7 +131,19 @@ def _verify_guest_pass_scan(
         checked_in_at=effective_now,
     )
     db.add(checkin)
+    host_user = db.get(User, guest_pass.host_user_id)
+    payable_paise: int | None = None
     try:
+        db.flush()
+        if host_user is not None and host_user.role == "student":
+            bill = sync_user_monthly_bill(
+                db,
+                host_user,
+                current_ist_month(effective_now),
+                effective_now,
+                commit=False,
+            )
+            payable_paise = int(bill.net_payable_paise)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -134,11 +163,15 @@ def _verify_guest_pass_scan(
     return CheckinResult(
         outcome="VERIFIED",
         allowed=True,
-        message=f"Guest pass verified for {guest_pass.guest_name}.",
+        message=f"Guest pass verified for {guest_pass.guest_name}. Attendance & bill updated.",
         checkin_type="guest",
         subject_name=guest_pass.guest_name,
+        subject_student_id=guest_pass.pass_code,
         guest_pass_id=guest_pass.id,
         checked_in_at=effective_now,
+        attendance_marked=True,
+        bill_updated=payable_paise is not None,
+        monthly_bill_payable_paise=payable_paise,
     )
 
 
@@ -212,6 +245,37 @@ def _verify_transfer_scan(
 
     transfer.status = "used"
     transfer.used_at = effective_now
+    deactivate_pass_code(
+        db,
+        code=transfer.transfer_code,
+        pass_kind="meal_transfer",
+        ref_id=transfer.id,
+        mark_used=True,
+        now_utc=effective_now,
+    )
+    deactivate_pass_code(
+        db,
+        pass_kind="meal_pass",
+        user_id=transfer.from_user_id,
+        meal_id=meal_id,
+        mark_used=True,
+        now_utc=effective_now,
+    )
+    sender_pref = db.execute(
+        select(MealPreference).where(
+            MealPreference.meal_id == meal_id,
+            MealPreference.user_id == transfer.from_user_id,
+        )
+    ).scalar_one_or_none()
+    if sender_pref is None:
+        db.add(
+            MealPreference(
+                user_id=transfer.from_user_id,
+                meal_id=meal_id,
+                status="eating",
+                updated_at=effective_now,
+            )
+        )
     checkin = MealCheckin(
         meal_id=meal_id,
         user_id=None,
@@ -221,7 +285,18 @@ def _verify_transfer_scan(
         checked_in_at=effective_now,
     )
     db.add(checkin)
+    payable_paise: int | None = None
     try:
+        db.flush()
+        if sender.role == "student":
+            bill = sync_user_monthly_bill(
+                db,
+                sender,
+                current_ist_month(effective_now),
+                effective_now,
+                commit=False,
+            )
+            payable_paise = int(bill.net_payable_paise)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -241,12 +316,15 @@ def _verify_transfer_scan(
     return CheckinResult(
         outcome="VERIFIED",
         allowed=True,
-        message=f"Transferred meal verified for {display_name}.",
+        message=f"Transferred meal verified for {display_name}. Attendance & bill updated.",
         checkin_type="transfer",
         subject_name=display_name,
         subject_student_id=recipient.student_id if recipient else None,
         user_id=transfer.to_user_id,
         checked_in_at=effective_now,
+        attendance_marked=True,
+        bill_updated=payable_paise is not None,
+        monthly_bill_payable_paise=payable_paise,
     )
 
 
@@ -268,14 +346,44 @@ def verify_checkin_qr(
         raise NotFoundError("Meal not found.")
 
     normalized = re.sub(r"\s+", "", payload_str).upper()
-
-    if normalized.startswith("GP-"):
-        return _verify_guest_pass_scan(db, meal_id, payload_str.strip(), effective_now)
-    if normalized.startswith("MT-"):
-        return _verify_transfer_scan(db, meal_id, normalized, effective_now)
+    four_digit = normalize_four_digit_code(payload_str)
 
     token_user_id: int | None = None
-    if normalized.startswith("PM"):
+    if four_digit is not None:
+        code_row = lookup_pass_code(db, four_digit)
+        if code_row is None:
+            raise InvalidQRError("INVALID_QR: 4-digit pass code not found.")
+        if code_row.pass_kind in ("canteen_pass", "canteen_share"):
+            raise InvalidQRError(
+                "INVALID_QR: This is a Day Scholar Canteen code — switch scanner to Canteen Pass mode."
+            )
+        if code_row.pass_kind == "guest_pass":
+            return _verify_guest_pass_scan(db, meal_id, four_digit, effective_now)
+        if code_row.pass_kind == "meal_transfer":
+            return _verify_transfer_scan(db, meal_id, four_digit, effective_now)
+        if code_row.meal_id is not None and int(code_row.meal_id) != meal_id:
+            raise InvalidQRError("INVALID_QR: Pass code belongs to a different meal.")
+        if not code_row.is_active or code_row.used_at is not None:
+            at_str = format_ist_time(ensure_utc(code_row.used_at)) if code_row.used_at else "earlier"
+            subject = db.get(User, code_row.user_id) if code_row.user_id else None
+            return CheckinResult(
+                outcome="DUPLICATE_SCAN",
+                allowed=False,
+                message=f"Already eaten / scanned at {at_str} — 4-digit code cannot be reused.",
+                checkin_type="student",
+                subject_name=subject.name if subject else None,
+                subject_student_id=subject.student_id if subject else None,
+                user_id=code_row.user_id,
+                checked_in_at=ensure_utc(code_row.used_at) if code_row.used_at else None,
+            )
+        token_user_id = int(code_row.user_id) if code_row.user_id is not None else None
+        if token_user_id is None:
+            raise InvalidQRError("INVALID_QR: Pass code is missing student reference.")
+    elif normalized.startswith("GP-"):
+        return _verify_guest_pass_scan(db, meal_id, payload_str.strip(), effective_now)
+    elif normalized.startswith("MT-"):
+        return _verify_transfer_scan(db, meal_id, normalized, effective_now)
+    elif normalized.startswith("PM"):
         verified_uid = verify_meal_pass_code(normalized, meal_id)
         if verified_uid is None:
             raise InvalidQRError(
@@ -298,7 +406,7 @@ def verify_checkin_qr(
         ).scalar_one_or_none()
         if matched_user is None:
             raise InvalidQRError(
-                "INVALID_QR: Code not recognized. Scan the QR or enter PM- pass code, GP-, MT-, or Student ID."
+                "INVALID_QR: Code not recognized. Scan the QR or enter the 4-digit pass code or Student ID."
             )
         token_user_id = matched_user.id
 
@@ -375,6 +483,24 @@ def verify_checkin_qr(
             opted_out_at=ensure_utc(outgoing_transfer.created_at),
         )
 
+    # Auto-mark explicit eating attendance on scan so Prep Board & Monthly Bill stay synced.
+    if pref is None:
+        db.add(
+            MealPreference(
+                user_id=token_user_id,
+                meal_id=meal_id,
+                status="eating",
+                updated_at=effective_now,
+            )
+        )
+    deactivate_pass_code(
+        db,
+        pass_kind="meal_pass",
+        user_id=token_user_id,
+        meal_id=meal_id,
+        mark_used=True,
+        now_utc=effective_now,
+    )
     checkin = MealCheckin(
         meal_id=meal_id,
         user_id=token_user_id,
@@ -383,7 +509,17 @@ def verify_checkin_qr(
         checked_in_at=effective_now,
     )
     db.add(checkin)
+    payable_paise: int | None = None
     try:
+        db.flush()
+        bill = sync_user_monthly_bill(
+            db,
+            user,
+            current_ist_month(effective_now),
+            effective_now,
+            commit=False,
+        )
+        payable_paise = int(bill.net_payable_paise)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -407,12 +543,15 @@ def verify_checkin_qr(
     return CheckinResult(
         outcome="VERIFIED",
         allowed=True,
-        message=f"Check-in verified for {user.name}.",
+        message=f"Check-in verified for {user.name}. Attendance & bill updated.",
         checkin_type="student",
         subject_name=user.name,
         subject_student_id=user.student_id,
         user_id=token_user_id,
         checked_in_at=effective_now,
+        attendance_marked=True,
+        bill_updated=True,
+        monthly_bill_payable_paise=payable_paise,
     )
 
 
@@ -468,6 +607,14 @@ def allow_emergency_walkin(
             actor_label=format_actor_label(user),
             created_at=effective_now,
         )
+        deactivate_pass_code(
+            db,
+            pass_kind="meal_pass",
+            user_id=user_id,
+            meal_id=meal_id,
+            mark_used=True,
+            now_utc=effective_now,
+        )
         checkin = MealCheckin(
             meal_id=meal_id,
             user_id=user_id,
@@ -478,6 +625,13 @@ def allow_emergency_walkin(
         db.add(checkin)
         try:
             db.flush()
+            sync_user_monthly_bill(
+                db,
+                user,
+                current_ist_month(effective_now),
+                effective_now,
+                commit=False,
+            )
             new_balance = get_user_balance_paise(db, user_id)
             db.commit()
         except IntegrityError:

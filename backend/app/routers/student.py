@@ -8,7 +8,15 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..auth import create_meal_pass_code, create_meal_qr_token, require_student
+from ..auth import create_meal_qr_token, require_student
+from ..services.billing import (
+    auto_finalize_past_month_bills,
+    current_ist_month,
+    serialize_bill,
+    sync_user_monthly_bill,
+)
+from ..services.pass_codes import get_or_issue_meal_pass_code, issue_unique_pass_code
+from ..models import MonthlyBill
 from ..database import ensure_utc, get_db, get_utc_now
 from ..models import (
     CreditLedger,
@@ -100,16 +108,14 @@ def list_upcoming_meals(
     )
     pref_by_meal = {pref.meal_id: pref for pref in pref_rows}
 
-    checked_meal_ids = set(
-        db.execute(
-            select(MealCheckin.meal_id).where(
-                MealCheckin.user_id == current_user.id,
-                MealCheckin.meal_id.in_(meal_ids),
-            )
+    checked_rows = db.execute(
+        select(MealCheckin.meal_id, MealCheckin.checked_in_at).where(
+            MealCheckin.user_id == current_user.id,
+            MealCheckin.meal_id.in_(meal_ids),
         )
-        .scalars()
-        .all()
-    )
+    ).all()
+    checked_at_by_meal = {int(mid): ensure_utc(ts) for mid, ts in checked_rows}
+    checked_meal_ids = set(checked_at_by_meal.keys())
     nudged_meal_ids = set(
         db.execute(
             select(MealConfirmationNudge.meal_id).where(
@@ -146,6 +152,13 @@ def list_upcoming_meals(
         is_locked = not (effective_now < cutoff)
         pref = pref_by_meal.get(meal.id)
         tr = transfer_by_meal.get(meal.id)
+        pass_code_str, pass_code_used = get_or_issue_meal_pass_code(
+            db,
+            user_id=current_user.id,
+            meal_id=meal.id,
+            now_utc=effective_now,
+            commit_if_created=False,
+        )
         result.append(
             UpcomingMealOut(
                 id=meal.id,
@@ -167,6 +180,7 @@ def list_upcoming_meals(
                 seconds_until_cutoff=seconds_left,
                 is_locked=is_locked,
                 has_checked_in=meal.id in checked_meal_ids,
+                checked_in_at=checked_at_by_meal.get(meal.id),
                 is_ended=effective_now >= ends_at,
                 has_explicit_response=pref is not None,
                 pending_nudge=(pref is None and not is_locked and meal.id in nudged_meal_ids),
@@ -175,9 +189,11 @@ def list_upcoming_meals(
                 active_transfer_to_name=recipient_names.get(tr.to_user_id) if tr is not None else None,
                 active_transfer_status=tr.status if tr is not None else None,
                 qr_token=create_meal_qr_token(current_user.id, meal.id, now_utc=effective_now),
-                pass_code=create_meal_pass_code(current_user.id, meal.id),
+                pass_code=pass_code_str,
+                pass_code_used=bool(pass_code_used or meal.id in checked_meal_ids),
             )
         )
+    db.commit()
     return result
 
 
@@ -422,16 +438,24 @@ def issue_guest_passes_range(
                     if payload.quantity > 1
                     else payload.guest_name
                 )
+                code_row = issue_unique_pass_code(
+                    db,
+                    pass_kind="guest_pass",
+                    user_id=current_user.id,
+                    meal_id=meal.id,
+                    now_utc=effective_now,
+                )
                 gp = GuestPass(
                     host_user_id=current_user.id,
                     meal_id=meal.id,
                     guest_name=label,
-                    pass_code=f"GP-{secrets.token_urlsafe(18)}",
+                    pass_code=code_row.code,
                     status="active",
                     created_at=effective_now,
                 )
                 db.add(gp)
                 db.flush()
+                code_row.ref_id = gp.id
                 append_credit_ledger(
                     db,
                     user_id=current_user.id,
@@ -505,3 +529,30 @@ def cancel_guest_pass_route(
         balance_paise=res.balance_paise,
         balance_rupees=format_paise_rupees(res.balance_paise),
     )
+
+
+@router.get("/wallet/monthly-bills")
+def get_my_monthly_bills(
+    current_user: User = Depends(require_student),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> dict[str, object]:
+    """Auto-sync current month bill and finalize past month bills for the authenticated student."""
+    effective_now = ensure_utc(now_utc)
+    auto_finalize_past_month_bills(db, now_utc=effective_now)
+    cur_m = current_ist_month(effective_now)
+    sync_user_monthly_bill(db, current_user, cur_m, effective_now, commit=True)
+    rows = (
+        db.execute(
+            select(MonthlyBill)
+            .where(MonthlyBill.user_id == current_user.id)
+            .order_by(MonthlyBill.bill_month.desc())
+            .limit(12)
+        )
+        .scalars()
+        .all()
+    )
+    return {
+        "current_month": cur_m,
+        "bills": [serialize_bill(b, current_user) for b in rows],
+    }

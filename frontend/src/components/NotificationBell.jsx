@@ -5,10 +5,12 @@ import {
   CheckCheck,
   CheckCircle2,
   ChefHat,
+  ClipboardCheck,
   Clock,
   CreditCard,
   HeartPulse,
   QrCode,
+  ShieldAlert,
   Trash2,
   Utensils,
   Vote,
@@ -51,6 +53,39 @@ function getNotifMeta(item) {
       iconWrap: 'bg-stone-100 text-stone-500 ring-1 ring-inset ring-stone-200',
       chipLabel: 'Cutoff passed',
       chipCls: 'bg-stone-100 text-stone-600 border-stone-200',
+    };
+  }
+
+  if (t === 'dean_urgent_grievance' || t === 'dean_overdue_grievance') {
+    return {
+      tone: 'rose',
+      urgent: true,
+      icon: AlertTriangle,
+      iconWrap: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200',
+      chipLabel: t === 'dean_overdue_grievance' ? 'Overdue' : 'Urgent',
+      chipCls: 'bg-rose-50 text-rose-700 border-rose-200',
+    };
+  }
+
+  if (t === 'dean_kitchen_hygiene' || t === 'dean_food_safety') {
+    return {
+      tone: 'amber',
+      urgent: true,
+      icon: t === 'dean_food_safety' ? ShieldAlert : ClipboardCheck,
+      iconWrap: 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200',
+      chipLabel: t === 'dean_food_safety' ? 'Food Safety' : 'Hygiene',
+      chipCls: 'bg-amber-50 text-amber-800 border-amber-200',
+    };
+  }
+
+  if (t === 'dean_institutional_update') {
+    return {
+      tone: 'emerald',
+      urgent: false,
+      icon: CheckCircle2,
+      iconWrap: 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200',
+      chipLabel: 'Update',
+      chipCls: 'bg-emerald-50 text-emerald-800 border-emerald-200',
     };
   }
 
@@ -184,6 +219,7 @@ function getNotifMeta(item) {
 export function NotificationBell({
   unreadCount,
   items,
+  userRole = null,
   onMarkRead,
   onMarkAllRead,
   onClearAll,
@@ -202,6 +238,7 @@ export function NotificationBell({
 
   useEffect(() => {
     setNowMs(Date.now());
+    if (!open) setConfirmClear(false);
   }, [open, items]);
 
   useEffect(() => {
@@ -243,6 +280,11 @@ export function NotificationBell({
 
   const handleItemClick = (item) => {
     if (!item.is_read) onMarkRead?.(item.id);
+    if (userRole === 'dean') {
+      onNavigate?.('executive');
+      setOpen(false);
+      return;
+    }
     if (item.notif_type === 'meal_confirmation_nudge' || item.notif_type === 'cutoff_reminder_30m') {
       onNavigate?.('meals');
     } else if (

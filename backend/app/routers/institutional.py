@@ -12,12 +12,19 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..auth import require_hostel_or_manager, require_manager, require_manager_or_dean, require_student
+from ..auth import (
+    require_dean,
+    require_hostel_or_manager,
+    require_manager,
+    require_manager_or_dean,
+    require_student,
+)
 from ..database import ensure_utc, get_db, get_utc_now
 from ..models import HygieneLog, Ingredient, InventoryTransaction, Meal, MealRating, User
 from ..menu_presets import REGULAR_WEEKLY_MENU
 from ..schedules import ist_today
 from ..services.audit import record_audit_log
+from ..services.notifications import get_or_create_dean_notification_prefs, notify_role
 from ..services.institutional import (
     CROSS_CONTAMINATION_NOTE,
     ExecutiveRange,
@@ -106,6 +113,16 @@ class HygieneLogCreateRequest(BaseModel):
     storage_temp_c: float | None = Field(default=None, ge=-30, le=100)
     prep_completed_at: str | None = Field(default=None, max_length=40)
     notes: str | None = Field(default=None, max_length=1000)
+
+
+class DeanNotificationPrefsUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    urgent_grievances: bool | None = None
+    overdue_grievances: bool | None = None
+    kitchen_hygiene: bool | None = None
+    food_safety: bool | None = None
+    institutional_updates: bool | None = None
 
 
 def _ing_dict(ing: Ingredient, today_d: date) -> dict[str, object]:
@@ -513,6 +530,42 @@ def create_hygiene_log_route(
         summary=f"Logged {entry.shift} hygiene inspection ({entry.log_date.isoformat()}) — {log_status}.",
         now_utc=effective_now,
     )
+    if log_status == "attention_needed":
+        safety_failed = not (
+            payload.storage_temp_ok and payload.water_tested and payload.allergen_checked
+        )
+        notify_role(
+            db,
+            role="dean",
+            notif_type="dean_kitchen_hygiene",
+            title=f"Kitchen Hygiene Alert ({entry.shift.title()} Shift)",
+            message=(
+                f"Inspection on {entry.log_date.isoformat()} flagged hygiene items needing attention."
+            ),
+            related_id=entry.id,
+            now_utc=effective_now,
+            pref_key="kitchen_hygiene",
+        )
+        if safety_failed:
+            failed_labels: list[str] = []
+            if not payload.storage_temp_ok:
+                failed_labels.append("storage temperature")
+            if not payload.water_tested:
+                failed_labels.append("water test")
+            if not payload.allergen_checked:
+                failed_labels.append("allergen check")
+            notify_role(
+                db,
+                role="dean",
+                notif_type="dean_food_safety",
+                title=f"Food Safety Alert ({entry.shift.title()} Shift)",
+                message=(
+                    f"Flagged on {entry.log_date.isoformat()}: {', '.join(failed_labels)}."
+                ),
+                related_id=entry.id,
+                now_utc=effective_now,
+                pref_key="food_safety",
+            )
     db.commit()
     db.refresh(entry)
     return {
@@ -550,23 +603,84 @@ def get_allergen_matrix(
 # --- Dean / Principal Executive Overview & Audit Logs ---
 
 
-@router.get("/executive/overview")
-def get_executive_overview_route(
-    range: ExecutiveRange = Query(default="monthly"),
-    _viewer: User = Depends(require_manager_or_dean),
+@router.get("/executive/notification-preferences")
+def get_dean_notification_prefs_route(
+    dean: User = Depends(require_dean),
     db: Session = Depends(get_db),
     now_utc: datetime = Depends(get_utc_now),
 ) -> dict[str, object]:
-    return get_executive_overview(db, range_key=range, now_utc=ensure_utc(now_utc))
+    prefs = get_or_create_dean_notification_prefs(db, dean.id, now_utc=ensure_utc(now_utc))
+    return {
+        "urgent_grievances": bool(prefs.urgent_grievances),
+        "overdue_grievances": bool(prefs.overdue_grievances),
+        "kitchen_hygiene": bool(prefs.kitchen_hygiene),
+        "food_safety": bool(prefs.food_safety),
+        "institutional_updates": bool(prefs.institutional_updates),
+        "updated_at": ensure_utc(prefs.updated_at).isoformat(),
+    }
+
+
+@router.patch("/executive/notification-preferences")
+def update_dean_notification_prefs_route(
+    payload: DeanNotificationPrefsUpdateRequest,
+    dean: User = Depends(require_dean),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> dict[str, object]:
+    effective_now = ensure_utc(now_utc)
+    prefs = get_or_create_dean_notification_prefs(db, dean.id, now_utc=effective_now)
+    provided = payload.model_fields_set
+    for field in (
+        "urgent_grievances",
+        "overdue_grievances",
+        "kitchen_hygiene",
+        "food_safety",
+        "institutional_updates",
+    ):
+        if field in provided and getattr(payload, field) is not None:
+            setattr(prefs, field, bool(getattr(payload, field)))
+    prefs.updated_at = effective_now
+    db.commit()
+    db.refresh(prefs)
+    return {
+        "urgent_grievances": bool(prefs.urgent_grievances),
+        "overdue_grievances": bool(prefs.overdue_grievances),
+        "kitchen_hygiene": bool(prefs.kitchen_hygiene),
+        "food_safety": bool(prefs.food_safety),
+        "institutional_updates": bool(prefs.institutional_updates),
+        "updated_at": ensure_utc(prefs.updated_at).isoformat(),
+    }
+
+
+@router.get("/executive/overview")
+def get_executive_overview_route(
+    range: ExecutiveRange = Query(default="monthly"),
+    from_date: date | None = Query(default=None),
+    to_date: date | None = Query(default=None),
+    viewer: User = Depends(require_manager_or_dean),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> dict[str, object]:
+    try:
+        return get_executive_overview(
+            db,
+            range_key=range,
+            from_date=from_date,
+            to_date=to_date,
+            now_utc=ensure_utc(now_utc),
+            redact_comments=(viewer.role == "dean"),
+        )
+    except InvalidStateError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
 
 
 @router.get("/executive/audit-logs")
 def get_executive_audit_logs_route(
     limit: int = Query(default=40, ge=1, le=100),
-    _viewer: User = Depends(require_manager_or_dean),
+    viewer: User = Depends(require_manager_or_dean),
     db: Session = Depends(get_db),
 ) -> list[dict[str, object]]:
-    return list_audit_logs(db, limit=limit)
+    return list_audit_logs(db, limit=limit, redact_pii=(viewer.role == "dean"))
 
 
 @router.get("/manager/audit-logs")

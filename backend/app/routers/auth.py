@@ -110,14 +110,21 @@ def update_my_profile(
     provided = payload.model_fields_set
     # Hostel Student & Day Scholar identity fields (name, hostel_block, room_no) are read-only
     # and can only be updated by the Mess Manager / Admin.
-    if current_user.role in ("manager", "dean"):
+    if current_user.role == "dean":
         if "name" in provided and payload.name is not None:
             current_user.name = payload.name
-        if current_user.role == "manager":
-            if "hostel_block" in provided:
-                current_user.hostel_block = payload.hostel_block
-            if "room_no" in provided:
-                current_user.room_no = payload.room_no
+        if "phone" in provided:
+            current_user.phone = payload.phone
+        db.commit()
+        db.refresh(current_user)
+        return UserOut.model_validate(current_user)
+    if current_user.role == "manager":
+        if "name" in provided and payload.name is not None:
+            current_user.name = payload.name
+        if "hostel_block" in provided:
+            current_user.hostel_block = payload.hostel_block
+        if "room_no" in provided:
+            current_user.room_no = payload.room_no
     else:
         if "phone" in provided:
             current_user.phone = payload.phone

@@ -39,7 +39,7 @@ flowchart LR
     U["Desktop & Mobile Browsers (HTTPS)"] --> V["Vercel Services (platewisemess.vercel.app)"]
     V -->|"SPA Routes"| FE["React 19 + Vite + Tailwind CSS v4"]
     V -->|"/api/* & /health (sin1)"| BE["FastAPI REST API (10 Routers, 15 Services)"]
-    BE --> DB[("Neon PostgreSQL (27 Tables, ACID Locks)")]
+    BE --> DB[("Neon PostgreSQL (30 Tables, ACID Locks)")]
     BE --> PDF["Built-in Zero-Dependency PDF 1.4 Exporter"]
     FE -.->|"External Escalation Link"| FSCW["FS&CW Odisha Portal (food.odisha.gov.in)"]
     FE -.->|"Click-to-Share Text"| WA["WhatsApp / SMS / Phone Dialer"]
@@ -273,15 +273,15 @@ Built with a **zero-dependency pure-Python PDF 1.4 writer** (`GET /api/manager/r
 
 ---
 
-## 9. Database Schema (27 Tables) & Performance Architecture
+## 9. Database Schema (30 Tables) & Performance Architecture
 
 ### Database Tables (`backend/app/models.py`)
 | Domain | Tables |
 | :--- | :--- |
-| **Accounts & Settings** | `users`, `escalation_settings`, `admin_audit_logs` *(append-only)* |
+| **Accounts & Settings** | `users`, `escalation_settings`, `dean_notification_preferences`, `admin_audit_logs` *(append-only)* |
 | **Menus & Attendance** | `meals`, `meal_preferences`, `meal_checkins`, `meal_confirmation_nudges` |
-| **Wallets & Ledgers** *(immutable)* | `credit_ledger` *(append-only)*, `wallet_topups`, `canteen_transactions` *(append-only)* |
-| **Passes & Food Rescue** | `guest_passes`, `meal_transfers`, `canteen_shared_passes`, `surplus_alerts`, `waste_logs` |
+| **Wallets & Ledgers** *(immutable)* | `credit_ledger` *(append-only)*, `wallet_topups`, `canteen_transactions` *(append-only)*, `monthly_bills` *(auto-updated)* |
+| **Passes & Food Rescue** | `guest_passes`, `meal_transfers`, `canteen_shared_passes`, `issued_pass_codes` *(unique 4-digit)*, `surplus_alerts`, `waste_logs` |
 | **Polls & Custom Meals** | `meal_polls`, `meal_poll_options`, `meal_poll_votes`, `special_requests` |
 | **Accountability & Alerts** | `complaints`, `complaint_escalation_logs`, `missed_meal_care_requests`, `notifications` |
 | **Quality, Inventory & Safety (v1.1)** | `meal_ratings`, `ingredients`, `inventory_transactions`, `hygiene_logs` |

@@ -962,3 +962,87 @@ class HygieneLog(Base):
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
+
+
+class DeanNotificationPreference(Base):
+    """Per-user server-side alert preferences for Dean / Principal accounts."""
+
+    __tablename__ = "dean_notification_preferences"
+
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    urgent_grievances: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    overdue_grievances: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    kitchen_hygiene: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    food_safety: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    institutional_updates: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
+
+
+class IssuedPassCode(Base):
+    """Tracks unique, non-repeatable 4-digit numeric pass codes across active passes."""
+
+    __tablename__ = "issued_pass_codes"
+    __table_args__ = (
+        CheckConstraint(
+            "pass_kind IN ('meal_pass', 'guest_pass', 'meal_transfer', 'canteen_pass', 'canteen_share')",
+            name="ck_issued_pass_codes_kind",
+        ),
+        Index("ix_issued_pass_codes_code_created", "code", "created_at"),
+        Index("ix_issued_pass_codes_lookup", "pass_kind", "user_id", "meal_id", "is_active"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    code: Mapped[str] = mapped_column(String(4), nullable=False, index=True)
+    # Holds the 4-digit code while active and becomes NULL when used/revoked/rotated,
+    # guaranteeing strict DB-level uniqueness among all active passes on both SQLite & PostgreSQL.
+    active_code: Mapped[str | None] = mapped_column(String(4), unique=True, nullable=True)
+    pass_kind: Mapped[str] = mapped_column(String(24), nullable=False)
+    user_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    meal_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("meals.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    ref_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, index=True)
+    used_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
+
+
+class MonthlyBill(Base):
+    """Auto-updated monthly mess & canteen statement per student (finalized at month-end)."""
+
+    __tablename__ = "monthly_bills"
+    __table_args__ = (
+        UniqueConstraint("user_id", "bill_month", name="uq_monthly_bills_user_month"),
+        CheckConstraint("role_snapshot IN ('student', 'day_scholar')", name="ck_monthly_bills_role"),
+        CheckConstraint("status IN ('accruing', 'finalized')", name="ck_monthly_bills_status"),
+        Index("ix_monthly_bills_month_status", "bill_month", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    bill_month: Mapped[str] = mapped_column(String(7), nullable=False, index=True)
+    role_snapshot: Mapped[str] = mapped_column(String(20), nullable=False)
+    meals_scheduled_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    meals_attended_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    meals_skipped_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    meals_missed_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    gross_meal_charge_paise: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    attended_meal_value_paise: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    skip_credits_paise: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    guest_passes_paise: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    special_requests_paise: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    walkin_penalties_paise: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    compensation_credits_paise: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    topups_paise: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    canteen_spend_paise: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    net_payable_paise: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    closing_balance_paise: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="accruing")
+    finalized_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)

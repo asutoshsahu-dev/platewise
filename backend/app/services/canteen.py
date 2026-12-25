@@ -12,11 +12,18 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..auth import (
-    create_canteen_pass_code,
     create_canteen_qr_token,
     decode_typed_token,
     parse_canteen_pass_code,
     verify_canteen_pass_code_tag,
+)
+from .billing import current_ist_month, sync_user_monthly_bill
+from .pass_codes import (
+    deactivate_pass_code,
+    get_or_issue_canteen_pass_code,
+    issue_unique_pass_code,
+    lookup_pass_code,
+    normalize_four_digit_code,
 )
 from ..database import ensure_utc
 from ..models import CanteenSharedPass, CanteenTransaction, User
@@ -54,6 +61,8 @@ class CanteenRedeemView:
     owner: User
     shared_pass: CanteenSharedPass | None
     message: str
+    code_rotated: bool = False
+    bill_updated: bool = False
 
 
 def compute_pass_status(balance_paise: int, is_frozen: bool) -> str:
@@ -119,7 +128,7 @@ def get_canteen_pass_view(
     txs = _load_transactions_with_codes(db, user.id)
     pass_status = compute_pass_status(user.canteen_balance_paise, bool(user.canteen_frozen))
     qr_token = create_canteen_qr_token(user, now_utc=effective_now)
-    pass_code = create_canteen_pass_code(user)
+    pass_code = get_or_issue_canteen_pass_code(db, user=user, now_utc=effective_now)
     return CanteenPassView(
         user=user,
         pass_status=pass_status,
@@ -198,7 +207,20 @@ def rotate_canteen_qr(
         user = acquire_user_write_lock(db, user_id)
         if user.role != "day_scholar":
             raise ForbiddenError("Day Scholar access required.")
-        user.canteen_qr_version = int(user.canteen_qr_version or 1) + 1
+        old_qv = int(user.canteen_qr_version or 1)
+        deactivate_pass_code(
+            db,
+            pass_kind="canteen_pass",
+            user_id=user.id,
+            ref_id=old_qv,
+            mark_used=False,
+            now_utc=effective_now,
+        )
+        user.canteen_qr_version = old_qv + 1
+        db.flush()
+        get_or_issue_canteen_pass_code(
+            db, user=user, now_utc=effective_now, commit_if_created=False
+        )
         db.commit()
     except Exception:
         db.rollback()
@@ -232,7 +254,13 @@ def create_shared_canteen_pass(
             )
 
         _expire_stale_shares(db, owner.id, effective_now)
-        share_code = f"CS-{secrets.token_hex(12).upper()}"
+        code_row = issue_unique_pass_code(
+            db,
+            pass_kind="canteen_share",
+            user_id=owner.id,
+            now_utc=effective_now,
+        )
+        share_code = code_row.code
         sp = CanteenSharedPass(
             owner_user_id=owner.id,
             share_code=share_code,
@@ -245,6 +273,8 @@ def create_shared_canteen_pass(
             created_at=effective_now,
         )
         db.add(sp)
+        db.flush()
+        code_row.ref_id = sp.id
         db.commit()
         db.refresh(sp)
         return sp
@@ -288,6 +318,14 @@ def revoke_shared_canteen_pass(
 
         sp.status = "revoked"
         sp.revoked_at = effective_now
+        deactivate_pass_code(
+            db,
+            code=sp.share_code,
+            pass_kind="canteen_share",
+            ref_id=sp.id,
+            mark_used=False,
+            now_utc=effective_now,
+        )
         db.commit()
         db.refresh(sp)
         return sp
@@ -312,13 +350,41 @@ def redeem_canteen_qr(
     effective_now = ensure_utc(now_utc or datetime.now(timezone.utc))
 
     normalized = re.sub(r"\s+", "", cleaned).upper()
+    four_digit = normalize_four_digit_code(cleaned)
+    if four_digit is not None:
+        code_row = lookup_pass_code(db, four_digit)
+        if code_row is None:
+            raise InvalidCanteenQRError("INVALID_QR: 4-digit canteen code not found.")
+        if code_row.pass_kind in ("meal_pass", "guest_pass", "meal_transfer"):
+            raise InvalidCanteenQRError(
+                "This is a Hostel Mess code — switch scanner to Hostel QR mode."
+            )
+        if code_row.pass_kind == "canteen_share":
+            return _redeem_shared_pass(db, manager_id, four_digit, amount_paise, note, effective_now)
+        if not code_row.is_active or code_row.used_at is not None or code_row.user_id is None:
+            raise InvalidCanteenQRError(
+                "INVALID_QR: This 4-digit code was already used or rotated — ask the student for their new code."
+            )
+        try:
+            owner = acquire_user_write_lock(db, int(code_row.user_id))
+            if owner.role != "day_scholar":
+                raise InvalidCanteenQRError("INVALID_QR: Account is not a Day Scholar.")
+            if code_row.ref_id is not None and int(owner.canteen_qr_version or 1) != int(code_row.ref_id):
+                raise InvalidCanteenQRError(
+                    "INVALID_QR: This 4-digit code has already been rotated and replaced."
+                )
+            return _charge_owner_canteen(db, manager_id, owner, amount_paise, note, effective_now)
+        except Exception:
+            db.rollback()
+            raise
+
     if normalized.startswith("CS-"):
         return _redeem_shared_pass(db, manager_id, normalized, amount_paise, note, effective_now)
     if normalized.startswith("CP"):
         return _redeem_owner_pass_code(db, manager_id, normalized, amount_paise, note, effective_now)
     if normalized.startswith("DS-") or normalized.startswith("HS-"):
         raise InvalidCanteenQRError(
-            "For security, enter the student's rotating CP-... pass code shown below their QR (or a CS-... share code)."
+            "For security, enter the student's one-time 4-digit code shown below their QR."
         )
     return _redeem_owner_jwt(db, manager_id, cleaned, amount_paise, note, effective_now)
 
@@ -371,6 +437,14 @@ def _redeem_shared_pass(
         if sp.single_use or sp.spent_paise >= sp.max_amount_paise:
             sp.status = "used"
             sp.used_at = effective_now
+            deactivate_pass_code(
+                db,
+                code=sp.share_code,
+                pass_kind="canteen_share",
+                ref_id=sp.id,
+                mark_used=True,
+                now_utc=effective_now,
+            )
 
         manager = db.get(User, manager_id)
         label = sp.recipient_label or "shared user"
@@ -409,6 +483,13 @@ def _redeem_shared_pass(
                 related_id=tx.id,
                 now_utc=effective_now,
             )
+        sync_user_monthly_bill(
+            db,
+            owner,
+            current_ist_month(effective_now),
+            effective_now,
+            commit=False,
+        )
         db.commit()
         db.refresh(tx)
         db.refresh(sp)
@@ -417,6 +498,8 @@ def _redeem_shared_pass(
             owner=owner,
             shared_pass=sp,
             message=f"Charged ₹{amount_paise // 100}.{amount_paise % 100:02d} via shared pass ({label}).",
+            code_rotated=False,
+            bill_updated=True,
         )
     except Exception:
         db.rollback()
@@ -474,13 +557,38 @@ def _charge_owner_canteen(
             related_id=tx.id,
             now_utc=effective_now,
         )
+    # Mark the used 4-digit code non-repeatable and auto-rotate to a fresh unique code immediately.
+    old_qv = int(owner.canteen_qr_version or 1)
+    deactivate_pass_code(
+        db,
+        pass_kind="canteen_pass",
+        user_id=owner.id,
+        ref_id=old_qv,
+        mark_used=True,
+        now_utc=effective_now,
+    )
+    owner.canteen_qr_version = old_qv + 1
+    db.flush()
+    get_or_issue_canteen_pass_code(
+        db, user=owner, now_utc=effective_now, commit_if_created=False
+    )
+    sync_user_monthly_bill(
+        db,
+        owner,
+        current_ist_month(effective_now),
+        effective_now,
+        commit=False,
+    )
+
     db.commit()
     db.refresh(tx)
     return CanteenRedeemView(
         tx=tx,
         owner=owner,
         shared_pass=None,
-        message=f"Charged ₹{amount_paise // 100}.{amount_paise % 100:02d} to {owner.name}.",
+        message=f"Charged ₹{amount_paise // 100}.{amount_paise % 100:02d} to {owner.name}. Old code retired.",
+        code_rotated=True,
+        bill_updated=True,
     )
 
 

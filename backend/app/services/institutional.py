@@ -33,7 +33,7 @@ from .audit import record_audit_log
 from .forecast import forecast_upcoming_meals
 from .ledger import ForbiddenError, InvalidStateError, NotFoundError, format_actor_label
 
-ExecutiveRange = Literal["daily", "weekly", "monthly"]
+ExecutiveRange = Literal["daily", "weekly", "monthly", "custom"]
 
 # Common allergens mapped conservatively by ingredient keywords on menu text.
 _ALLERGEN_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -150,15 +150,24 @@ def submit_meal_rating(
     return entry
 
 
-def get_ratings_summary(db: Session, *, days: int = 30, now_utc: datetime | None = None) -> dict[str, object]:
+def get_ratings_summary(
+    db: Session,
+    *,
+    days: int = 30,
+    from_date: date | None = None,
+    to_date: date | None = None,
+    now_utc: datetime | None = None,
+) -> dict[str, object]:
     """Return strictly anonymous aggregated meal rating insights (zero student identities)."""
     effective_now = ensure_utc(now_utc or datetime.now(timezone.utc))
-    cutoff_date = ist_today(effective_now) - timedelta(days=days)
+    today = ist_today(effective_now)
+    start_d = from_date if from_date is not None else today - timedelta(days=days)
+    end_d = to_date if to_date is not None else today
 
     rows = db.execute(
         select(MealRating, Meal)
         .join(Meal, Meal.id == MealRating.meal_id)
-        .where(Meal.meal_date >= cutoff_date)
+        .where(Meal.meal_date >= start_d, Meal.meal_date <= end_d)
         .order_by(Meal.meal_date.asc(), MealRating.id.asc())
     ).all()
 
@@ -426,14 +435,35 @@ def get_procurement_suggestions(
 
 
 def get_executive_overview(
-    db: Session, *, range_key: ExecutiveRange = "monthly", now_utc: datetime | None = None
+    db: Session,
+    *,
+    range_key: ExecutiveRange = "monthly",
+    from_date: date | None = None,
+    to_date: date | None = None,
+    now_utc: datetime | None = None,
+    redact_comments: bool = False,
 ) -> dict[str, object]:
     """Read-only institutional summary strictly excluding student PII and medical notes."""
     effective_now = ensure_utc(now_utc or datetime.now(timezone.utc))
     today = ist_today(effective_now)
-    days = 1 if range_key == "daily" else 7 if range_key == "weekly" else 30
-    from_date = today - timedelta(days=days - 1)
-    start_utc = datetime.combine(from_date, datetime.min.time(), tzinfo=IST).astimezone(timezone.utc)
+    if range_key == "custom":
+        if from_date is None or to_date is None:
+            raise InvalidStateError("Both from_date and to_date are required for a custom range.")
+        if from_date > to_date:
+            raise InvalidStateError("from_date must be on or before to_date.")
+        if (to_date - from_date).days > 366:
+            raise InvalidStateError("Custom date range cannot exceed 366 days.")
+        start_d = from_date
+        end_d = to_date
+        days = (end_d - start_d).days + 1
+    else:
+        days = 1 if range_key == "daily" else 7 if range_key == "weekly" else 30
+        start_d = today - timedelta(days=days - 1)
+        end_d = today
+    start_utc = datetime.combine(start_d, datetime.min.time(), tzinfo=IST).astimezone(timezone.utc)
+    end_utc = datetime.combine(end_d + timedelta(days=1), datetime.min.time(), tzinfo=IST).astimezone(
+        timezone.utc
+    )
 
     # Counts by role
     role_rows = db.execute(select(User.role, func.count(User.id)).group_by(User.role)).all()
@@ -444,7 +474,9 @@ def get_executive_overview(
     # Meals inside period
     meal_rows = (
         db.execute(
-            select(Meal).where(Meal.meal_date >= from_date, Meal.meal_date <= today).order_by(Meal.meal_date.asc())
+            select(Meal)
+            .where(Meal.meal_date >= start_d, Meal.meal_date <= end_d)
+            .order_by(Meal.meal_date.asc())
         )
         .scalars()
         .all()
@@ -484,7 +516,7 @@ def get_executive_overview(
     waste_rows = db.execute(
         select(Meal.meal_date, WasteLog.cooked_kg, WasteLog.leftover_kg)
         .join(Meal, Meal.id == WasteLog.meal_id)
-        .where(Meal.meal_date >= from_date, Meal.meal_date <= today)
+        .where(Meal.meal_date >= start_d, Meal.meal_date <= end_d)
         .order_by(Meal.meal_date.asc())
     ).all()
     total_cooked = round(sum(float(w[1]) for w in waste_rows), 2)
@@ -511,7 +543,11 @@ def get_executive_overview(
     ]
 
     # Real meal ratings (zero fake numbers!)
-    ratings_agg = get_ratings_summary(db, days=days, now_utc=effective_now)
+    ratings_agg = get_ratings_summary(
+        db, days=days, from_date=start_d, to_date=end_d, now_utc=effective_now
+    )
+    if redact_comments:
+        ratings_agg = {**ratings_agg, "recent_comments": []}
 
     # Grievances (counts only — zero titles/names/medical notes!)
     active_grievances = int(
@@ -538,7 +574,7 @@ def get_executive_overview(
     # Donations
     donation_rows = db.execute(
         select(SurplusAlert.status, func.count(SurplusAlert.id), func.coalesce(func.sum(SurplusAlert.available_plates), 0))
-        .where(SurplusAlert.created_at >= start_utc)
+        .where(SurplusAlert.created_at >= start_utc, SurplusAlert.created_at < end_utc)
         .group_by(SurplusAlert.status)
     ).all()
     donation_alerts_total = sum(int(c) for _, c, _ in donation_rows)
@@ -562,7 +598,7 @@ def get_executive_overview(
     )
     hygiene_rows = db.execute(
         select(HygieneLog.status, func.count(HygieneLog.id))
-        .where(HygieneLog.log_date >= from_date)
+        .where(HygieneLog.log_date >= start_d, HygieneLog.log_date <= end_d)
         .group_by(HygieneLog.status)
     ).all()
     hygiene_total = sum(int(c) for _, c in hygiene_rows)
@@ -570,13 +606,25 @@ def get_executive_overview(
 
     # Student engagement (anonymized totals only)
     poll_votes_cnt = int(
-        db.execute(select(func.count(MealPollVote.id)).where(MealPollVote.created_at >= start_utc)).scalar_one()
+        db.execute(
+            select(func.count(MealPollVote.id)).where(
+                MealPollVote.created_at >= start_utc, MealPollVote.created_at < end_utc
+            )
+        ).scalar_one()
     )
     transfers_cnt = int(
-        db.execute(select(func.count(MealTransfer.id)).where(MealTransfer.created_at >= start_utc)).scalar_one()
+        db.execute(
+            select(func.count(MealTransfer.id)).where(
+                MealTransfer.created_at >= start_utc, MealTransfer.created_at < end_utc
+            )
+        ).scalar_one()
     )
     complaints_filed_cnt = int(
-        db.execute(select(func.count(Complaint.id)).where(Complaint.created_at >= start_utc)).scalar_one()
+        db.execute(
+            select(func.count(Complaint.id)).where(
+                Complaint.created_at >= start_utc, Complaint.created_at < end_utc
+            )
+        ).scalar_one()
     )
 
     # Hostel block comparison (aggregated by block label — safe for single-mess campuses)
@@ -612,19 +660,22 @@ def get_executive_overview(
                 block_stats[blk]["checkins"] = int(block_stats[blk]["checkins"]) + 1
 
     for uid, _ in db.execute(
-        select(Complaint.student_id, Complaint.id).where(Complaint.created_at >= start_utc)
+        select(Complaint.student_id, Complaint.id).where(
+            Complaint.created_at >= start_utc, Complaint.created_at < end_utc
+        )
     ).all():
         blk = block_of_user.get(int(uid))
         if blk:
             block_stats[blk]["complaints"] = int(block_stats[blk]["complaints"]) + 1
 
-    for uid, rt in db.execute(
-        select(MealRating.user_id, MealRating.rating).where(MealRating.created_at >= start_utc)
-    ).all():
-        blk = block_of_user.get(int(uid))
-        if blk:
-            block_stats[blk]["rating_sum"] = int(block_stats[blk]["rating_sum"]) + int(rt)
-            block_stats[blk]["rating_cnt"] = int(block_stats[blk]["rating_cnt"]) + 1
+    if meal_ids:
+        for uid, rt in db.execute(
+            select(MealRating.user_id, MealRating.rating).where(MealRating.meal_id.in_(meal_ids))
+        ).all():
+            blk = block_of_user.get(int(uid))
+            if blk:
+                block_stats[blk]["rating_sum"] = int(block_stats[blk]["rating_sum"]) + int(rt)
+                block_stats[blk]["rating_cnt"] = int(block_stats[blk]["rating_cnt"]) + 1
 
     block_comparison = [
         {
@@ -642,8 +693,9 @@ def get_executive_overview(
 
     return {
         "range": range_key,
-        "from_date": from_date.isoformat(),
-        "to_date": today.isoformat(),
+        "from_date": start_d.isoformat(),
+        "to_date": end_d.isoformat(),
+        "period_days": days,
         "is_privacy_filtered": True,
         "kpis": {
             "hostel_students": hostel_students,
@@ -690,7 +742,18 @@ def get_executive_overview(
     }
 
 
-def list_audit_logs(db: Session, *, limit: int = 50) -> list[dict[str, object]]:
+def _redact_audit_summary(action: str, target_type: str, target_id: str | None, summary: str) -> str:
+    """Strip student names, emails, or account identifiers for Dean audit log views."""
+    if target_type in ("user", "wallet_topup"):
+        label = action.replace("_", " ").capitalize()
+        ref = f" #{target_id}" if target_id else ""
+        return f"{label} ({target_type.replace('_', ' ')}{ref}) — personal identifier redacted."
+    return summary
+
+
+def list_audit_logs(
+    db: Session, *, limit: int = 50, redact_pii: bool = False
+) -> list[dict[str, object]]:
     rows = (
         db.execute(
             select(AdminAuditLog)
@@ -707,7 +770,11 @@ def list_audit_logs(db: Session, *, limit: int = 50) -> list[dict[str, object]]:
             "action": r.action,
             "target_type": r.target_type,
             "target_id": r.target_id,
-            "summary": r.summary,
+            "summary": (
+                _redact_audit_summary(r.action, r.target_type, r.target_id, r.summary)
+                if redact_pii
+                else r.summary
+            ),
             "created_at": ensure_utc(r.created_at).isoformat(),
         }
         for r in rows

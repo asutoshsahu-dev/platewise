@@ -4,7 +4,7 @@ import { useToast } from '../context/ToastContext';
 
 export function PassCodeBadge({
   code,
-  label = 'Pass Number (if QR won\'t scan)',
+  label = "4-Digit Pass Code (if QR won't scan)",
   hint = '',
   compact = false,
   muted = false,
@@ -14,6 +14,7 @@ export function PassCodeBadge({
   const [copied, setCopied] = useState(false);
 
   if (!code) return null;
+  const isFourDigit = /^\d{4}$/.test(String(code).trim());
 
   const handleCopy = async () => {
     try {
@@ -41,7 +42,13 @@ export function PassCodeBadge({
               {label}
             </p>
           )}
-          <p className="truncate font-mono text-xs font-bold tracking-wider">{code}</p>
+          <p
+            className={`truncate font-mono font-extrabold ${
+              isFourDigit ? 'text-lg tracking-[0.28em]' : 'text-xs tracking-wider'
+            }`}
+          >
+            {code}
+          </p>
         </div>
         <button
           type="button"
@@ -70,9 +77,11 @@ export function PassCodeBadge({
       <p className="text-[10px] font-semibold uppercase tracking-wider text-stone-500">{label}</p>
       <div className="mt-1.5 flex items-center justify-center gap-2">
         <span
-          className={`select-all font-mono text-base font-extrabold tracking-widest sm:text-lg ${
-            muted ? 'text-stone-400' : 'text-stone-900'
-          }`}
+          className={`select-all font-mono font-extrabold ${
+            isFourDigit
+              ? 'text-2xl tracking-[0.34em] sm:text-3xl'
+              : 'text-base tracking-widest sm:text-lg'
+          } ${muted ? 'text-stone-400 line-through' : 'text-stone-900'}`}
         >
           {code}
         </span>

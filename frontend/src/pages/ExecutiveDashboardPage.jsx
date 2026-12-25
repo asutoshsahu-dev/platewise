@@ -11,6 +11,7 @@ import {
 import {
   Building2,
   Calculator,
+  CalendarRange,
   ClipboardCheck,
   Compass,
   FileDown,
@@ -27,12 +28,22 @@ import {
   GLASS_NEUTRAL_BTN_CLS,
   GlassSegmented,
   SEMANTIC_GREEN_BTN_CLS,
+  SEMANTIC_GREEN_SUBMIT_CLS,
 } from '../components/GlassControls';
 import { ImpactCalculatorSection } from '../components/ImpactCalculatorSection';
 import { ListCardsSkeleton } from '../components/Skeletons';
 import { WalkthroughModal } from '../components/WalkthroughModal';
-import { useToast } from '../context/ToastContext';
-import { formatRupeesFromPaise, formatTimestamp } from '../format';
+import {
+  DEAN_DASHBOARD_PREFS_EVENT,
+  loadDeanDashboardPrefs,
+  saveDeanDashboardPrefs,
+} from '../deanPrefs';
+import {
+  addDaysToDateStr,
+  formatRupeesFromPaise,
+  formatTimestamp,
+  getIstDateStr,
+} from '../format';
 
 const ExportPdfModal = lazy(() =>
   import('../components/ExportPdfModal').then((m) => ({ default: m.ExportPdfModal })),
@@ -42,6 +53,7 @@ const RANGE_OPTIONS = [
   { value: 'daily', label: 'Daily' },
   { value: 'weekly', label: 'Weekly' },
   { value: 'monthly', label: 'Monthly' },
+  { value: 'custom', label: 'Custom' },
 ];
 
 const VIEW_TABS = [
@@ -51,11 +63,36 @@ const VIEW_TABS = [
   { value: 'audit', label: 'Audit Log', mobileLabel: 'Audit' },
 ];
 
+function validateCustomRange(fromStr, toStr) {
+  if (!fromStr || !toStr) return 'Select both start and end dates.';
+  if (fromStr > toStr) return 'Start date must be on or before end date.';
+  const startMs = new Date(`${fromStr}T00:00:00+05:30`).getTime();
+  const endMs = new Date(`${toStr}T00:00:00+05:30`).getTime();
+  if (Number.isNaN(startMs) || Number.isNaN(endMs)) return 'Enter valid IST dates.';
+  const spanDays = Math.round((endMs - startMs) / 86400000);
+  if (spanDays > 366) return 'Custom range cannot exceed 366 days.';
+  return '';
+}
+
 export function ExecutiveDashboardPage({ token, user, onNavigateTab }) {
-  const { showToast } = useToast();
   const isDean = user?.role === 'dean';
-  const [tab, setTab] = useState('overview');
-  const [range, setRange] = useState('monthly');
+  const todayIst = getIstDateStr(0);
+  const initialPrefs = isDean ? loadDeanDashboardPrefs(user?.id) : null;
+
+  const [tab, setTab] = useState(() =>
+    isDean && initialPrefs?.rememberView ? initialPrefs.lastView : 'overview',
+  );
+  const [range, setRange] = useState(() =>
+    isDean && initialPrefs?.defaultRange ? initialPrefs.defaultRange : 'monthly',
+  );
+  const [customFrom, setCustomFrom] = useState(() => addDaysToDateStr(todayIst, -13));
+  const [customTo, setCustomTo] = useState(() => todayIst);
+  const [appliedCustom, setAppliedCustom] = useState(() => ({
+    fromDate: addDaysToDateStr(todayIst, -13),
+    toDate: todayIst,
+  }));
+  const [customError, setCustomError] = useState('');
+
   const [overview, setOverview] = useState(null);
   const [auditLogs, setAuditLogs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -63,12 +100,64 @@ export function ExecutiveDashboardPage({ token, user, onNavigateTab }) {
   const [showExportPdf, setShowExportPdf] = useState(false);
   const [showWalkthrough, setShowWalkthrough] = useState(false);
 
+  // Sync live when Dean updates or resets Dashboard Preferences in AccountModal.
+  useEffect(() => {
+    if (!isDean) return undefined;
+    const onPrefsUpdated = (event) => {
+      if (event.detail?.userId !== user?.id) return;
+      const nextPrefs = event.detail.prefs;
+      if (!nextPrefs) return;
+      if (event.detail.isReset) {
+        setRange(nextPrefs.defaultRange);
+        setTab('overview');
+        setCustomError('');
+        return;
+      }
+      if (nextPrefs.defaultRange && nextPrefs.defaultRange !== range && range !== 'custom') {
+        setRange(nextPrefs.defaultRange);
+      }
+    };
+    window.addEventListener(DEAN_DASHBOARD_PREFS_EVENT, onPrefsUpdated);
+    return () => window.removeEventListener(DEAN_DASHBOARD_PREFS_EVENT, onPrefsUpdated);
+  }, [isDean, user?.id, range]);
+
+  const handleTabChange = (nextTab) => {
+    setTab(nextTab);
+    if (isDean) {
+      const prefs = loadDeanDashboardPrefs(user?.id);
+      if (prefs.rememberView) {
+        saveDeanDashboardPrefs(user?.id, { lastView: nextTab }, { broadcast: false });
+      }
+    }
+  };
+
+  const handleRangeChange = (nextRange) => {
+    setCustomError('');
+    setRange(nextRange);
+  };
+
+  const handleApplyCustomRange = (event) => {
+    event.preventDefault();
+    const errMsg = validateCustomRange(customFrom, customTo);
+    if (errMsg) {
+      setCustomError(errMsg);
+      return;
+    }
+    setCustomError('');
+    setAppliedCustom({ fromDate: customFrom, toDate: customTo });
+  };
+
   const loadData = useCallback(
     async (signal) => {
+      setLoading(true);
       setError('');
       try {
+        const overviewOpts =
+          range === 'custom'
+            ? { signal, fromDate: appliedCustom.fromDate, toDate: appliedCustom.toDate }
+            : { signal };
         const [ov, logs] = await Promise.all([
-          api.getExecutiveOverview(token, range, { signal }),
+          api.getExecutiveOverview(token, range, overviewOpts),
           api.getExecutiveAuditLogs(token, 40, { signal }).catch(() => []),
         ]);
         if (signal?.aborted) return;
@@ -81,7 +170,7 @@ export function ExecutiveDashboardPage({ token, user, onNavigateTab }) {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [token, range],
+    [token, range, appliedCustom.fromDate, appliedCustom.toDate],
   );
 
   useEffect(() => {
@@ -93,6 +182,9 @@ export function ExecutiveDashboardPage({ token, user, onNavigateTab }) {
   const k = overview?.kpis;
   const eng = overview?.engagement;
   const blocks = overview?.hostel_comparison || [];
+  const pdfFromDate =
+    range === 'custom' ? appliedCustom.fromDate : overview?.from_date || addDaysToDateStr(todayIst, -29);
+  const pdfToDate = range === 'custom' ? appliedCustom.toDate : overview?.to_date || todayIst;
 
   const engagementChart = eng
     ? [
@@ -140,7 +232,7 @@ export function ExecutiveDashboardPage({ token, user, onNavigateTab }) {
             aria-label="Refresh executive dashboard"
             className={`inline-flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
           >
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -152,22 +244,89 @@ export function ExecutiveDashboardPage({ token, user, onNavigateTab }) {
             size="sm"
             nowrap
             value={tab}
-            onChange={setTab}
+            onChange={handleTabChange}
             options={VIEW_TABS}
           />
         </div>
         {tab === 'overview' && (
-          <GlassSegmented
-            ariaLabel="Reporting period"
-            size="sm"
-            value={range}
-            onChange={setRange}
-            options={RANGE_OPTIONS}
-          />
+          <div className="overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <GlassSegmented
+              ariaLabel="Reporting period"
+              size="sm"
+              nowrap
+              value={range}
+              onChange={handleRangeChange}
+              options={RANGE_OPTIONS}
+            />
+          </div>
         )}
       </div>
 
-      <div key={`${tab}-${range}`} className="animate-fade-in-up mt-6">
+      {tab === 'overview' && range === 'custom' && (
+        <form
+          onSubmit={handleApplyCustomRange}
+          className="mt-3 rounded-2xl border border-stone-200 bg-white p-3.5 shadow-xs"
+        >
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="min-w-[140px] flex-1 sm:flex-none">
+              <label htmlFor="exec-from" className="block text-[11px] font-semibold text-stone-600">
+                From Date (IST)
+              </label>
+              <input
+                id="exec-from"
+                type="date"
+                required
+                max={todayIst}
+                value={customFrom}
+                onChange={(e) => {
+                  setCustomFrom(e.target.value);
+                  if (customError) setCustomError('');
+                }}
+                className="mt-1 min-h-[38px] w-full rounded-xl border border-stone-200 bg-white px-3 text-xs tabular-nums text-stone-900"
+              />
+            </div>
+            <div className="min-w-[140px] flex-1 sm:flex-none">
+              <label htmlFor="exec-to" className="block text-[11px] font-semibold text-stone-600">
+                To Date (IST)
+              </label>
+              <input
+                id="exec-to"
+                type="date"
+                required
+                max={todayIst}
+                value={customTo}
+                onChange={(e) => {
+                  setCustomTo(e.target.value);
+                  if (customError) setCustomError('');
+                }}
+                className="mt-1 min-h-[38px] w-full rounded-xl border border-stone-200 bg-white px-3 text-xs tabular-nums text-stone-900"
+              />
+            </div>
+            <button
+              type="submit"
+              className={`inline-flex min-h-[38px] items-center gap-1.5 px-4 text-xs font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
+            >
+              <CalendarRange className="h-3.5 w-3.5" aria-hidden="true" />
+              Apply Range
+            </button>
+          </div>
+          {customError && (
+            <p role="alert" className="mt-2 text-xs font-medium text-rose-700">
+              {customError}
+            </p>
+          )}
+        </form>
+      )}
+
+      {tab === 'overview' && overview?.from_date && overview?.to_date && !loading && !error && (
+        <p className="mt-3 text-[11px] font-medium tabular-nums text-stone-500">
+          Reporting period: <span className="font-semibold text-stone-700">{overview.from_date}</span>{' '}
+          to <span className="font-semibold text-stone-700">{overview.to_date}</span> (IST
+          {overview.period_days ? ` · ${overview.period_days} ${overview.period_days === 1 ? 'day' : 'days'}` : ''})
+        </p>
+      )}
+
+      <div key={`${tab}-${range}-${appliedCustom.fromDate}-${appliedCustom.toDate}`} className="animate-fade-in-up mt-4">
         {tab === 'calculator' ? (
           <ImpactCalculatorSection />
         ) : tab === 'comparison' ? (
@@ -179,7 +338,9 @@ export function ExecutiveDashboardPage({ token, user, onNavigateTab }) {
                 Administrative &amp; Financial Audit Trail
               </h2>
               <p className="mt-0.5 text-xs text-stone-500">
-                Append-only log of account changes, top-up approvals, inventory edits, and hygiene inspections.
+                {isDean
+                  ? 'Append-only log of operational actions — student identifiers are redacted for executive review.'
+                  : 'Append-only log of account changes, top-up approvals, inventory edits, and hygiene inspections.'}
               </p>
             </div>
             {auditLogs.length === 0 ? (
@@ -209,7 +370,15 @@ export function ExecutiveDashboardPage({ token, user, onNavigateTab }) {
           <ListCardsSkeleton count={3} />
         ) : error ? (
           <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center text-sm text-rose-700">
-            {error}
+            <p>{error}</p>
+            <button
+              type="button"
+              onClick={() => loadData()}
+              className={`mt-3 inline-flex min-h-[36px] items-center gap-1.5 px-4 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              Retry
+            </button>
           </div>
         ) : (
           <div className="space-y-6">
@@ -389,7 +558,7 @@ export function ExecutiveDashboardPage({ token, user, onNavigateTab }) {
               </p>
               <button
                 type="button"
-                onClick={() => setTab('calculator')}
+                onClick={() => handleTabChange('calculator')}
                 className={`inline-flex min-h-[32px] items-center gap-1 px-3 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
               >
                 <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
@@ -406,6 +575,8 @@ export function ExecutiveDashboardPage({ token, user, onNavigateTab }) {
             token={token}
             defaultReportType="executive_summary"
             deanOnly={isDean}
+            initialFromDate={pdfFromDate}
+            initialToDate={pdfToDate}
             onClose={() => setShowExportPdf(false)}
           />
         </Suspense>

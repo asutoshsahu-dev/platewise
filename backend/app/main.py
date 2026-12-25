@@ -29,6 +29,7 @@ from .routers import (
     topups,
     welfare,
 )
+from .services.billing import auto_finalize_past_month_bills
 from .services.complaints import auto_escalate_overdue_complaints
 from .services.polls import auto_finalize_expired_polls
 
@@ -43,6 +44,7 @@ async def _background_maintenance_loop() -> None:
                 now_utc = get_db_utc_now(db)
                 auto_finalize_expired_polls(db, now_utc=now_utc)
                 auto_escalate_overdue_complaints(db, now_utc=now_utc)
+                auto_finalize_past_month_bills(db, now_utc=now_utc)
         except Exception:
             logger.exception("Background maintenance loop failed.")
         await asyncio.sleep(30)

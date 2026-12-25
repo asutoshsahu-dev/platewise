@@ -269,6 +269,20 @@ def auto_escalate_overdue_complaints(
                 related_id=complaint.id,
                 now_utc=effective_now,
             )
+            cat_label = complaint.category.replace("_", " ").title()
+            notify_role(
+                db,
+                role="dean",
+                notif_type="dean_overdue_grievance",
+                title=f"7-Day Overdue Grievance (#{complaint.id})",
+                message=(
+                    f"Category: {cat_label} has exceeded the 7-day SLA unresolved. "
+                    "Review aggregate counts in the Executive Dashboard."
+                ),
+                related_id=complaint.id,
+                now_utc=effective_now,
+                pref_key="overdue_grievances",
+            )
             notify_user(
                 db,
                 user_id=complaint.student_id,
@@ -332,6 +346,21 @@ def create_complaint(
             related_id=complaint.id,
             now_utc=effective_now,
         )
+        if severity == "urgent":
+            cat_label = category.replace("_", " ").title()
+            notify_role(
+                db,
+                role="dean",
+                notif_type="dean_urgent_grievance",
+                title=f"Urgent Grievance Logged (#{complaint.id})",
+                message=(
+                    f"Category: {cat_label}. "
+                    "Check anonymized grievance totals in the Executive Dashboard."
+                ),
+                related_id=complaint.id,
+                now_utc=effective_now,
+                pref_key="urgent_grievances",
+            )
         db.commit()
         db.refresh(complaint)
         return _to_view(complaint, student.name, settings.escalation_hours, effective_now)
@@ -484,6 +513,16 @@ def student_resolve_complaint(
                 related_id=complaint.id,
                 now_utc=effective_now,
             )
+            notify_role(
+                db,
+                role="dean",
+                notif_type="dean_institutional_update",
+                title=f"Grievance Resolved (#{complaint.id})",
+                message="A hostel mess grievance was confirmed resolved.",
+                related_id=complaint.id,
+                now_utc=effective_now,
+                pref_key="institutional_updates",
+            )
         elif action == "follow_up":
             if len(cleaned_note) < 3:
                 raise InvalidStateError(
@@ -586,6 +625,20 @@ def escalate_complaint(
             message=detail,
             related_id=complaint.id,
             now_utc=effective_now,
+        )
+        cat_label = complaint.category.replace("_", " ").title()
+        notify_role(
+            db,
+            role="dean",
+            notif_type="dean_urgent_grievance",
+            title=f"Escalated Grievance (#{complaint.id})",
+            message=(
+                f"Category: {cat_label} escalated to {label}. "
+                "Review anonymized SLA totals in the Executive Dashboard."
+            ),
+            related_id=complaint.id,
+            now_utc=effective_now,
+            pref_key="urgent_grievances",
         )
         db.commit()
         db.refresh(complaint)

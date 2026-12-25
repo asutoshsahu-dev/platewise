@@ -288,7 +288,8 @@ def _schema_is_current(target_engine: Engine) -> bool:
                         "'users', 'credit_ledger', 'canteen_transactions', 'meals', "
                         "'surplus_alerts', 'complaints', 'meal_polls', 'meal_poll_options', "
                         "'escalation_settings', 'admin_audit_logs', 'meal_ratings', "
-                        "'ingredients', 'inventory_transactions', 'hygiene_logs')"
+                        "'ingredients', 'inventory_transactions', 'hygiene_logs', "
+                        "'dean_notification_preferences', 'issued_pass_codes', 'monthly_bills')"
                     )
                 ).all()
                 present = {(str(t), str(c)) for t, c in rows}
@@ -301,6 +302,9 @@ def _schema_is_current(target_engine: Engine) -> bool:
                     "ingredients",
                     "inventory_transactions",
                     "hygiene_logs",
+                    "dean_notification_preferences",
+                    "issued_pass_codes",
+                    "monthly_bills",
                 }
                 if not required_tables.issubset(present_tables):
                     return False
@@ -329,6 +333,9 @@ def _schema_is_current(target_engine: Engine) -> bool:
             conn.execute(text("SELECT id FROM ingredients LIMIT 0"))
             conn.execute(text("SELECT id FROM inventory_transactions LIMIT 0"))
             conn.execute(text("SELECT id FROM hygiene_logs LIMIT 0"))
+            conn.execute(text("SELECT user_id FROM dean_notification_preferences LIMIT 0"))
+            conn.execute(text("SELECT active_code FROM issued_pass_codes LIMIT 0"))
+            conn.execute(text("SELECT bill_month FROM monthly_bills LIMIT 0"))
             conn.execute(
                 text(
                     "SELECT auto_apply_winner, applied_to_menu, closed_early, poll_kind, is_flex_slot "

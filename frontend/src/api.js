@@ -279,12 +279,37 @@ export const api = {
       method: 'POST',
       token,
       body: { meal_id: mealId, qr_payload: qrPayload },
+    }).then((res) => {
+      if (res?.allowed) {
+        invalidateCache('api:manager:today-prep');
+        invalidateCache('api:manager:meals:');
+        invalidateCache('api:manager:users:');
+        invalidateCache('api:manager:monthly-bills');
+        invalidateCache('api:meals:');
+        invalidateCache('api:wallet');
+        invalidateCache('prep-board');
+        invalidateCache('managed-users');
+        invalidateCache('wallet-page-bundle');
+        invalidateCache('student-qr-bundle');
+      }
+      return res;
     }),
   emergencyWalkin: (token, mealId, userId) =>
     apiRequest('/api/manager/checkin/emergency-walkin', {
       method: 'POST',
       token,
       body: { meal_id: mealId, user_id: userId },
+    }).then((res) => {
+      invalidateCache('api:manager:today-prep');
+      invalidateCache('api:manager:meals:');
+      invalidateCache('api:manager:users:');
+      invalidateCache('api:manager:monthly-bills');
+      invalidateCache('api:meals:');
+      invalidateCache('api:wallet');
+      invalidateCache('prep-board');
+      invalidateCache('managed-users');
+      invalidateCache('wallet-page-bundle');
+      return res;
     }),
   getForecast: (token, days = 7, opts = {}) =>
     cachedFetch(
@@ -605,8 +630,30 @@ export const api = {
     }),
   getCanteenTransactions: (token) => apiRequest('/api/canteen/transactions', { token }),
   redeemCanteenQr: (token, payload) =>
-    apiRequest('/api/manager/canteen/redeem', { method: 'POST', token, body: payload }),
+    apiRequest('/api/manager/canteen/redeem', { method: 'POST', token, body: payload }).then((res) => {
+      invalidateCache('api:canteen:pass');
+      invalidateCache('api:manager:users:');
+      invalidateCache('api:manager:monthly-bills');
+      invalidateCache('managed-users');
+      invalidateCache('day-scholar-bundle');
+      return res;
+    }),
   getManagerCanteenLedger: (token) => apiRequest('/api/manager/canteen/ledger', { token }),
+  getStudentMonthlyBills: (token, opts = {}) =>
+    apiRequest('/api/wallet/monthly-bills', { token, ...opts }),
+  getCanteenMonthlyBills: (token, opts = {}) =>
+    apiRequest('/api/canteen/monthly-bills', { token, ...opts }),
+  getManagerMonthlyBills: (token, month = null, opts = {}) => {
+    const qs = month ? `?month=${encodeURIComponent(month)}` : '';
+    return apiRequest(`/api/manager/monthly-bills${qs}`, { token, ...opts });
+  },
+  generateManagerMonthlyBills: (token, month = null, finalize = false) => {
+    const params = new URLSearchParams();
+    if (month) params.set('month', month);
+    if (finalize) params.set('finalize', 'true');
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    return apiRequest(`/api/manager/monthly-bills/generate${qs}`, { method: 'POST', token });
+  },
 
   // Manager PDF Report Export
   exportReportPdf: async (token, reportType, fromDate, toDate) => {
@@ -753,8 +800,26 @@ export const api = {
   createHygieneLog: (token, payload) =>
     apiRequest('/api/manager/hygiene', { method: 'POST', token, body: payload }),
   getAllergenMatrix: (token, opts = {}) => apiRequest('/api/menu/allergens', { token, ...opts }),
-  getExecutiveOverview: (token, range = 'monthly', opts = {}) =>
-    apiRequest(`/api/executive/overview?range=${encodeURIComponent(range)}`, { token, ...opts }),
+  getExecutiveOverview: (token, range = 'monthly', opts = {}) => {
+    const params = new URLSearchParams({ range });
+    if (range === 'custom' && opts.fromDate && opts.toDate) {
+      params.set('from_date', opts.fromDate);
+      params.set('to_date', opts.toDate);
+    }
+    return apiRequest(`/api/executive/overview?${params.toString()}`, {
+      token,
+      signal: opts.signal,
+      timeoutMs: opts.timeoutMs,
+    });
+  },
   getExecutiveAuditLogs: (token, limit = 40, opts = {}) =>
     apiRequest(`/api/executive/audit-logs?limit=${encodeURIComponent(limit)}`, { token, ...opts }),
+  getDeanNotificationPrefs: (token, opts = {}) =>
+    apiRequest('/api/executive/notification-preferences', { token, ...opts }),
+  updateDeanNotificationPrefs: (token, payload) =>
+    apiRequest('/api/executive/notification-preferences', {
+      method: 'PATCH',
+      token,
+      body: payload,
+    }),
 };

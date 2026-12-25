@@ -19,6 +19,7 @@ export function ModalShell({
 }) {
   const [closing, setClosing] = useState(false);
   const closeBtnRef = useRef(null);
+  const panelRef = useRef(null);
   const closingRef = useRef(false);
   const timerRef = useRef(null);
   const onCloseRef = useRef(onClose);
@@ -34,6 +35,8 @@ export function ModalShell({
   }, []);
 
   useEffect(() => {
+    const previouslyFocused =
+      typeof document !== 'undefined' ? document.activeElement : null;
     closeBtnRef.current?.focus();
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -42,6 +45,22 @@ export function ModalShell({
       if (event.key === 'Escape') {
         event.stopPropagation();
         requestClose();
+        return;
+      }
+      if (event.key === 'Tab' && panelRef.current) {
+        const focusables = panelRef.current.querySelectorAll(
+          'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -49,6 +68,9 @@ export function ModalShell({
       window.removeEventListener('keydown', onKeyDown);
       document.body.style.overflow = prevOverflow;
       if (timerRef.current) window.clearTimeout(timerRef.current);
+      if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
+        previouslyFocused.focus();
+      }
     };
   }, [requestClose]);
 
@@ -66,6 +88,7 @@ export function ModalShell({
       }}
     >
       <div
+        ref={panelRef}
         className={`w-full ${maxWidth} ${panelClassName} ${
           closing ? 'pw-modal-panel-out' : 'pw-modal-panel-in'
         }`}

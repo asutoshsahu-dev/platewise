@@ -319,6 +319,7 @@ class UpcomingMealOut(MealOut):
     seconds_until_cutoff: int
     is_locked: bool
     has_checked_in: bool = False
+    checked_in_at: datetime | None = None
     is_ended: bool = False
     has_explicit_response: bool = False
     pending_nudge: bool = False
@@ -328,6 +329,7 @@ class UpcomingMealOut(MealOut):
     active_transfer_status: str | None = None
     qr_token: str
     pass_code: str = ""
+    pass_code_used: bool = False
 
 
 class PreferenceRequest(BaseModel):
@@ -512,6 +514,9 @@ class CheckinVerifyResponse(BaseModel):
     guest_pass_id: int | None = None
     checked_in_at: datetime | None = None
     opted_out_at: datetime | None = None
+    attendance_marked: bool = False
+    bill_updated: bool = False
+    monthly_bill_payable_paise: int | None = None
 
 
 class EmergencyWalkinRequest(BaseModel):
@@ -1659,5 +1664,7 @@ class CanteenRedeemOut(BaseModel):
     tx_type: CanteenTxType
     shared_pass_code: str | None = None
     shared_pass_status: SharedPassStatus | None = None
+    code_rotated: bool = False
+    bill_updated: bool = False
     message: str
     created_at: datetime

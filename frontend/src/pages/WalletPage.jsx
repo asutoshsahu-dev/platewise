@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Plus, RefreshCw, Ticket, Wallet as WalletIcon } from 'lucide-react';
+import { Plus, ReceiptText, RefreshCw, Ticket, Wallet as WalletIcon } from 'lucide-react';
 import { api, isAbortError } from '../api';
 import { readCacheData, userCacheKey, writeCache } from '../cache';
 import {
@@ -39,6 +39,8 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
   const [passes, setPasses] = useState(() => initialBundle?.passes ?? []);
   const [meals, setMeals] = useState(() => initialBundle?.meals ?? []);
   const [topups, setTopups] = useState(() => initialBundle?.topups ?? []);
+  const [monthlyBills, setMonthlyBills] = useState(() => initialBundle?.monthlyBills ?? []);
+  const [selectedBillMonth, setSelectedBillMonth] = useState('');
   const [loading, setLoading] = useState(() => initialBundle === undefined);
   const [error, setError] = useState('');
   const [showModal, setShowModal] = useState(false);
@@ -50,23 +52,30 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
   const loadData = useCallback(async (signal) => {
     setError('');
     try {
-      const [walletData, passData, upcomingMeals, topupData] = await Promise.all([
+      const [walletData, passData, upcomingMeals, topupData, billsData] = await Promise.all([
         api.getWallet(token, { signal }),
         api.getGuestPasses(token, { signal }),
         api.getUpcomingMeals(token, { signal }),
         api.getWalletTopups(token, { signal }),
+        api.getStudentMonthlyBills(token, { signal }).catch(() => null),
       ]);
       if (signal?.aborted) return;
+      const billsList = Array.isArray(billsData?.bills) ? billsData.bills : [];
       writeCache(cacheKey, {
         wallet: walletData,
         passes: passData,
         meals: upcomingMeals,
         topups: topupData,
+        monthlyBills: billsList,
       });
       setWallet(walletData);
       setPasses(passData);
       setMeals(upcomingMeals);
       setTopups(topupData);
+      setMonthlyBills(billsList);
+      setSelectedBillMonth((prev) =>
+        prev && billsList.some((b) => b.bill_month === prev) ? prev : billsList[0]?.bill_month || '',
+      );
       onBalanceChange?.(walletData.balance_paise);
     } catch (err) {
       if (isAbortError(err) || signal?.aborted) return;
@@ -277,6 +286,88 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
               </p>
             )}
           </section>
+
+          {monthlyBills.length > 0 && (() => {
+            const activeBill =
+              monthlyBills.find((b) => b.bill_month === selectedBillMonth) || monthlyBills[0];
+            if (!activeBill) return null;
+            return (
+              <section className="mt-6 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="flex items-center gap-2 text-base font-bold text-stone-900">
+                      <ReceiptText className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                      Monthly Mess Bill (Auto-Updated)
+                    </h2>
+                    <p className="mt-0.5 text-xs text-stone-500">
+                      Updates automatically on every meal scan and auto-finalizes at month-end.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <select
+                      aria-label="Select billing month"
+                      value={activeBill.bill_month}
+                      onChange={(e) => setSelectedBillMonth(e.target.value)}
+                      className="min-h-[34px] rounded-full border border-stone-200 bg-stone-50 px-3 text-xs font-semibold tabular-nums text-stone-800"
+                    >
+                      {monthlyBills.map((b) => (
+                        <option key={b.bill_month} value={b.bill_month}>
+                          {b.bill_month}
+                        </option>
+                      ))}
+                    </select>
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold capitalize ${
+                        activeBill.status === 'finalized'
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                          : 'border-amber-200 bg-amber-50 text-amber-800'
+                      }`}
+                    >
+                      {activeBill.status}
+                    </span>
+                  </div>
+                </div>
+                <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  <div className="rounded-xl border border-stone-200 bg-stone-50/70 px-3 py-2.5 text-xs">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-stone-500">Attendance</p>
+                    <p className="mt-0.5 font-bold tabular-nums text-stone-900">
+                      {activeBill.meals_attended_count} ate · {activeBill.meals_skipped_count} skip
+                    </p>
+                    <p className="text-[10px] text-stone-500">{activeBill.meals_missed_count} missed</p>
+                  </div>
+                  <div className="rounded-xl border border-stone-200 bg-stone-50/70 px-3 py-2.5 text-xs">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-stone-500">Base &amp; Extras</p>
+                    <p className="mt-0.5 font-bold tabular-nums text-stone-900">
+                      {formatRupeesFromPaise(activeBill.gross_meal_charge_paise)}
+                    </p>
+                    <p className="text-[10px] tabular-nums text-stone-500">
+                      +{formatRupeesFromPaise(
+                        activeBill.guest_passes_paise +
+                          activeBill.special_requests_paise +
+                          activeBill.walkin_penalties_paise,
+                      )}{' '}
+                      extras
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-stone-200 bg-stone-50/70 px-3 py-2.5 text-xs">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-stone-500">Credits Applied</p>
+                    <p className="mt-0.5 font-bold tabular-nums text-emerald-700">
+                      -{formatRupeesFromPaise(
+                        activeBill.skip_credits_paise + activeBill.compensation_credits_paise,
+                      )}
+                    </p>
+                    <p className="text-[10px] text-stone-500">Skip &amp; refunds</p>
+                  </div>
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-2.5 text-xs">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-800">Net Amount Due</p>
+                    <p className="pw-heading mt-0.5 text-lg font-extrabold tabular-nums text-emerald-900">
+                      {formatRupeesFromPaise(activeBill.net_payable_paise)}
+                    </p>
+                  </div>
+                </div>
+              </section>
+            );
+          })()}
 
           {topups.length > 0 && (
             <section className="mt-6">

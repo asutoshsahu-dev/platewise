@@ -2347,7 +2347,7 @@ def test_no_show_rescue_transfers_surplus_buffer_and_nudge(env: dict[str, object
     )
     assert tr_resp.status_code == 201, tr_resp.text
     tr = tr_resp.json()
-    assert tr["transfer_code"].startswith("MT-")
+    assert tr["transfer_code"].isdigit() and len(tr["transfer_code"]) == 4
     assert tr["status"] == "active"
 
     # Zero credit refund / zero fine on transfer.
@@ -3025,7 +3025,7 @@ def test_sde4_audit_rbac_idor_qr_demo_indexes_and_utc(
         headers=_auth_header(s1_token),
         json={"meal_id": meal["id"], "recipient_email": "s2@platewise.test"},
     ).json()
-    assert len(tr["transfer_code"]) == 27  # "MT-" + 24 hex chars (96-bit entropy)
+    assert tr["transfer_code"].isdigit() and len(tr["transfer_code"]) == 4
     # Cross-student cancel on transfer rejected (403).
     assert client.post(f"/api/transfers/{tr['id']}/cancel", headers=_auth_header(s2_token)).status_code == 403
     # Verify transfer pass succeeds once, second scan returns DUPLICATE_SCAN.
@@ -3237,7 +3237,7 @@ def test_provisioning_day_scholar_canteen_sla_and_pdf_export(env: dict[str, obje
         headers=_auth_header(ds_token),
         json={"max_amount_paise": 10000, "expires_in_minutes": 60, "single_use": True, "recipient_label": "Friend"},
     ).json()
-    assert sp["share_code"].startswith("CS-")
+    assert sp["share_code"].isdigit() and len(sp["share_code"]) == 4
     assert (
         client.post(
             "/api/manager/canteen/redeem",
@@ -3313,7 +3313,9 @@ def test_provisioning_day_scholar_canteen_sla_and_pdf_export(env: dict[str, obje
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         statuses = list(pool.map(lambda _i: _charge(), range(2)))
-    assert sorted(statuses) == [200, 402]
+    # Concurrent double-spend & replay guard: 1 succeeds (200) and auto-rotates the pass,
+    # rejecting the duplicate concurrent scan with 400 (rotated) or 402 (insufficient funds).
+    assert sorted(statuses) in ([200, 400], [200, 402])
     assert client.get("/api/canteen/pass", headers=_auth_header(ds2_token)).json()["balance_paise"] == 2000
 
     # Append-only CanteenTransaction immutability guard.
@@ -3798,15 +3800,16 @@ def test_short_pass_codes_and_manual_fallbacks(env: dict[str, object]) -> None:
         == 200
     )
 
-    # 1. Hostel Student receives short PM- pass_code (and retains JWT qr_token)
+    # 1. Hostel Student receives unique 4-digit numeric pass_code (and retains JWT qr_token)
     upcoming = client.get("/api/meals/upcoming", headers=_auth_header(stu_tok)).json()
     m1_row = next(r for r in upcoming if r["id"] == m1["id"])
     m2_row = next(r for r in upcoming if r["id"] == m2["id"])
-    assert m1_row["pass_code"].startswith("PM-")
-    assert len(m1_row["pass_code"]) <= 16
+    assert m1_row["pass_code"].isdigit() and len(m1_row["pass_code"]) == 4
+    assert m2_row["pass_code"].isdigit() and len(m2_row["pass_code"]) == 4
+    assert m1_row["pass_code"] != m2_row["pass_code"]
     assert m1_row["qr_token"].count(".") == 2
 
-    # Wrong-meal PM- code is rejected; forged PM- code is rejected
+    # Wrong-meal 4-digit code is rejected; nonexistent 4-digit code is rejected
     assert (
         client.post(
             "/api/manager/checkin/verify",
@@ -3824,8 +3827,8 @@ def test_short_pass_codes_and_manual_fallbacks(env: dict[str, object]) -> None:
         == 400
     )
 
-    # Lowercase + space-separated PM- code verifies cleanly and duplicate-blocks on retry
-    messy_pm = m1_row["pass_code"].lower().replace("-", " ")
+    # Space-separated 4-digit code verifies cleanly, auto-marks attendance, and blocks reuse
+    messy_pm = f"{m1_row['pass_code'][:2]} {m1_row['pass_code'][2:]}"
     ok = client.post(
         "/api/manager/checkin/verify",
         headers=_auth_header(mgr_tok),
@@ -3833,6 +3836,8 @@ def test_short_pass_codes_and_manual_fallbacks(env: dict[str, object]) -> None:
     )
     assert ok.status_code == 200, ok.text
     assert ok.json()["outcome"] == "VERIFIED" and ok.json()["allowed"] is True
+    assert ok.json()["attendance_marked"] is True
+    assert ok.json()["bill_updated"] is True
 
     dup = client.post(
         "/api/manager/checkin/verify",
@@ -3866,10 +3871,10 @@ def test_short_pass_codes_and_manual_fallbacks(env: dict[str, object]) -> None:
         == 400
     )
 
-    # 2. Day Scholar Canteen short CP- code works, rotates on Rotate QR, and raw DS- ID is blocked
+    # 2. Day Scholar Canteen 4-digit code works, auto-rotates after every scan, and raw DS- ID is blocked
     cp_view = client.get("/api/canteen/pass", headers=_auth_header(ds_tok)).json()
     old_cp = cp_view["pass_code"]
-    assert old_cp.startswith("CP-") and len(old_cp) <= 16
+    assert old_cp.isdigit() and len(old_cp) == 4
 
     # Raw Student ID MUST NOT allow debiting canteen wallet
     assert (
@@ -3881,24 +3886,41 @@ def test_short_pass_codes_and_manual_fallbacks(env: dict[str, object]) -> None:
         == 400
     )
 
-    # Messy lowercase CP- code charges cleanly
+    # Space-separated 4-digit code charges cleanly, auto-rotates code, and updates bill
     chg = client.post(
         "/api/manager/canteen/redeem",
         headers=_auth_header(mgr_tok),
-        json={"code": old_cp.lower().replace("-", " "), "amount_paise": 5000},
+        json={"code": f"{old_cp[:2]} {old_cp[2:]}", "amount_paise": 5000},
     )
     assert chg.status_code == 200, chg.text
     assert chg.json()["balance_after_paise"] == 15000
+    assert chg.json()["code_rotated"] is True
+    assert chg.json()["bill_updated"] is True
 
-    # Rotating QR invalidates old CP- code immediately and issues a fresh working CP- code
-    rot = client.post("/api/canteen/rotate-qr", headers=_auth_header(ds_tok)).json()
-    new_cp = rot["pass_code"]
-    assert new_cp != old_cp
+    # Old 4-digit code is immediately retired and cannot be reused
     assert (
         client.post(
             "/api/manager/canteen/redeem",
             headers=_auth_header(mgr_tok),
             json={"code": old_cp, "amount_paise": 2000},
+        ).status_code
+        == 400
+    )
+
+    # Student fetches fresh auto-rotated 4-digit code (guaranteed different from old_cp)
+    after_scan_view = client.get("/api/canteen/pass", headers=_auth_header(ds_tok)).json()
+    mid_cp = after_scan_view["pass_code"]
+    assert mid_cp.isdigit() and len(mid_cp) == 4 and mid_cp != old_cp
+
+    # Manual Rotate QR also invalidates mid_cp and issues a fresh working 4-digit code
+    rot = client.post("/api/canteen/rotate-qr", headers=_auth_header(ds_tok)).json()
+    new_cp = rot["pass_code"]
+    assert new_cp.isdigit() and len(new_cp) == 4 and new_cp not in (old_cp, mid_cp)
+    assert (
+        client.post(
+            "/api/manager/canteen/redeem",
+            headers=_auth_header(mgr_tok),
+            json={"code": mid_cp, "amount_paise": 2000},
         ).status_code
         == 400
     )

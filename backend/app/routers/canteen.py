@@ -15,7 +15,13 @@ from sqlalchemy.orm import Session
 
 from ..auth import hash_password, require_day_scholar, require_manager
 from ..database import ensure_utc, get_db, get_utc_now
-from ..models import CanteenSharedPass, CanteenTransaction, CreditLedger, Notification, User
+from ..models import CanteenSharedPass, CanteenTransaction, CreditLedger, MonthlyBill, Notification, User
+from ..services.billing import (
+    auto_finalize_past_month_bills,
+    current_ist_month,
+    serialize_bill,
+    sync_user_monthly_bill,
+)
 from ..schemas import (
     CanteenFreezeRequest,
     CanteenPassOut,
@@ -729,9 +735,37 @@ def redeem_canteen_pass_route(
         tx_type=view.tx.tx_type,
         shared_pass_code=view.shared_pass.share_code if view.shared_pass else None,
         shared_pass_status=view.shared_pass.status if view.shared_pass else None,
+        code_rotated=bool(view.code_rotated),
+        bill_updated=bool(view.bill_updated),
         message=view.message,
         created_at=ensure_utc(view.tx.created_at),
     )
+
+
+@router.get("/canteen/monthly-bills")
+def get_my_canteen_monthly_bills(
+    current_user: User = Depends(require_day_scholar),
+    db: Session = Depends(get_db),
+    now_utc: datetime = Depends(get_utc_now),
+) -> dict[str, object]:
+    effective_now = ensure_utc(now_utc)
+    auto_finalize_past_month_bills(db, now_utc=effective_now)
+    cur_m = current_ist_month(effective_now)
+    sync_user_monthly_bill(db, current_user, cur_m, effective_now, commit=True)
+    rows = (
+        db.execute(
+            select(MonthlyBill)
+            .where(MonthlyBill.user_id == current_user.id)
+            .order_by(MonthlyBill.bill_month.desc())
+            .limit(12)
+        )
+        .scalars()
+        .all()
+    )
+    return {
+        "current_month": cur_m,
+        "bills": [serialize_bill(b, current_user) for b in rows],
+    }
 
 
 @router.get("/manager/canteen/ledger", response_model=list[CanteenTransactionOut])

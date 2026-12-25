@@ -23,6 +23,7 @@ from ..models import (
     User,
 )
 from .notifications import notify_role
+from .pass_codes import deactivate_pass_code, issue_unique_pass_code
 
 
 class LedgerServiceError(Exception):
@@ -434,16 +435,24 @@ def create_guest_pass(
         if balance < meal.guest_price_paise:
             raise InsufficientCreditsError("Insufficient Credits")
 
+        code_row = issue_unique_pass_code(
+            db,
+            pass_kind="guest_pass",
+            user_id=host_user_id,
+            meal_id=meal_id,
+            now_utc=effective_now,
+        )
         guest_pass = GuestPass(
             host_user_id=host_user_id,
             meal_id=meal_id,
             guest_name=cleaned_name,
-            pass_code=f"GP-{secrets.token_urlsafe(18)}",
+            pass_code=code_row.code,
             status="active",
             created_at=effective_now,
         )
         db.add(guest_pass)
         db.flush()
+        code_row.ref_id = guest_pass.id
 
         host_user = db.get(User, host_user_id)
         append_credit_ledger(
@@ -514,6 +523,14 @@ def cancel_guest_pass(
         refund_paise = -debit_entry.delta_paise if debit_entry is not None else meal.guest_price_paise
 
         guest_pass.status = "cancelled"
+        deactivate_pass_code(
+            db,
+            code=guest_pass.pass_code,
+            pass_kind="guest_pass",
+            ref_id=guest_pass.id,
+            mark_used=False,
+            now_utc=effective_now,
+        )
         host_user = db.get(User, host_user_id)
         append_credit_ledger(
             db,

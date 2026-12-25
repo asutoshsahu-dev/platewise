@@ -16,7 +16,7 @@ from ..auth import (
     require_student,
 )
 from ..database import ensure_utc, get_db, get_utc_now
-from ..models import Ingredient, Meal, MealPoll, MealPreference, Notification, User
+from ..models import DeanNotificationPreference, Ingredient, Meal, MealPoll, MealPreference, Notification, User
 from ..menu_presets import get_weekly_routine_payload
 from ..schedules import format_ist_datetime, format_ist_time, get_standard_schedule_reference, ist_today
 from ..schemas import (
@@ -203,11 +203,51 @@ def _emit_due_cutoff_reminders(db: Session, user: User, effective_now: datetime)
 
 
 def _emit_due_inventory_alerts(db: Session, user: User, effective_now: datetime) -> None:
-    """Create idempotent daily low-stock and expiring-ingredient alerts for managers."""
-    if user.role != "manager":
+    """Create idempotent daily low-stock and expiring-ingredient alerts for managers and Deans."""
+    if user.role not in ("manager", "dean"):
         return
     today = ist_today(effective_now)
     soon = today + timedelta(days=3)
+    if user.role == "dean":
+        pref = db.get(DeanNotificationPreference, user.id)
+        if pref is not None and not bool(pref.food_safety):
+            return
+        expiring_count = int(
+            db.execute(
+                select(func.count(Ingredient.id)).where(
+                    Ingredient.expiry_date.is_not(None),
+                    Ingredient.expiry_date <= soon,
+                )
+            ).scalar_one()
+        )
+        if expiring_count <= 0:
+            return
+        day_start = effective_now - timedelta(hours=20)
+        already = db.execute(
+            select(Notification.id).where(
+                Notification.user_id == user.id,
+                Notification.notif_type == "dean_food_safety",
+                Notification.created_at >= day_start,
+            ).limit(1)
+        ).scalar_one_or_none()
+        if already is None:
+            word = "item is" if expiring_count == 1 else "items are"
+            db.add(
+                Notification(
+                    user_id=user.id,
+                    notif_type="dean_food_safety",
+                    title="Food Safety Alert: Expiring Pantry Items",
+                    message=(
+                        f"{expiring_count} pantry {word} expired or expiring within 3 days. "
+                        "Review Kitchen Hygiene & Stock in the Executive Dashboard."
+                    ),
+                    is_read=False,
+                    related_id=None,
+                    created_at=effective_now,
+                )
+            )
+            db.commit()
+        return
     items = (
         db.execute(
             select(Ingredient).where(

@@ -20,6 +20,7 @@ from .ledger import (
     acquire_user_write_lock,
 )
 from .notifications import notify_role, notify_user
+from .pass_codes import deactivate_pass_code, issue_unique_pass_code
 
 ESTIMATED_KG_PER_NO_SHOW = 0.30
 SURPLUS_TARGET_LABELS = {
@@ -158,7 +159,14 @@ def create_meal_transfer(
         if recipient.id == from_user_id:
             raise InvalidStateError("You cannot transfer a meal to yourself.")
 
-        transfer_code = f"MT-{secrets.token_hex(12).upper()}"
+        code_row = issue_unique_pass_code(
+            db,
+            pass_kind="meal_transfer",
+            user_id=from_user_id,
+            meal_id=meal_id,
+            now_utc=effective_now,
+        )
+        transfer_code = code_row.code
         transfer = MealTransfer(
             meal_id=meal_id,
             from_user_id=from_user_id,
@@ -171,6 +179,7 @@ def create_meal_transfer(
         )
         db.add(transfer)
         db.flush()
+        code_row.ref_id = transfer.id
 
         spec = MEAL_SLOT_SPECS.get(meal.meal_type)
         slot_name = spec.display_name if spec else meal.meal_type.title()
@@ -222,6 +231,14 @@ def cancel_meal_transfer(
             raise CutoffExpiredError("Serving window has ended; transfer can no longer be cancelled.")
 
         transfer.status = "cancelled"
+        deactivate_pass_code(
+            db,
+            code=transfer.transfer_code,
+            pass_kind="meal_transfer",
+            ref_id=transfer.id,
+            mark_used=False,
+            now_utc=effective_now,
+        )
         sender = db.get(User, from_user_id)
         sender_name = sender.name if sender else "Your friend"
         notify_user(
@@ -412,6 +429,16 @@ def create_surplus_alert(
         message=f"Dispatched to {SURPLUS_TARGET_LABELS.get(target_group, target_group)}.",
         related_id=alert.id,
         now_utc=effective_now,
+    )
+    notify_role(
+        db,
+        role="dean",
+        notif_type="dean_institutional_update",
+        title=f"Food Donation Alert: {available_plates} {plate_word}",
+        message=f"{slot_name} surplus offered to {SURPLUS_TARGET_LABELS.get(target_group, target_group)}.",
+        related_id=alert.id,
+        now_utc=effective_now,
+        pref_key="institutional_updates",
     )
     db.commit()
     db.refresh(alert)

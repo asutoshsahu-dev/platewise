@@ -18,6 +18,7 @@ import {
 import { api, isAbortError } from '../api';
 import { readCacheData, userCacheKey, writeCache } from '../cache';
 import { Collapsible } from '../components/Collapsible';
+import { ManagerMonthlyBillsPanel } from '../components/ManagerMonthlyBillsPanel';
 
 const ImportCsvModal = lazy(() =>
   import('../components/ImportCsvModal').then((m) => ({ default: m.ImportCsvModal })),
@@ -91,6 +92,7 @@ export function ManagerUsersPage({ token }) {
   const initialUsers = readCacheData(usersKey);
   const [users, setUsers] = useState(() => initialUsers ?? []);
   const [loading, setLoading] = useState(() => initialUsers === undefined);
+  const [section, setSection] = useState('accounts'); // 'accounts' | 'bills'
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [showCsvImport, setShowCsvImport] = useState(false);
   const [roleFilter, setRoleFilter] = useState('all');
@@ -295,36 +297,60 @@ export function ManagerUsersPage({ token }) {
             Accounts &amp; Provisioning
           </h1>
           <p className="mt-1 text-sm text-stone-600">
-            Create, edit details, reset passwords, or delete Hostel Student and Day Scholar accounts.
+            {section === 'bills'
+              ? 'Auto-updated attendance, wallet totals, and month-end bills for every student.'
+              : 'Create, edit details, reset passwords, or delete Hostel Student and Day Scholar accounts.'}
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => loadUsers()}
-            aria-label="Refresh accounts"
-            className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
-          >
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowCsvImport(true)}
-            className={`inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap px-3.5 text-sm font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
-          >
-            <FileSpreadsheet className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-            Import CSV
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowCreateForm((v) => !v)}
-            className={`inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap px-4 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
-          >
-            <UserPlus className="h-4 w-4" aria-hidden="true" />
-            {showCreateForm ? 'Hide Form' : 'Create Account'}
-          </button>
-        </div>
+        {section === 'accounts' && (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => loadUsers()}
+              aria-label="Refresh accounts"
+              className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center ${GLASS_NEUTRAL_BTN_CLS}`}
+            >
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCsvImport(true)}
+              className={`inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap px-3.5 text-sm font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
+            >
+              <FileSpreadsheet className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+              Import CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCreateForm((v) => !v)}
+              className={`inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap px-4 text-sm font-semibold ${SEMANTIC_GREEN_SUBMIT_CLS}`}
+            >
+              <UserPlus className="h-4 w-4" aria-hidden="true" />
+              {showCreateForm ? 'Hide Form' : 'Create Account'}
+            </button>
+          </div>
+        )}
       </div>
+
+      <div className="mt-4">
+        <GlassSegmented
+          ariaLabel="Accounts section"
+          size="sm"
+          value={section}
+          onChange={setSection}
+          options={[
+            { value: 'accounts', label: 'Accounts' },
+            { value: 'bills', label: 'Monthly Bills' },
+          ]}
+        />
+      </div>
+
+      {section === 'bills' ? (
+        <div className="animate-fade-in-up mt-5">
+          <ManagerMonthlyBillsPanel token={token} />
+        </div>
+      ) : (
+      <>
 
       {/* Provisioning Form */}
       {createdCredentials && (
@@ -844,6 +870,8 @@ export function ManagerUsersPage({ token }) {
         </div>
       )}
       </div>
+      </>
+      )}
 
       {showCsvImport && (
         <Suspense fallback={null}>

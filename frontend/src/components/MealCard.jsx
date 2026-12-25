@@ -244,7 +244,12 @@ export function MealCard({
           )}
         </div>
 
-        {servingNow ? (
+        {meal.has_checked_in ? (
+          <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-500/35 bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white">
+            <span className="h-1.5 w-1.5 rounded-full bg-white" aria-hidden="true" />
+            {meal.checked_in_at ? `Ate · ${formatIstTime(meal.checked_in_at)}` : 'Already Ate ✓'}
+          </span>
+        ) : servingNow ? (
           <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 backdrop-blur-sm">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden="true" />
             Serving Now

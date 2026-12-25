@@ -374,7 +374,12 @@ export function CounterScanner({ token, initialMealId }) {
           setIsReconnecting(false);
           playFeedback('ok');
           const balText = `Bal ${formatRupeesFromPaise(res.balance_after_paise)}`;
-          flashOverlay('ok', res.owner_name || 'Approved', res.owner_student_id || '', `Paid · ${balText}`);
+          flashOverlay(
+            'ok',
+            res.owner_name || 'Approved',
+            res.owner_student_id || '',
+            res.code_rotated ? `Paid · ${balText} · Code Retired` : `Paid · ${balText}`,
+          );
           setLastResult({
             outcome: 'VERIFIED',
             subject_name: res.owner_name || 'Day Scholar',
@@ -390,7 +395,10 @@ export function CounterScanner({ token, initialMealId }) {
           setCanteenNote('');
           await loadCanteenLedger();
         } catch (err) {
-          const isNetErr = err?.name === 'TypeError' || /failed to fetch|network/i.test(String(err?.message || ''));
+          const isNetErr =
+            err?.status === 0 ||
+            err?.name === 'TypeError' ||
+            /unable to reach|failed to fetch|network/i.test(String(err?.message || ''));
           if (isNetErr) setIsReconnecting(true);
           playFeedback('err');
           const msg = isNetErr
@@ -424,12 +432,17 @@ export function CounterScanner({ token, initialMealId }) {
         setIsReconnecting(false);
         if (res.outcome === 'VERIFIED') {
           playFeedback('ok');
-          flashOverlay('ok', res.subject_name || 'Approved', res.subject_student_id || '', 'Plate Approved');
+          flashOverlay(
+            'ok',
+            res.subject_name || 'Approved',
+            res.subject_student_id || '',
+            res.bill_updated ? 'Attendance Marked · Bill Updated' : 'Plate Approved',
+          );
           pushRecentScan({
             name: res.subject_name || 'Student',
             studentId: res.subject_student_id || '',
             status: 'ok',
-            label: 'Verified',
+            label: 'Ate ✓',
           });
           void loadSessionCounts(mealIdRef.current);
         } else if (res.outcome === 'DUPLICATE_SCAN') {
@@ -1218,8 +1231,8 @@ export function CounterScanner({ token, initialMealId }) {
               </div>
               <p className="mt-1 text-xs text-stone-500">
                 {scanMode === 'canteen'
-                  ? 'Type the rotating CP- code below the Day Scholar QR, or a CS- share code.'
-                  : 'Type PM- pass number, GP- guest pass, MT- transfer, or Student ID.'}
+                  ? 'Type the 4-digit one-time code below the Day Scholar QR (auto-rotates after payment).'
+                  : 'Type the 4-digit pass code (meal, guest, or transfer) or Student ID.'}
               </p>
               <input
                 ref={manualInputRef}
@@ -1230,8 +1243,8 @@ export function CounterScanner({ token, initialMealId }) {
                 spellCheck={false}
                 value={manualCode}
                 onChange={(e) => setManualCode(e.target.value.toUpperCase())}
-                placeholder={scanMode === 'canteen' ? 'e.g. CP-3-8N2R5X' : 'e.g. PM-4-K7R9M2'}
-                className="mt-3 min-h-[48px] w-full rounded-xl border border-stone-300 bg-stone-50 px-3.5 font-mono text-sm font-semibold uppercase tracking-wider text-stone-900 placeholder:font-sans placeholder:font-normal placeholder:normal-case placeholder:tracking-normal placeholder:text-stone-400 focus:border-emerald-500 focus:bg-white focus:outline-none"
+                placeholder={scanMode === 'canteen' ? 'e.g. 4827' : 'e.g. 4827 or HS-DEMO-01'}
+                className="mt-3 min-h-[48px] w-full rounded-xl border border-stone-300 bg-stone-50 px-3.5 font-mono text-base font-bold uppercase tracking-[0.2em] text-stone-900 placeholder:font-sans placeholder:text-sm placeholder:font-normal placeholder:normal-case placeholder:tracking-normal placeholder:text-stone-400 focus:border-emerald-500 focus:bg-white focus:outline-none"
               />
               {scanMode === 'canteen' && (
                 <input
