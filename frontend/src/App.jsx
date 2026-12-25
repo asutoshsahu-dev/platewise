@@ -1,6 +1,8 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
+  Boxes,
+  Building2,
   CalendarDays,
   CalendarRange,
   ChefHat,
@@ -48,6 +50,12 @@ const DayScholarDashboard = lazy(() =>
 const LoginPage = lazy(() => routeLoaders.login().then((m) => ({ default: m.LoginPage })));
 const ManagerPrepBoard = lazy(() =>
   routeLoaders.prep().then((m) => ({ default: m.ManagerPrepBoard })),
+);
+const ExecutiveDashboardPage = lazy(() =>
+  routeLoaders.executive().then((m) => ({ default: m.ExecutiveDashboardPage })),
+);
+const InventoryPage = lazy(() =>
+  routeLoaders.inventory().then((m) => ({ default: m.InventoryPage })),
 );
 const ManagerUsersPage = lazy(() =>
   routeLoaders.users().then((m) => ({ default: m.ManagerUsersPage })),
@@ -280,6 +288,7 @@ export default function App() {
   );
 
   const isManager = user?.role === 'manager';
+  const isDean = user?.role === 'dean';
   const isDayScholar = user?.role === 'day_scholar';
 
   const navConfig = useMemo(() => {
@@ -319,6 +328,24 @@ export default function App() {
           n.notif_type.startsWith('care_request_') ||
           n.notif_type === 'student_unwell_skip'),
     ).length;
+
+    if (isDean) {
+      const executive = {
+        id: 'executive',
+        label: 'Executive',
+        navLabel: 'Executive View',
+        shortLabel: 'Overview',
+        title: 'Executive Dashboard',
+        subtitle: 'Read-only institutional summary for Dean & Principal',
+        icon: Building2,
+      };
+      return {
+        all: [executive],
+        groups: [{ label: 'Institutional', items: [executive] }],
+        mobilePrimary: [executive],
+        mobileOverflow: [],
+      };
+    }
 
     if (isManager) {
       const prep = {
@@ -388,6 +415,24 @@ export default function App() {
         subtitle: 'Publish and update 7-day menus, cutoffs, and tags',
         icon: UtensilsCrossed,
       };
+      const executive = {
+        id: 'executive',
+        label: 'Executive',
+        navLabel: 'Executive View',
+        shortLabel: 'Dean View',
+        title: 'Executive Dashboard',
+        subtitle: 'Non-PII institutional overview, calculator, and walkthrough',
+        icon: Building2,
+      };
+      const inventory = {
+        id: 'inventory',
+        label: 'Inventory',
+        navLabel: 'Inventory & Safety',
+        shortLabel: 'Stock',
+        title: 'Inventory & Food Safety',
+        subtitle: 'Stock ledger, smart procurement estimates, hygiene & allergens',
+        icon: Boxes,
+      };
       const users = {
         id: 'users',
         label: 'Users',
@@ -398,14 +443,14 @@ export default function App() {
         icon: Users,
       };
       return {
-        all: [prep, scanner, polls, requests, complaints, analytics, menu, users],
+        all: [prep, scanner, polls, requests, complaints, analytics, executive, inventory, menu, users],
         groups: [
-          { label: 'Daily Operations', items: [prep, scanner] },
+          { label: 'Daily Operations', items: [prep, scanner, inventory] },
           { label: 'Voice & Accountability', items: [polls, requests, complaints] },
-          { label: 'Management', items: [analytics, menu, users] },
+          { label: 'Management', items: [analytics, executive, menu, users] },
         ],
         mobilePrimary: [prep, scanner, polls, complaints],
-        mobileOverflow: [requests, analytics, menu, users],
+        mobileOverflow: [requests, analytics, executive, inventory, menu, users],
       };
     }
 
@@ -524,7 +569,7 @@ export default function App() {
       mobilePrimary: [meals, polls, qr, wallet],
       mobileOverflow: [weeklyMenu, requests, complaints],
     };
-  }, [notifications.items, isManager, isDayScholar]);
+  }, [notifications.items, isManager, isDean, isDayScholar]);
 
   if (!sessionReady) {
     return (
@@ -595,7 +640,7 @@ export default function App() {
           onMarkNotifRead={handleMarkNotifRead}
           onMarkAllNotifRead={handleMarkAllNotifRead}
           onClearAllNotif={handleClearAllNotif}
-          onConfirmMeal={!isManager && !isDayScholar ? handleConfirmMealFromBell : undefined}
+          onConfirmMeal={!isManager && !isDean && !isDayScholar ? handleConfirmMealFromBell : undefined}
           balancePaise={liveBalancePaise}
         />
 
@@ -606,14 +651,18 @@ export default function App() {
               {isNotFound ? (
                 <NotFoundPage
                   dashboardLabel={
-                    isManager
-                      ? 'Back to Prep Board'
-                      : isDayScholar
-                        ? 'Back to Canteen Pass'
-                        : 'Back to Meals'
+                    isDean
+                      ? 'Back to Executive View'
+                      : isManager
+                        ? 'Back to Prep Board'
+                        : isDayScholar
+                          ? 'Back to Canteen Pass'
+                          : 'Back to Meals'
                   }
                   onGoHome={() => navigate(DEFAULT_TAB[user.role] || 'meals', { replace: true })}
                 />
+              ) : isDean ? (
+                <ExecutiveDashboardPage token={token} user={user} />
               ) : isDayScholar ? (
                 <DayScholarDashboard
                   token={token}
@@ -714,6 +763,14 @@ export default function App() {
                   {activeTab === 'analytics' && (
                     <AnalyticsPage token={token} onNavigatePolls={() => navigate('polls')} />
                   )}
+                  {activeTab === 'executive' && (
+                    <ExecutiveDashboardPage
+                      token={token}
+                      user={user}
+                      onNavigateTab={(tabId) => navigate(tabId)}
+                    />
+                  )}
+                  {activeTab === 'inventory' && <InventoryPage token={token} user={user} />}
                   {activeTab === 'menu' && <MenuManagerPage token={token} />}
                   {activeTab === 'users' && <ManagerUsersPage token={token} />}
                 </>

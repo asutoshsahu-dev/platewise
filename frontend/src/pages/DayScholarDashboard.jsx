@@ -615,7 +615,7 @@ export function DayScholarDashboard({
 
                 <div>
                   <label htmlFor="ds-topup-receipt" className="block text-xs font-medium text-stone-600">
-                    Payment Receipt Screenshot (optional)
+                    Payment Receipt Screenshot (optional — filename only in demo)
                   </label>
                   <label
                     htmlFor="ds-topup-receipt"

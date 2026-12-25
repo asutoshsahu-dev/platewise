@@ -49,6 +49,7 @@ def _to_out(view: ComplaintView) -> ComplaintOut:
         status=c.status,
         manager_response=c.manager_response,
         escalation_note=c.escalation_note,
+        resolution_rating=getattr(c, "resolution_rating", None),
         hours_open=view.hours_open,
         days_open=view.days_open,
         sla_days_remaining=view.sla_days_remaining,
@@ -248,6 +249,7 @@ def resolve_complaint_by_student_route(
             complaint_id=complaint_id,
             action=payload.action,
             note=payload.note,
+            resolution_rating=payload.resolution_rating,
             now_utc=ensure_utc(now_utc),
         )
     except NotFoundError as exc:

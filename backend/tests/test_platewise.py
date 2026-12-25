@@ -3646,15 +3646,16 @@ def test_manager_edit_reset_password_after_student_change_and_delete(
         ).status_code
         == 401
     )
-    assert (
-        client.post(
-            "/api/auth/login",
-            json={"email": "updated.stu@platewise.test", "password": "ManagerOverride7"},
-        ).status_code
-        == 200
+    new_stu_login = client.post(
+        "/api/auth/login",
+        json={"email": "updated.stu@platewise.test", "password": "ManagerOverride7"},
     )
+    assert new_stu_login.status_code == 200
+    # Old pre-reset token is immediately revoked (security fix C3).
+    assert client.get("/api/notifications", headers=_auth_header(stu_token)).status_code == 401
+    fresh_stu_token = new_stu_login.json()["access_token"]
     # Student received in-app notification without leaking password text.
-    notifs = client.get("/api/notifications", headers=_auth_header(stu_token)).json()["items"]
+    notifs = client.get("/api/notifications", headers=_auth_header(fresh_stu_token)).json()["items"]
     pw_notifs = [n for n in notifs if n["notif_type"] == "password_reset_by_manager"]
     assert len(pw_notifs) == 1
     assert "ManagerOverride7" not in pw_notifs[0]["message"]

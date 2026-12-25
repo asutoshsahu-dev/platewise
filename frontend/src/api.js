@@ -729,4 +729,32 @@ export const api = {
       token,
       body: { status },
     }),
+
+  // Institutional: Meal Ratings, Inventory, Procurement, Food Safety & Dean Executive View
+  getMyMealRatings: (token, opts = {}) => apiRequest('/api/meals/ratings/mine', { token, ...opts }),
+  rateMeal: (token, mealId, payload) =>
+    apiRequest(`/api/meals/${mealId}/rating`, { method: 'POST', token, body: payload }),
+  getRatingsSummary: (token, days = 30, opts = {}) =>
+    apiRequest(`/api/manager/ratings/summary?days=${encodeURIComponent(days)}`, { token, ...opts }),
+  getInventory: (token, opts = {}) => apiRequest('/api/manager/inventory', { token, ...opts }),
+  seedStarterInventory: (token) =>
+    apiRequest('/api/manager/inventory/seed-starter', { method: 'POST', token }),
+  createIngredient: (token, payload) =>
+    apiRequest('/api/manager/inventory', { method: 'POST', token, body: payload }),
+  updateIngredient: (token, id, payload) =>
+    apiRequest(`/api/manager/inventory/${id}`, { method: 'PATCH', token, body: payload }),
+  recordInventoryTx: (token, id, payload) =>
+    apiRequest(`/api/manager/inventory/${id}/tx`, { method: 'POST', token, body: payload }),
+  getInventoryTransactions: (token, limit = 40, opts = {}) =>
+    apiRequest(`/api/manager/inventory/transactions?limit=${encodeURIComponent(limit)}`, { token, ...opts }),
+  getProcurementSuggestions: (token, days = 3, opts = {}) =>
+    apiRequest(`/api/manager/procurement/suggestions?days=${encodeURIComponent(days)}`, { token, ...opts }),
+  getHygieneLogs: (token, opts = {}) => apiRequest('/api/manager/hygiene', { token, ...opts }),
+  createHygieneLog: (token, payload) =>
+    apiRequest('/api/manager/hygiene', { method: 'POST', token, body: payload }),
+  getAllergenMatrix: (token, opts = {}) => apiRequest('/api/menu/allergens', { token, ...opts }),
+  getExecutiveOverview: (token, range = 'monthly', opts = {}) =>
+    apiRequest(`/api/executive/overview?range=${encodeURIComponent(range)}`, { token, ...opts }),
+  getExecutiveAuditLogs: (token, limit = 40, opts = {}) =>
+    apiRequest(`/api/executive/audit-logs?limit=${encodeURIComponent(limit)}`, { token, ...opts }),
 };

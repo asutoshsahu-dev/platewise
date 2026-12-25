@@ -159,6 +159,8 @@ def list_upcoming_meals(
                 guest_price_paise=meal.guest_price_paise,
                 day_tag=meal.day_tag,
                 dietary_options=meal.dietary_options,
+                allergens=getattr(meal, "allergens", None),
+                is_poll_slot=bool(meal.is_poll_slot),
                 status=pref.status if pref is not None else "eating",
                 skip_reason=pref.skip_reason if pref is not None else None,
                 skip_note=pref.skip_note if pref is not None else None,

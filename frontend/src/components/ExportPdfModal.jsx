@@ -11,6 +11,11 @@ import { ModalShell } from './ModalShell';
 
 const REPORT_TYPES = [
   {
+    value: 'executive_summary',
+    title: 'Executive Summary (Dean / Principal)',
+    desc: 'Non-PII institutional KPIs, waste avoided (est.), satisfaction, inventory, grievances & donations.',
+  },
+  {
     value: 'meals_polls',
     title: 'Meal Counts & Poll Summary',
     desc: 'Scheduled slots, headcounts, check-ins, and dish poll winners.',
@@ -27,10 +32,13 @@ const REPORT_TYPES = [
   },
 ];
 
-export function ExportPdfModal({ token, onClose, defaultReportType = 'meals_polls' }) {
+export function ExportPdfModal({ token, onClose, defaultReportType = 'meals_polls', deanOnly = false }) {
   const { showToast } = useToast();
+  const visibleReportTypes = deanOnly
+    ? REPORT_TYPES.filter((r) => r.value === 'executive_summary')
+    : REPORT_TYPES;
   const today = getIstDateStr(0);
-  const [reportType, setReportType] = useState(defaultReportType);
+  const [reportType, setReportType] = useState(deanOnly ? 'executive_summary' : defaultReportType);
   const [fromDate, setFromDate] = useState(addDaysToDateStr(today, -14));
   const [toDate, setToDate] = useState(today);
   const [error, setError] = useState('');
@@ -100,7 +108,7 @@ export function ExportPdfModal({ token, onClose, defaultReportType = 'meals_poll
                 Report Type
               </legend>
               <div className="mt-1.5 space-y-1.5">
-                {REPORT_TYPES.map((opt) => {
+                {visibleReportTypes.map((opt) => {
                   const active = reportType === opt.value;
                   return (
                     <button

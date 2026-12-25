@@ -4,24 +4,28 @@ export const DEFAULT_TAB = {
   student: 'meals',
   day_scholar: 'pass',
   manager: 'prep',
+  dean: 'executive',
 };
 
 const VALID_TABS = {
   student: ['meals', 'weekly-menu', 'polls', 'requests', 'complaints', 'qr', 'wallet'],
   day_scholar: ['pass', 'share', 'transactions'],
-  manager: ['prep', 'scanner', 'polls', 'requests', 'complaints', 'analytics', 'menu', 'users'],
+  manager: ['prep', 'scanner', 'polls', 'requests', 'complaints', 'analytics', 'executive', 'inventory', 'menu', 'users'],
+  dean: ['executive'],
 };
 
 const ROLE_ALIASES = {
   student: { hostel: 'meals', 'hostel-student': 'meals', student: 'meals', home: 'meals' },
   day_scholar: { 'day-scholar': 'pass', dayscholar: 'pass', canteen: 'pass', home: 'pass' },
-  manager: { admin: 'prep', manager: 'prep', dashboard: 'prep', home: 'prep' },
+  manager: { admin: 'prep', manager: 'prep', dashboard: 'prep', home: 'prep', dean: 'executive' },
+  dean: { dean: 'executive', principal: 'executive', overview: 'executive', home: 'executive' },
 };
 
 const CROSS_ROLE_PREFIXES = {
-  student: ['admin', 'manager', 'day-scholar', 'dayscholar', 'canteen', 'prep', 'scanner', 'analytics', 'menu', 'users', 'pass', 'share', 'transactions'],
-  day_scholar: ['admin', 'manager', 'hostel', 'hostel-student', 'student', 'prep', 'scanner', 'analytics', 'menu', 'users', 'meals', 'weekly-menu', 'polls', 'requests', 'complaints', 'qr', 'wallet'],
+  student: ['admin', 'manager', 'dean', 'principal', 'executive', 'inventory', 'day-scholar', 'dayscholar', 'canteen', 'prep', 'scanner', 'analytics', 'menu', 'users', 'pass', 'share', 'transactions'],
+  day_scholar: ['admin', 'manager', 'dean', 'principal', 'executive', 'inventory', 'hostel', 'hostel-student', 'student', 'prep', 'scanner', 'analytics', 'menu', 'users', 'meals', 'weekly-menu', 'polls', 'requests', 'complaints', 'qr', 'wallet'],
   manager: ['hostel', 'hostel-student', 'student', 'day-scholar', 'dayscholar', 'canteen', 'meals', 'qr', 'wallet', 'pass', 'share', 'transactions'],
+  dean: ['admin', 'manager', 'hostel', 'hostel-student', 'student', 'day-scholar', 'dayscholar', 'canteen', 'prep', 'scanner', 'analytics', 'inventory', 'menu', 'users', 'meals', 'weekly-menu', 'polls', 'requests', 'complaints', 'qr', 'wallet', 'pass', 'share', 'transactions'],
 };
 
 function parseRoute(role) {

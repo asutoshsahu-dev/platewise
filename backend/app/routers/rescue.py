@@ -80,6 +80,8 @@ def _to_alert_out(view: SurplusAlertView) -> SurplusAlertOut:
         contact_name=a.contact_name,
         contact_phone=a.contact_phone,
         pickup_note=a.pickup_note,
+        food_safety_checked=bool(getattr(a, "food_safety_checked", False)),
+        handover_note=getattr(a, "handover_note", None),
         status=a.status,
         share_message=view.share_message,
         created_at=ensure_utc(a.created_at),
@@ -206,6 +208,8 @@ def send_surplus_alert(
             contact_name=payload.contact_name,
             contact_phone=payload.contact_phone,
             pickup_note=payload.pickup_note,
+            food_safety_checked=payload.food_safety_checked,
+            handover_note=payload.handover_note,
             now_utc=ensure_utc(now_utc),
         )
     except NotFoundError as exc:

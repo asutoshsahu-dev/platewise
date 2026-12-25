@@ -24,20 +24,23 @@ const SHOW_DEMO_LOGIN = import.meta.env.VITE_SHOW_DEMO_LOGIN === 'true';
 
 const LOGIN_ROLE_OPTIONS = [
   { value: 'student', label: 'Hostel Student', mobileLabel: 'Student' },
-  { value: 'day_scholar', label: 'Day Scholar', mobileLabel: 'Day Scholar' },
+  { value: 'day_scholar', label: 'Day Scholar', mobileLabel: 'Scholar' },
   { value: 'manager', label: 'Manager', mobileLabel: 'Manager' },
+  { value: 'dean', label: 'Dean', mobileLabel: 'Dean' },
 ];
 
 const ROLE_PLACEHOLDERS = {
   student: 'e.g. HS-DEMO-01 or email',
   day_scholar: 'e.g. DS-DEMO-01 or email',
   manager: 'e.g. MGR-DEMO-01 or email',
+  dean: 'e.g. DEAN-01 or email',
 };
 
 const ROLE_SUBTITLES = {
   student: 'Toggle meals before cutoff, vote on tomorrow’s menu, and track credits.',
   day_scholar: 'Prepaid Canteen QR Pass, top-ups, and revocable friend share codes.',
   manager: 'Live kitchen headcounts, QR check-in scanner, polls, and PDF exports.',
+  dean: 'Read-only institutional dashboard for meal participation, waste, and grievances.',
 };
 
 const DEMO_ACCOUNTS = [
@@ -96,6 +99,7 @@ function detectSuggestedRole(errMsg) {
   if (/registered as a Day Scholar/i.test(text)) return 'day_scholar';
   if (/registered as a Hostel Student/i.test(text)) return 'student';
   if (/registered as a Manager/i.test(text)) return 'manager';
+  if (/registered as a Dean/i.test(text)) return 'dean';
   return null;
 }
 

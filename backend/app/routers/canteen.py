@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import os
 from datetime import datetime
 from typing import Literal
 
@@ -47,6 +48,7 @@ from ..services.canteen import (
     set_canteen_freeze,
     topup_canteen_balance,
 )
+from ..services.audit import record_audit_log
 from ..services.ledger import (
     ForbiddenError,
     InsufficientCreditsError,
@@ -127,7 +129,7 @@ def _pass_out(view: CanteenPassView) -> CanteenPassOut:
 
 @router.get("/manager/users", response_model=list[UserOut])
 def list_managed_users(
-    role: Literal["all", "student", "day_scholar", "manager"] = Query(default="all"),
+    role: Literal["all", "student", "day_scholar", "manager", "dean"] = Query(default="all"),
     _manager: User = Depends(require_manager),
     db: Session = Depends(get_db),
 ) -> list[UserOut]:
@@ -231,10 +233,10 @@ def update_managed_user(
     target = db.get(User, user_id)
     if target is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Account not found.")
-    if target.role == "manager":
+    if target.role in ("manager", "dean"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Manager accounts cannot be modified from this directory. Use Account Settings instead.",
+            detail="Manager and Dean accounts cannot be modified from this directory.",
         )
 
     provided = payload.model_fields_set
@@ -280,7 +282,27 @@ def update_managed_user(
     if "role" in provided and payload.role is not None:
         target.role = payload.role
     if "canteen_frozen" in provided and payload.canteen_frozen is not None:
+        was_frozen = bool(target.canteen_frozen)
         target.canteen_frozen = bool(payload.canteen_frozen)
+        if not was_frozen and target.canteen_frozen:
+            target.token_version = int(target.token_version or 1) + 1
+        record_audit_log(
+            db,
+            actor=_manager,
+            action="user_freeze" if target.canteen_frozen else "user_unfreeze",
+            target_type="user",
+            target_id=target.id,
+            summary=f"{'Froze' if target.canteen_frozen else 'Unfroze'} {target.student_id or target.name} ({target.role}).",
+        )
+    else:
+        record_audit_log(
+            db,
+            actor=_manager,
+            action="user_update",
+            target_type="user",
+            target_id=target.id,
+            summary=f"Updated account details for {target.student_id or target.name}.",
+        )
     if target.role == "student":
         if "hostel_block" in provided:
             target.hostel_block = payload.hostel_block
@@ -314,15 +336,25 @@ def reset_managed_user_password(
     target = db.get(User, user_id)
     if target is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Account not found.")
-    if target.role == "manager":
+    if target.role in ("manager", "dean"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Manager passwords cannot be reset from this directory.",
+            detail="Manager and Dean passwords cannot be reset from this directory.",
         )
 
     effective_now = ensure_utc(now_utc)
     target.password_hash = hash_password(payload.new_password)
     target.must_change_password = True
+    target.token_version = int(target.token_version or 1) + 1
+    record_audit_log(
+        db,
+        actor=manager,
+        action="user_password_reset",
+        target_type="user",
+        target_id=target.id,
+        summary=f"Reset password and revoked active sessions for {target.student_id or target.name}.",
+        now_utc=effective_now,
+    )
     db.add(
         Notification(
             user_id=target.id,
@@ -355,10 +387,10 @@ def delete_managed_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You cannot delete your own manager account.",
         )
-    if target.role == "manager":
+    if target.role in ("manager", "dean"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Manager accounts cannot be deleted.",
+            detail="Manager and Dean accounts cannot be deleted.",
         )
 
     wallet_bal = int(
@@ -383,6 +415,14 @@ def delete_managed_user(
     deleted_email = target.email
     deleted_name = target.name
 
+    record_audit_log(
+        db,
+        actor=manager,
+        action="user_delete",
+        target_type="user",
+        target_id=deleted_id,
+        summary=f"Deleted {target.role} account {target.student_id or deleted_email}.",
+    )
     # Use SQL-level DELETE so ON DELETE CASCADE / SET NULL runs atomically in the DB engine
     # without triggering ORM single-row before_delete guards on append-only ledger tables.
     db.execute(delete(User).where(User.id == deleted_id))
@@ -543,6 +583,19 @@ def topup_my_canteen_pass(
     db: Session = Depends(get_db),
     now_utc: datetime = Depends(get_utc_now),
 ) -> CanteenPassOut:
+    # Block unverified direct self-topups on deployed Vercel environments;
+    # production Day Scholar top-ups must go through manager-verified /api/wallet/topups.
+    allow_direct = os.getenv(
+        "ALLOW_DIRECT_CANTEEN_TOPUP", "false" if os.getenv("VERCEL") else "true"
+    ).lower() in ("1", "true", "yes")
+    if not allow_direct:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "Direct self-topup is disabled in production. "
+                "Please submit a top-up request for Mess Manager verification."
+            ),
+        )
     try:
         view = topup_canteen_balance(
             db,

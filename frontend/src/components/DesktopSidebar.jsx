@@ -15,18 +15,22 @@ export function DesktopSidebar({
   canteenStatus = null,
 }) {
   const roleSubtitle =
-    user.role === 'manager'
-      ? 'Kitchen Console'
-      : user.role === 'day_scholar'
-        ? 'Canteen Pass'
-        : 'Student Mess';
+    user.role === 'dean'
+      ? 'Executive View'
+      : user.role === 'manager'
+        ? 'Kitchen Console'
+        : user.role === 'day_scholar'
+          ? 'Canteen Pass'
+          : 'Student Mess';
 
   const accountSubtitle =
-    user.role === 'manager'
-      ? user.student_id || 'Main Mess'
-      : user.role === 'day_scholar'
-        ? user.student_id || 'Day Scholar'
-        : `${user.hostel_block || 'Hostel Student'}${user.room_no ? ` · Rm ${user.room_no}` : ''}`;
+    user.role === 'dean'
+      ? 'Dean / Principal'
+      : user.role === 'manager'
+        ? user.student_id || 'Main Mess'
+        : user.role === 'day_scholar'
+          ? user.student_id || 'Day Scholar'
+          : `${user.hostel_block || 'Hostel Student'}${user.room_no ? ` · Rm ${user.room_no}` : ''}`;
 
   const statusDotCls =
     canteenStatus === 'frozen' || canteenStatus === 'empty'

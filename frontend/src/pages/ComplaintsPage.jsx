@@ -347,7 +347,7 @@ export function ComplaintsPage({
                 </div>
                 <div className="mt-3">
                   <p className="text-xs font-medium text-stone-600">
-                    Optional Photos (up to 2)
+                    Optional Photos (demo preview — filenames only; cloud upload not connected)
                   </p>
                   <div className="mt-1.5 flex flex-wrap items-center gap-2">
                     <label className={`inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 px-3 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}>

@@ -129,6 +129,8 @@ export function AccountModal({ token, user, onUserUpdated, onLogout, onClose }) 
       onUserUpdated(updated);
       invalidateCache('prep-board');
       invalidateCache('prep-summary');
+      invalidateCache('api:manager:today-prep');
+      invalidateCache('api:manager:users:');
       invalidateCache('managed-users');
 
       if (isManager && opsLoaded) {

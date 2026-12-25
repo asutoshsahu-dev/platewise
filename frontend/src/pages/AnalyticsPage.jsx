@@ -45,6 +45,7 @@ export function AnalyticsPage({ token, onNavigatePolls }) {
   const initialBundle = readCacheData(analyticsKey);
   const [forecast, setForecast] = useState(() => initialBundle?.forecast ?? []);
   const [analytics, setAnalytics] = useState(() => initialBundle?.analytics ?? null);
+  const [ratingsSummary, setRatingsSummary] = useState(() => initialBundle?.ratingsSummary ?? null);
   const [meals, setMeals] = useState(() => initialBundle?.meals ?? []);
   const [loading, setLoading] = useState(() => initialBundle === undefined);
   const [error, setError] = useState('');
@@ -55,10 +56,11 @@ export function AnalyticsPage({ token, onNavigatePolls }) {
   const loadAll = useCallback(async (signal, force = false) => {
     setError('');
     try {
-      const [fc, an, mealList] = await Promise.all([
+      const [fc, an, mealList, rt] = await Promise.all([
         api.getForecast(token, 7, { signal, force }),
         api.getAnalytics(token, { signal, days: range, force }),
         api.getManagerMeals(token, 'all', { signal, force }),
+        api.getRatingsSummary(token, range === 'all' ? 90 : Number(range), { signal }).catch(() => null),
       ]);
       if (signal?.aborted) return;
       const sortedPastFirst = [...mealList].sort((a, b) => {
@@ -68,9 +70,10 @@ export function AnalyticsPage({ token, onNavigatePolls }) {
         if (aPast !== bPast) return aPast - bPast;
         return new Date(b.starts_at).getTime() - new Date(a.starts_at).getTime();
       });
-      writeCache(analyticsKey, { forecast: fc, analytics: an, meals: sortedPastFirst });
+      writeCache(analyticsKey, { forecast: fc, analytics: an, meals: sortedPastFirst, ratingsSummary: rt });
       setForecast(fc);
       setAnalytics(an);
+      setRatingsSummary(rt);
       setMeals(sortedPastFirst);
       setWasteForm((prev) => ({
         ...prev,
@@ -264,19 +267,20 @@ export function AnalyticsPage({ token, onNavigatePolls }) {
                       <CartesianGrid strokeDasharray="3 3" stroke="#e7e5e4" />
                       <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#57534e' }} />
                       <YAxis
-                        domain={[0, maxCapacity > 0 ? Math.ceil(maxCapacity * 1.18) : 'auto']}
+                        domain={[0, maxCapacity > 0 ? Math.max(maxCapacity + 1, Math.ceil(maxCapacity * 1.3)) : 'auto']}
+                        allowDecimals={false}
                         tick={{ fontSize: 11, fill: '#57534e' }}
                       />
                       <Tooltip />
                       {maxCapacity > 0 && (
                         <ReferenceLine
                           y={maxCapacity}
-                          stroke="#a8a29e"
+                          stroke="#78716c"
                           strokeDasharray="4 4"
                           label={{
                             value: 'Capacity',
-                            position: 'insideTopRight',
-                            fontSize: 11,
+                            position: 'top',
+                            fontSize: 10,
                             fill: '#57534e',
                           }}
                         />
@@ -466,6 +470,93 @@ export function AnalyticsPage({ token, onNavigatePolls }) {
               </div>
             </section>
           )}
+
+          {/* Actual vs Booked Demand, Waste by Slot & Real Meal Ratings */}
+          <section className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <div className="min-w-0 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
+              <h2 className="text-base font-bold text-stone-900">
+                Actual vs Booked Turnout
+              </h2>
+              <p className="mt-0.5 text-xs text-stone-600">
+                Avg no-show rate:{' '}
+                <strong className="tabular-nums text-stone-900">
+                  {analytics?.avg_no_show_pct ?? 0}%
+                </strong>
+                {analytics?.waste_by_meal_type?.length
+                  ? ` · Waste by slot: ${analytics.waste_by_meal_type.map((w) => `${formatMealType(w.meal_type)} ${w.avg_waste_pct}%`).join(' | ')}`
+                  : ''}
+              </p>
+              <div className="mt-3 h-52">
+                {!(analytics?.actual_vs_predicted?.length) ? (
+                  <p className="flex h-full items-center justify-center text-xs text-stone-500">
+                    Completed meal check-ins will appear here automatically.
+                  </p>
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={analytics.actual_vs_predicted.map((item) => ({
+                        label: `${item.meal_date.slice(5)} ${item.meal_type[0].toUpperCase()}`,
+                        Booked: item.booked_plates,
+                        Served: item.checked_in_plates,
+                      }))}
+                      margin={{ top: 8, right: 12, left: -16, bottom: 0 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e7e5e4" />
+                      <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#57534e' }} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#57534e' }} />
+                      <Tooltip />
+                      <Bar dataKey="Booked" fill="#d6d3d1" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="Served" fill="#059669" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </div>
+            </div>
+
+            <div className="min-w-0 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-stone-900">
+                    Student Meal Satisfaction (Verified Only)
+                  </h2>
+                  <p className="mt-0.5 text-xs text-stone-600">
+                    {ratingsSummary?.total_ratings
+                      ? `Avg ${ratingsSummary.avg_overall}/5 across ${ratingsSummary.total_ratings} anonymous ratings`
+                      : 'No verified ratings submitted yet — unlocks after QR check-in.'}
+                  </p>
+                </div>
+              </div>
+              {ratingsSummary?.low_rated_dishes?.length > 0 ? (
+                <ul className="mt-3 divide-y divide-stone-100 text-xs">
+                  {ratingsSummary.low_rated_dishes.map((d) => (
+                    <li key={`${d.meal_type}-${d.menu_items}`} className="flex items-center justify-between gap-2 py-2.5">
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-stone-900">{d.menu_items}</p>
+                        <p className="text-[11px] text-stone-500">
+                          {formatMealType(d.meal_type)} · {d.avg_rating}★ ({d.count})
+                        </p>
+                      </div>
+                      {onNavigatePolls && (
+                        <button
+                          type="button"
+                          onClick={onNavigatePolls}
+                          className="shrink-0 text-[11px] font-semibold text-emerald-700 hover:underline"
+                        >
+                          Suggest Poll →
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-6 text-center text-xs text-stone-500">
+                  {ratingsSummary?.total_ratings
+                    ? 'No low-rated dishes flagged below 3.5★.'
+                    : 'Ratings appear here once students rate checked-in meals.'}
+                </p>
+              )}
+            </div>
+          </section>
 
           <section className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
             <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">

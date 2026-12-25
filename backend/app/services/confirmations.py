@@ -54,6 +54,8 @@ class TodayPrepSlot:
     active_guest_passes: int
     used_guest_passes: int
     plates_to_prepare: int
+    estimated_plates_incl_default: int
+    cooking_formula_note: str
     checked_in_count: int
     pending_nudged_recently_count: int
     unresponsive_ready_count: int
@@ -223,8 +225,13 @@ def build_prep_slot_for_meal(
     )
     unresponsive_ready = max(0, not_responded_count - pending_nudged_recently)
 
-    # Active guest passes cover unserved guests; used passes are guests who already ate.
+    # Confirmed covers explicit Eating + guests; estimated adds unconfirmed (default Eating).
     plates_to_prepare = confirmed_eating + active_guest_passes + used_guest_passes
+    estimated_incl_default = max(0, total_students - confirmed_skipped) + active_guest_passes + used_guest_passes
+    formula_note = (
+        f"Confirmed {confirmed_eating} + Pending {not_responded_count} (default Eating) "
+        f"+ Guests {active_guest_passes + used_guest_passes} = {estimated_incl_default} est. plates."
+    )
 
     # Compute live dietary counts from current User.diet_preference excluding skipped students.
     skipped_ids = {int(uid) for uid, st in pref_rows if st == "skipped"}
@@ -254,6 +261,8 @@ def build_prep_slot_for_meal(
         active_guest_passes=active_guest_passes,
         used_guest_passes=used_guest_passes,
         plates_to_prepare=plates_to_prepare,
+        estimated_plates_incl_default=estimated_incl_default,
+        cooking_formula_note=formula_note,
         checked_in_count=checked_in_count,
         pending_nudged_recently_count=pending_nudged_recently,
         unresponsive_ready_count=unresponsive_ready,
@@ -374,6 +383,12 @@ def get_today_prep_slots(db: Session, now_utc: datetime) -> list[TodayPrepSlot]:
                 active_guest_passes=active_guests,
                 used_guest_passes=used_guests,
                 plates_to_prepare=confirmed_eating + active_guests + used_guests,
+                estimated_plates_incl_default=max(0, total_students - confirmed_skipped) + active_guests + used_guests,
+                cooking_formula_note=(
+                    f"Confirmed {confirmed_eating} + Pending {not_responded_count} (default Eating) "
+                    f"+ Guests {active_guests + used_guests} = "
+                    f"{max(0, total_students - confirmed_skipped) + active_guests + used_guests} est. plates."
+                ),
                 checked_in_count=checkins_by_meal.get(meal.id, 0),
                 pending_nudged_recently_count=pending_nudged_recently,
                 unresponsive_ready_count=max(0, not_responded_count - pending_nudged_recently),

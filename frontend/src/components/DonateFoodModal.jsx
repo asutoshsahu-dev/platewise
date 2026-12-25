@@ -68,6 +68,8 @@ export function DonateFoodModal({
   const [pickupBefore, setPickupBefore] = useState('10:30 PM IST');
   const [contactName, setContactName] = useState(user?.name || '');
   const [contactPhone, setContactPhone] = useState(user?.phone || '');
+  const [foodSafetyChecked, setFoodSafetyChecked] = useState(false);
+  const [handoverNote, setHandoverNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [createdAlert, setCreatedAlert] = useState(null);
@@ -149,6 +151,8 @@ export function DonateFoodModal({
         contact_name: contactName.trim() || null,
         contact_phone: contactPhone.trim() || null,
         pickup_note: combinedNote,
+        food_safety_checked: Boolean(foodSafetyChecked),
+        handover_note: handoverNote.trim() || null,
       });
       const richMsg = [
         `[PlateWise Food Donation] ${formatPlates(count)} available (${foodType})`,
@@ -440,6 +444,18 @@ export function DonateFoodModal({
                   />
                 </div>
               </div>
+
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950">
+                <input
+                  type="checkbox"
+                  checked={foodSafetyChecked}
+                  onChange={(e) => setFoodSafetyChecked(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500"
+                />
+                <span>
+                  <strong>Food Safety Handover Verified:</strong> Food is freshly cooked, covered cleanly, held at safe temperature, and safe to consume before {pickupBefore}.
+                </span>
+              </label>
 
               {error && (
                 <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">

@@ -320,6 +320,15 @@ def test_day_scholar_topup_approval_and_security_guards(tmp_path: Path) -> None:
         assert scan.status_code == 400, scan.text
         assert "PASS_FROZEN" in scan.json()["detail"]
 
+        # Old token was revoked immediately upon freeze (security fix C3).
+        assert client.get("/api/auth/me", headers=_hdr(stu_tok)).status_code == 401
+        fresh_login = client.post(
+            "/api/auth/login",
+            json={"email": "stu@platewise.edu", "password": "Student@123"},
+        )
+        assert fresh_login.status_code == 200, fresh_login.text
+        stu_tok = fresh_login.json()["access_token"]
+
         # 6. Manager cannot mark complaint resolved
         comp = client.post(
             "/api/complaints",

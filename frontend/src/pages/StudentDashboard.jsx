@@ -17,6 +17,9 @@ import { useToast } from '../context/ToastContext';
 const BulkSkipModal = lazy(() =>
   import('../components/BulkSkipModal').then((m) => ({ default: m.BulkSkipModal })),
 );
+const RateMealModal = lazy(() =>
+  import('../components/RateMealModal').then((m) => ({ default: m.RateMealModal })),
+);
 const TransferMealModal = lazy(() =>
   import('../components/TransferMealModal').then((m) => ({ default: m.TransferMealModal })),
 );
@@ -63,6 +66,8 @@ export function StudentDashboard({
   const [guideOpen, setGuideOpen] = useState(false);
   const [showBulkSkip, setShowBulkSkip] = useState(false);
   const [transferMeal, setTransferMeal] = useState(null);
+  const [ratingMeal, setRatingMeal] = useState(null);
+  const [myRatingsByMeal, setMyRatingsByMeal] = useState({});
   const [loading, setLoading] = useState(() => initialBundle === undefined);
   const [error, setError] = useState('');
   const [updatingId, setUpdatingId] = useState(null);
@@ -74,13 +79,19 @@ export function StudentDashboard({
   const loadMeals = useCallback(async (signal) => {
     setError('');
     try {
-      const [upcoming, wallet, timeData, pollList] = await Promise.all([
+      const [upcoming, wallet, timeData, pollList, myRatings] = await Promise.all([
         api.getUpcomingMeals(token, { signal }),
         api.getWallet(token, { signal }),
         api.getServerTime().catch(() => null),
         api.getPolls(token, 'all', { signal }).catch(() => []),
+        api.getMyMealRatings(token, { signal }).catch(() => []),
       ]);
       if (signal?.aborted) return;
+      if (Array.isArray(myRatings)) {
+        const rMap = {};
+        myRatings.forEach((r) => { rMap[r.meal_id] = r; });
+        setMyRatingsByMeal(rMap);
+      }
       let effectiveNowMs = Date.now() + clockOffsetRef.current;
       if (timeData?.now_utc) {
         const serverMs = new Date(timeData.now_utc).getTime();
@@ -562,8 +573,10 @@ export function StudentDashboard({
                         poll={matchedPoll}
                         nowMs={nowMs}
                         isUpdating={updatingId === meal.id}
+                        myRating={myRatingsByMeal[meal.id] || null}
                         onToggle={handleToggle}
                         onShowQr={onShowQr}
+                        onRateMeal={setRatingMeal}
                         onTransfer={setTransferMeal}
                         onCancelTransfer={handleCancelTransfer}
                         onNavigatePolls={onNavigatePolls}
@@ -595,6 +608,19 @@ export function StudentDashboard({
             }}
             onNavigateRequests={onNavigateRequests}
             onClose={() => setShowBulkSkip(false)}
+          />
+        </Suspense>
+      )}
+
+      {ratingMeal && (
+        <Suspense fallback={null}>
+          <RateMealModal
+            token={token}
+            meal={ratingMeal}
+            onRated={(mealId, saved) => {
+              setMyRatingsByMeal((prev) => ({ ...prev, [mealId]: saved }));
+            }}
+            onClose={() => setRatingMeal(null)}
           />
         </Suspense>
       )}

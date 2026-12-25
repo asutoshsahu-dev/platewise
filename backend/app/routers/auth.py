@@ -4,14 +4,17 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..auth import (
+    check_login_rate_limit,
+    clear_login_failures,
     create_access_token,
     get_current_user,
     hash_password,
+    record_login_failure,
     verify_password,
 )
 from ..database import get_db, get_utc_now
@@ -48,15 +51,24 @@ _ROLE_LABELS = {
     "student": "Hostel Student",
     "day_scholar": "Day Scholar",
     "manager": "Manager / Admin",
+    "dean": "Dean / Principal",
 }
 
 
 @router.post("/login", response_model=AuthResponse)
 def login(
     payload: LoginRequest,
+    request: Request,
     db: Session = Depends(get_db),
 ) -> AuthResponse:
     ident_lower = payload.resolved_identifier.lower()
+    client_ip = (
+        request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        or (request.client.host if request.client else "unknown")
+    )
+    rl_key = f"{client_ip}:{ident_lower}"
+    check_login_rate_limit(rl_key)
+
     user = db.execute(
         select(User).where(
             or_(
@@ -66,10 +78,12 @@ def login(
         )
     ).scalar_one_or_none()
     if user is None or not verify_password(payload.password, user.password_hash):
+        record_login_failure(rl_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid ID/email or password.",
         )
+    clear_login_failures(rl_key)
 
     if payload.expected_role is not None and user.role != payload.expected_role:
         actual_label = _ROLE_LABELS.get(user.role, user.role)
@@ -96,13 +110,14 @@ def update_my_profile(
     provided = payload.model_fields_set
     # Hostel Student & Day Scholar identity fields (name, hostel_block, room_no) are read-only
     # and can only be updated by the Mess Manager / Admin.
-    if current_user.role == "manager":
+    if current_user.role in ("manager", "dean"):
         if "name" in provided and payload.name is not None:
             current_user.name = payload.name
-        if "hostel_block" in provided:
-            current_user.hostel_block = payload.hostel_block
-        if "room_no" in provided:
-            current_user.room_no = payload.room_no
+        if current_user.role == "manager":
+            if "hostel_block" in provided:
+                current_user.hostel_block = payload.hostel_block
+            if "room_no" in provided:
+                current_user.room_no = payload.room_no
     else:
         if "phone" in provided:
             current_user.phone = payload.phone

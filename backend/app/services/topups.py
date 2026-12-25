@@ -19,6 +19,7 @@ from .ledger import (
     format_actor_label,
     get_user_balance_paise,
 )
+from .audit import record_audit_log
 from .notifications import notify_role, notify_user
 
 
@@ -252,6 +253,18 @@ def review_topup_request(
         else:
             raise InvalidStateError(f"Unsupported review decision: {decision}")
 
+        record_audit_log(
+            db,
+            actor=manager,
+            action=f"topup_{decision}",
+            target_type="wallet_topup",
+            target_id=topup.id,
+            summary=(
+                f"{'Approved' if decision == 'approve' else 'Declined'} "
+                f"{_rupees_text(topup.amount_paise)} top-up for {student.student_id or student.name}."
+            ),
+            now_utc=effective_now,
+        )
         db.commit()
         db.refresh(topup)
         return TopupView(

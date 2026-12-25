@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 PHONE_RE = re.compile(r"^[+\d\s\-()]{7,25}$")
 
-Role = Literal["student", "day_scholar", "manager"]
+Role = Literal["student", "day_scholar", "manager", "dean"]
 StudentAccountRole = Literal["student", "day_scholar"]
 MealType = Literal["breakfast", "lunch", "snacks", "dinner"]
 DayTag = Literal["normal", "exam_week", "festive_special", "campus_special", "holiday"]
@@ -210,6 +210,7 @@ class MealCreateRequest(BaseModel):
     guest_price_paise: int = Field(gt=0)
     day_tag: DayTag = "normal"
     dietary_options: str | None = Field(default=None, max_length=120)
+    allergens: str | None = Field(default=None, max_length=120)
     is_poll_slot: bool = False
 
     @field_validator("dietary_options")
@@ -249,6 +250,7 @@ class MealOut(BaseModel):
     guest_price_paise: int
     day_tag: DayTag
     dietary_options: str | None = None
+    allergens: str | None = None
     is_poll_slot: bool = False
 
 
@@ -270,6 +272,7 @@ class MealUpdateRequest(BaseModel):
     guest_price_paise: int | None = Field(default=None, gt=0)
     day_tag: DayTag | None = None
     dietary_options: str | None = Field(default=None, max_length=120)
+    allergens: str | None = Field(default=None, max_length=120)
     is_poll_slot: bool | None = None
 
     @field_validator("dietary_options")
@@ -484,6 +487,7 @@ class PrepSummaryResponse(BaseModel):
     used_transfers_count: int = 0
     plates_to_cook: int
     confirmed_plates_to_prepare: int = 0
+    cooking_formula_note: str = ""
     checked_in_count: int
     unclaimed_plates: int = 0
     seconds_until_end: int = 0
@@ -611,6 +615,8 @@ class SurplusAlertCreateRequest(BaseModel):
     contact_name: str | None = Field(default=None, max_length=100)
     contact_phone: str | None = Field(default=None, max_length=30)
     pickup_note: str | None = Field(default=None, max_length=500)
+    food_safety_checked: bool = False
+    handover_note: str | None = Field(default=None, max_length=500)
 
 
 class SurplusAlertUpdateRequest(BaseModel):
@@ -628,6 +634,8 @@ class SurplusAlertOut(BaseModel):
     contact_name: str | None
     contact_phone: str | None
     pickup_note: str | None
+    food_safety_checked: bool = False
+    handover_note: str | None = None
     status: SurplusAlertStatus
     share_message: str
     created_at: datetime
@@ -676,6 +684,23 @@ class TopSkippedMealItem(BaseModel):
     skipped_count: int
 
 
+class ActualVsPredictedItem(BaseModel):
+    meal_id: int
+    meal_date: date
+    meal_type: MealType
+    booked_plates: int
+    checked_in_plates: int
+    no_show_plates: int
+    no_show_pct: float
+
+
+class WasteByMealTypeItem(BaseModel):
+    meal_type: MealType
+    logs_count: int
+    avg_waste_pct: float
+    total_leftover_kg: float
+
+
 class AnalyticsResponse(BaseModel):
     waste_trend: list[WasteTrendItem]
     total_rebates_paise: int
@@ -683,6 +708,9 @@ class AnalyticsResponse(BaseModel):
     total_skipped_meals: int
     estimated_food_saved_kg: float
     top_skipped_meals: list[TopSkippedMealItem]
+    actual_vs_predicted: list[ActualVsPredictedItem] = Field(default_factory=list)
+    waste_by_meal_type: list[WasteByMealTypeItem] = Field(default_factory=list)
+    avg_no_show_pct: float = 0.0
 
 
 class ServerTimeResponse(BaseModel):
@@ -1099,6 +1127,7 @@ class ComplaintRespondRequest(BaseModel):
 class ComplaintStudentResolveRequest(BaseModel):
     action: Literal["confirm_resolve", "follow_up"]
     note: str | None = Field(default=None, max_length=1000)
+    resolution_rating: int | None = Field(default=None, ge=1, le=5)
 
 
 class ComplaintEscalationLogOut(BaseModel):
@@ -1127,6 +1156,7 @@ class ComplaintOut(BaseModel):
     status: ComplaintStatus
     manager_response: str | None
     escalation_note: str | None
+    resolution_rating: int | None = None
     hours_open: int
     days_open: int = 0
     sla_days_remaining: int = 7
@@ -1312,6 +1342,8 @@ class TodayPrepSlotOut(BaseModel):
     active_guest_passes: int
     used_guest_passes: int = 0
     plates_to_prepare: int
+    estimated_plates_incl_default: int = 0
+    cooking_formula_note: str = ""
     checked_in_count: int = 0
     pending_nudged_recently_count: int = 0
     unresponsive_ready_count: int = 0

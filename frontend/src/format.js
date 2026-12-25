@@ -527,6 +527,7 @@ export const ROLE_LABELS = {
   student: 'Hostel Student',
   day_scholar: 'Day Scholar',
   manager: 'Manager / Admin',
+  dean: 'Dean / Principal',
 };
 
 export function buildComplaintMailto(contacts, complaint) {

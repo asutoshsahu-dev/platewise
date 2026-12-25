@@ -132,6 +132,50 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
 
   const mealsById = new Map(meals.map((m) => [m.id, m]));
 
+  const monthlySummary = (() => {
+    const txs = wallet?.transactions || [];
+    const curMonth = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
+    let credits = 0;
+    let debits = 0;
+    let refunds = 0;
+    for (const tx of txs) {
+      const mKey = new Date(tx.created_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 7);
+      if (mKey !== curMonth) continue;
+      if (tx.tx_type.includes('refund')) refunds += Math.max(0, tx.delta_paise);
+      if (tx.delta_paise > 0) credits += tx.delta_paise;
+      else debits += Math.abs(tx.delta_paise);
+    }
+    return { credits, debits, refunds, net: credits - debits };
+  })();
+
+  const handleDownloadCsvStatement = () => {
+    const rows = wallet?.transactions || [];
+    const csvLines = [
+      'Timestamp_IST,Type,Note,Actor,Delta_INR,Prev_Balance_INR,New_Balance_INR',
+      ...rows.map((tx) =>
+        [
+          `"${formatTimestamp(tx.created_at)}"`,
+          `"${(TX_LABELS[tx.tx_type]?.label || tx.tx_type).replace(/"/g, '""')}"`,
+          `"${String(tx.note || '').replace(/"/g, '""')}"`,
+          `"${String(tx.actor_label || 'System').replace(/"/g, '""')}"`,
+          (tx.delta_paise / 100).toFixed(2),
+          tx.previous_balance_paise != null ? (tx.previous_balance_paise / 100).toFixed(2) : '',
+          tx.new_balance_paise != null ? (tx.new_balance_paise / 100).toFixed(2) : '',
+        ].join(','),
+      ),
+    ];
+    const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `platewise-wallet-statement.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast({ tone: 'emerald', text: 'Wallet CSV statement downloaded.' });
+  };
+
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -376,8 +420,42 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
           </section>
 
           <section className="mt-8">
-            <h2 className="text-lg font-semibold text-stone-900">Credit Ledger</h2>
-            <div className="mt-4 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-semibold text-stone-900">Credit Ledger</h2>
+              {wallet.transactions.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleDownloadCsvStatement}
+                  className={`inline-flex min-h-[34px] items-center gap-1.5 px-3 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
+                >
+                  Download CSV Statement
+                </button>
+              )}
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <div className="rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-xs">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-stone-500">Monthly Credits</p>
+                <p className="mt-0.5 font-bold tabular-nums text-emerald-700">+{formatRupeesFromPaise(monthlySummary.credits)}</p>
+              </div>
+              <div className="rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-xs">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-stone-500">Monthly Debits</p>
+                <p className="mt-0.5 font-bold tabular-nums text-rose-700">
+                  {monthlySummary.debits > 0 ? `-${formatRupeesFromPaise(monthlySummary.debits)}` : formatRupeesFromPaise(0)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-xs">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-stone-500">Refunds</p>
+                <p className="mt-0.5 font-bold tabular-nums text-stone-900">{formatRupeesFromPaise(monthlySummary.refunds)}</p>
+              </div>
+              <div className="rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-xs">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-stone-500">Net Change</p>
+                <p className="mt-0.5 font-bold tabular-nums text-stone-900">{formatRupeesFromPaise(monthlySummary.net, { showSign: true })}</p>
+              </div>
+            </div>
+            <p className="mt-2 text-[11px] text-stone-500">
+              Demo note: Top-up verification uses manual reference review — no live payment gateway is connected.
+            </p>
+            <div className="mt-3 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xs">
               {wallet.transactions.length === 0 ? (
                 <p className="p-6 text-center text-sm leading-relaxed text-stone-600">
                   No transactions yet. Skip a meal to earn credits.

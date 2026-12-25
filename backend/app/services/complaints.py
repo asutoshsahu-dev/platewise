@@ -447,6 +447,7 @@ def student_resolve_complaint(
     complaint_id: int,
     action: str,
     note: str | None = None,
+    resolution_rating: int | None = None,
     now_utc: datetime | None = None,
 ) -> ComplaintView:
     effective_now = ensure_utc(now_utc or datetime.now(timezone.utc))
@@ -468,6 +469,8 @@ def student_resolve_complaint(
             complaint.status = "resolved"
             complaint.resolved_at = effective_now
             complaint.updated_at = effective_now
+            if resolution_rating is not None:
+                complaint.resolution_rating = int(resolution_rating)
             if cleaned_note:
                 complaint.escalation_note = _append_note(
                     complaint.escalation_note, f"Student confirmed: {cleaned_note}"

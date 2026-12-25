@@ -23,7 +23,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base, UTCDateTime, utc_now_default
 
-VALID_ROLES = ("student", "day_scholar", "manager")
+VALID_ROLES = ("student", "day_scholar", "manager", "dean")
 VALID_DIET_PREFERENCES = ("veg", "non_veg", "eggetarian", "jain")
 VALID_MEAL_TYPES = ("breakfast", "lunch", "snacks", "dinner")
 VALID_DAY_TAGS = ("normal", "exam_week", "festive_special", "campus_special", "holiday")
@@ -106,7 +106,7 @@ class ImmutableLedgerError(RuntimeError):
 class User(Base):
     __tablename__ = "users"
     __table_args__ = (
-        CheckConstraint("role IN ('student', 'day_scholar', 'manager')", name="ck_users_role"),
+        CheckConstraint("role IN ('student', 'day_scholar', 'manager', 'dean')", name="ck_users_role"),
         CheckConstraint(
             "diet_preference IS NULL OR diet_preference IN ('veg', 'non_veg', 'eggetarian', 'jain')",
             name="ck_users_diet_pref",
@@ -167,6 +167,7 @@ class Meal(Base):
     guest_price_paise: Mapped[int] = mapped_column(Integer, nullable=False)
     day_tag: Mapped[str] = mapped_column(String(20), nullable=False, default="normal")
     dietary_options: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    allergens: Mapped[str | None] = mapped_column(String(120), nullable=True)
     is_poll_slot: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
@@ -364,6 +365,8 @@ class SurplusAlert(Base):
     contact_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
     contact_phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
     pickup_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    food_safety_checked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    handover_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="alerted")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
@@ -607,6 +610,7 @@ class Complaint(Base):
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="open")
     manager_response: Mapped[str | None] = mapped_column(Text, nullable=True)
     escalation_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    resolution_rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
     resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
@@ -812,3 +816,149 @@ def _block_canteen_tx_update(_mapper: Any, _connection: Any, _target: Any) -> No
 @event.listens_for(CanteenTransaction, "before_delete", propagate=True)
 def _block_canteen_tx_delete(_mapper: Any, _connection: Any, _target: Any) -> None:
     raise ImmutableLedgerError("canteen_transactions is append-only; DELETE is forbidden.")
+
+
+class AdminAuditLog(Base):
+    """Append-only audit trail for administrative, financial, inventory, and hygiene actions."""
+
+    __tablename__ = "admin_audit_logs"
+    __table_args__ = (
+        Index("ix_admin_audit_logs_created", "created_at"),
+        Index("ix_admin_audit_logs_action", "action"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    actor_user_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    actor_label: Mapped[str] = mapped_column(String(80), nullable=False)
+    action: Mapped[str] = mapped_column(String(60), nullable=False)
+    target_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    target_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
+
+
+@event.listens_for(AdminAuditLog, "before_update")
+def _forbid_audit_update(_mapper: Any, _connection: Any, _target: AdminAuditLog) -> None:
+    raise ImmutableLedgerError("admin_audit_logs is append-only; UPDATE is forbidden.")
+
+
+@event.listens_for(AdminAuditLog, "before_delete")
+def _forbid_audit_delete(_mapper: Any, _connection: Any, _target: AdminAuditLog) -> None:
+    raise ImmutableLedgerError("admin_audit_logs is append-only; DELETE is forbidden.")
+
+
+class MealRating(Base):
+    """Post-check-in meal rating (1 per student per meal, anonymous in institutional views)."""
+
+    __tablename__ = "meal_ratings"
+    __table_args__ = (
+        UniqueConstraint("user_id", "meal_id", name="uq_meal_ratings_user_meal"),
+        CheckConstraint("rating >= 1 AND rating <= 5", name="ck_meal_ratings_overall"),
+        Index("ix_meal_ratings_meal_id", "meal_id"),
+        Index("ix_meal_ratings_created", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    meal_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("meals.id", ondelete="CASCADE"), nullable=False
+    )
+    rating: Mapped[int] = mapped_column(Integer, nullable=False)
+    taste: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    quality: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    temperature: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    hygiene: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    menu_preference: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
+
+
+class Ingredient(Base):
+    """Kitchen pantry / ingredient master item linked to demand-driven procurement estimates."""
+
+    __tablename__ = "ingredients"
+    __table_args__ = (
+        CheckConstraint("current_stock >= 0", name="ck_ingredients_stock_nonneg"),
+        CheckConstraint("reorder_level >= 0", name="ck_ingredients_reorder_nonneg"),
+        CheckConstraint(
+            "category IN ('grain', 'dal_legume', 'vegetable', 'oil_spice', 'dairy', 'protein', 'other')",
+            name="ck_ingredients_category",
+        ),
+        CheckConstraint("unit IN ('kg', 'L', 'pcs', 'dozen')", name="ck_ingredients_unit"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True, nullable=False, index=True)
+    category: Mapped[str] = mapped_column(String(24), nullable=False, default="other")
+    unit: Mapped[str] = mapped_column(String(16), nullable=False, default="kg")
+    current_stock: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False, default=Decimal("0.00"))
+    reorder_level: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False, default=Decimal("5.00"))
+    per_plate_qty: Mapped[Decimal | None] = mapped_column(Numeric(8, 4), nullable=True)
+    unit_cost_paise: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    supplier_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    supplier_phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    expiry_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
+
+
+class InventoryTransaction(Base):
+    """Append-only stock movement log for purchases, consumption, wastage, and adjustments."""
+
+    __tablename__ = "inventory_transactions"
+    __table_args__ = (
+        CheckConstraint("delta_qty != 0", name="ck_inv_tx_delta_nonzero"),
+        CheckConstraint(
+            "tx_type IN ('purchase', 'consumption', 'wastage', 'adjustment')",
+            name="ck_inv_tx_type",
+        ),
+        Index("ix_inv_tx_ingredient_created", "ingredient_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    ingredient_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("ingredients.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    delta_qty: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    stock_after: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    tx_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    unit_cost_paise: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    actor_label: Mapped[str] = mapped_column(String(80), nullable=False, default="Manager")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)
+
+
+class HygieneLog(Base):
+    """Daily kitchen food-safety, cleaning, storage temperature, and allergen inspection log."""
+
+    __tablename__ = "hygiene_logs"
+    __table_args__ = (
+        CheckConstraint("shift IN ('morning', 'afternoon', 'evening')", name="ck_hygiene_shift"),
+        CheckConstraint("status IN ('passed', 'attention_needed')", name="ck_hygiene_status"),
+        Index("ix_hygiene_logs_date", "log_date"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    log_date: Mapped[date] = mapped_column(Date, nullable=False)
+    shift: Mapped[str] = mapped_column(String(20), nullable=False, default="morning")
+    inspector_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    kitchen_clean: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    water_tested: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    utensils_sanitized: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    staff_gloves_caps: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    storage_temp_ok: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    pest_control_ok: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    waste_segregated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    allergen_checked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    storage_temp_c: Mapped[Decimal | None] = mapped_column(Numeric(5, 1), nullable=True)
+    prep_completed_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="passed")
+    logged_by: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now_default)

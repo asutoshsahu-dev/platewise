@@ -671,7 +671,7 @@ export function ManagerUsersPage({ token }) {
                     )}
                   </span>
                 </div>
-                {u.role !== 'manager' ? (
+                {u.role !== 'manager' && u.role !== 'dean' ? (
                   <div className="grid grid-cols-3 gap-2 pt-1">
                     <button
                       type="button"
@@ -691,11 +691,14 @@ export function ManagerUsersPage({ token }) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setDeletingUser(u)}
-                      className={`inline-flex min-h-[38px] items-center justify-center gap-1 px-2 text-xs font-semibold ${SEMANTIC_RED_BTN_CLS}`}
+                      disabled={freezingId === u.id}
+                      onClick={() => handleToggleFreeze(u)}
+                      className={`inline-flex min-h-[38px] items-center justify-center gap-1 px-2 text-xs font-semibold ${
+                        u.canteen_frozen ? SEMANTIC_GREEN_BTN_CLS : GLASS_NEUTRAL_BTN_CLS
+                      }`}
                     >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      Delete
+                      <Snowflake className="h-3.5 w-3.5" aria-hidden="true" />
+                      {u.canteen_frozen ? 'Unfreeze' : 'Freeze'}
                     </button>
                   </div>
                 ) : (
@@ -763,7 +766,7 @@ export function ManagerUsersPage({ token }) {
                       </span>
                     </td>
                     <td className="relative whitespace-nowrap px-4 py-3 text-right">
-                      {u.role !== 'manager' ? (
+                      {u.role !== 'manager' && u.role !== 'dean' ? (
                         <div className="inline-flex items-center justify-end gap-1.5">
                           <button
                             type="button"

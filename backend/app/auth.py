@@ -8,6 +8,9 @@ import logging
 import os
 import re
 import secrets
+import threading
+import time
+from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -262,3 +265,68 @@ def require_manager(current_user: User = Depends(get_current_user)) -> User:
             detail="Manager access required.",
         )
     return current_user
+
+
+def require_dean(current_user: User = Depends(get_current_user)) -> User:
+    """Restrict an endpoint to Dean / Principal executive accounts."""
+    if current_user.role != "dean":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Executive (Dean / Principal) access required.",
+        )
+    return current_user
+
+
+def require_manager_or_dean(current_user: User = Depends(get_current_user)) -> User:
+    """Allow read-only institutional analytics for Dean / Principal and Managers."""
+    if current_user.role not in ("manager", "dean"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Manager or Dean access required.",
+        )
+    return current_user
+
+
+# Sliding-window in-memory login failure limiter (per IP + normalized identifier).
+# Note: multi-instance production deployments should back this with Redis/Upstash.
+_LOGIN_WINDOW_SECONDS = 60.0
+_LOGIN_MAX_FAILURES = 10
+_login_failures: dict[str, deque[float]] = defaultdict(deque)
+_login_lock = threading.Lock()
+
+
+def check_login_rate_limit(key: str) -> None:
+    now = time.monotonic()
+    with _login_lock:
+        bucket = _login_failures.get(key)
+        if not bucket:
+            return
+        while bucket and (now - bucket[0]) > _LOGIN_WINDOW_SECONDS:
+            bucket.popleft()
+        if len(bucket) >= _LOGIN_MAX_FAILURES:
+            retry_after = max(1, int(_LOGIN_WINDOW_SECONDS - (now - bucket[0])))
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Too many failed login attempts. Try again in {retry_after}s.",
+                headers={"Retry-After": str(retry_after)},
+            )
+
+
+def record_login_failure(key: str) -> None:
+    now = time.monotonic()
+    with _login_lock:
+        bucket = _login_failures[key]
+        while bucket and (now - bucket[0]) > _LOGIN_WINDOW_SECONDS:
+            bucket.popleft()
+        bucket.append(now)
+
+
+def clear_login_failures(key: str) -> None:
+    with _login_lock:
+        _login_failures.pop(key, None)
+
+
+def reset_login_rate_limiter() -> None:
+    """Helper for automated tests to start with a clean rate-limit state."""
+    with _login_lock:
+        _login_failures.clear()

@@ -5,11 +5,12 @@ import {
   Coffee,
   HeartPulse,
   Lock,
-  Moon,
   QrCode,
   Send,
+  Star,
   Sun,
   Sunrise,
+  Moon,
   Vote,
 } from 'lucide-react';
 import {
@@ -184,8 +185,10 @@ export function MealCard({
   poll = null,
   nowMs,
   isUpdating,
+  myRating = null,
   onToggle,
   onShowQr,
+  onRateMeal,
   onTransfer,
   onCancelTransfer,
   onNavigatePolls,
@@ -447,6 +450,22 @@ export function MealCard({
             <QrCode className="h-4 w-4 shrink-0" aria-hidden="true" />
             {isEating && !expired && <span className="hidden sm:inline">QR</span>}
           </button>
+
+          {meal.has_checked_in && onRateMeal && (
+            <button
+              type="button"
+              disabled={Boolean(myRating)}
+              onClick={() => onRateMeal(meal)}
+              className={`inline-flex min-h-[38px] items-center gap-1 whitespace-nowrap rounded-full border px-3 text-xs font-semibold ${
+                myRating
+                  ? 'border-amber-200 bg-amber-50 text-amber-800'
+                  : 'border-amber-300 bg-white text-amber-800 hover:bg-amber-50'
+              }`}
+            >
+              <Star className={`h-3.5 w-3.5 ${myRating ? 'fill-amber-400 text-amber-500' : ''}`} aria-hidden="true" />
+              {myRating ? `${myRating.rating}★ Rated` : 'Rate'}
+            </button>
+          )}
 
           {locked &&
             isEating &&

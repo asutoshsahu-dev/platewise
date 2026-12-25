@@ -16,7 +16,7 @@ from ..auth import (
     require_student,
 )
 from ..database import ensure_utc, get_db, get_utc_now
-from ..models import Meal, MealPoll, MealPreference, Notification, User
+from ..models import Ingredient, Meal, MealPoll, MealPreference, Notification, User
 from ..menu_presets import get_weekly_routine_payload
 from ..schedules import format_ist_datetime, format_ist_time, get_standard_schedule_reference, ist_today
 from ..schemas import (
@@ -202,6 +202,66 @@ def _emit_due_cutoff_reminders(db: Session, user: User, effective_now: datetime)
         db.commit()
 
 
+def _emit_due_inventory_alerts(db: Session, user: User, effective_now: datetime) -> None:
+    """Create idempotent daily low-stock and expiring-ingredient alerts for managers."""
+    if user.role != "manager":
+        return
+    today = ist_today(effective_now)
+    soon = today + timedelta(days=3)
+    items = (
+        db.execute(
+            select(Ingredient).where(
+                (Ingredient.current_stock <= Ingredient.reorder_level)
+                | ((Ingredient.expiry_date.is_not(None)) & (Ingredient.expiry_date <= soon))
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not items:
+        return
+    day_start = effective_now - timedelta(hours=20)
+    existing = set(
+        db.execute(
+            select(Notification.notif_type, Notification.related_id).where(
+                Notification.user_id == user.id,
+                Notification.notif_type.in_(("inventory_low_stock", "inventory_expiring")),
+                Notification.created_at >= day_start,
+            )
+        ).all()
+    )
+    created = False
+    for ing in items:
+        if float(ing.current_stock) <= float(ing.reorder_level) and ("inventory_low_stock", ing.id) not in existing:
+            db.add(
+                Notification(
+                    user_id=user.id,
+                    notif_type="inventory_low_stock",
+                    title=f"Low Stock: {ing.name}",
+                    message=f"{float(ing.current_stock):.1f} {ing.unit} left (reorder at {float(ing.reorder_level):.1f} {ing.unit}).",
+                    is_read=False,
+                    related_id=ing.id,
+                    created_at=effective_now,
+                )
+            )
+            created = True
+        if ing.expiry_date and ing.expiry_date <= soon and ("inventory_expiring", ing.id) not in existing:
+            db.add(
+                Notification(
+                    user_id=user.id,
+                    notif_type="inventory_expiring",
+                    title=f"Expiring Soon: {ing.name}",
+                    message=f"Expiry date {ing.expiry_date.isoformat()} — prioritize use or inspect quality.",
+                    is_read=False,
+                    related_id=ing.id,
+                    created_at=effective_now,
+                )
+            )
+            created = True
+    if created:
+        db.commit()
+
+
 @router.get("/notifications", response_model=NotificationListResponse)
 def get_notifications(
     current_user: User = Depends(get_current_user),
@@ -210,6 +270,7 @@ def get_notifications(
 ) -> NotificationListResponse:
     effective_now = ensure_utc(now_utc)
     _emit_due_cutoff_reminders(db, current_user, effective_now)
+    _emit_due_inventory_alerts(db, current_user, effective_now)
     items = (
         db.execute(
             select(Notification)

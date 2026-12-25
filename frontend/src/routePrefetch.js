@@ -14,6 +14,8 @@ export const routeLoaders = {
   dayScholar: () => import('./pages/DayScholarDashboard'),
   login: () => import('./pages/LoginPage'),
   prep: () => import('./pages/ManagerPrepBoard'),
+  inventory: () => import('./pages/InventoryPage'),
+  executive: () => import('./pages/ExecutiveDashboardPage'),
   users: () => import('./pages/ManagerUsersPage'),
   menu: () => import('./pages/MenuManagerPage'),
   notFound: () => import('./pages/NotFoundPage'),
@@ -95,13 +97,15 @@ export function prefetchTabData(tabId, role, token) {
 }
 
 const ROLE_CORE_PREFETCH = {
-  manager: ['prep', 'complaints', 'requests', 'polls', 'menu', 'users'],
+  manager: ['prep', 'complaints', 'requests', 'polls', 'menu', 'inventory', 'users'],
+  dean: ['executive'],
   student: ['meals', 'weekly-menu', 'wallet', 'polls', 'requests', 'complaints', 'qr'],
   day_scholar: ['dayScholar'],
 };
 
 const ROLE_DEFERRED_PREFETCH = {
-  manager: ['analytics', 'scanner'],
+  manager: ['analytics', 'executive', 'scanner'],
+  dean: [],
   student: [],
   day_scholar: [],
 };

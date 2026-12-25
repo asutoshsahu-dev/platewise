@@ -17,6 +17,8 @@ DEFAULT_BASELINE_TURNOUT = 0.85
 DAY_TAG_FACTORS: dict[str, float] = {
     "normal": 1.00,
     "exam_week": 0.95,
+    "festive_special": 1.00,  # Neutral until verified campus turnout history accumulates.
+    "campus_special": 1.00,
     "holiday": 0.60,
 }
 

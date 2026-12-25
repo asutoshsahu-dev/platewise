@@ -17,6 +17,7 @@ export function Navbar({
   balancePaise = null,
 }) {
   const isManager = user.role === 'manager';
+  const isDean = user.role === 'dean';
   const isDayScholar = user.role === 'day_scholar';
 
   return (
@@ -32,7 +33,7 @@ export function Navbar({
               {activeMeta?.shortLabel || activeMeta?.label || 'PlateWise'}
             </span>
             <span className="block truncate text-[10px] font-medium uppercase tracking-wider text-stone-500">
-              {isManager ? 'Kitchen Console' : isDayScholar ? 'Canteen' : 'Student Mess'}
+              {isDean ? 'Executive' : isManager ? 'Kitchen Console' : isDayScholar ? 'Canteen' : 'Student Mess'}
             </span>
           </div>
         </div>
@@ -40,7 +41,7 @@ export function Navbar({
         {/* Desktop Context Breadcrumb */}
         <div className="hidden min-w-0 items-center gap-2 text-sm lg:flex">
           <span className="font-medium text-stone-500">
-            {isManager ? 'Kitchen Console' : isDayScholar ? 'Canteen Pass' : 'Student Mess'}
+            {isDean ? 'Executive View' : isManager ? 'Kitchen Console' : isDayScholar ? 'Canteen Pass' : 'Student Mess'}
           </span>
           <span className="text-stone-300" aria-hidden="true">
             /
@@ -52,7 +53,7 @@ export function Navbar({
 
         {/* Right Actions */}
         <div className="flex shrink-0 items-center gap-2">
-          {!isManager && balancePaise != null && (
+          {!isManager && !isDean && balancePaise != null && (
             <button
               type="button"
               onClick={() => onNavigate?.(isDayScholar ? 'pass' : 'wallet')}
@@ -76,7 +77,7 @@ export function Navbar({
             </button>
           )}
 
-          {!isManager && !isDayScholar && activeMeta?.id !== 'qr' && (
+          {!isManager && !isDean && !isDayScholar && activeMeta?.id !== 'qr' && (
             <button
               type="button"
               onMouseEnter={() => onPrefetchTab?.('qr')}

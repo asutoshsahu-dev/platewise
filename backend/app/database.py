@@ -154,7 +154,11 @@ def _ensure_compat_columns(target_engine: Engine) -> None:
         ("credit_ledger", "new_balance_paise", "INTEGER"),
         ("canteen_transactions", "previous_balance_paise", "INTEGER"),
         ("canteen_transactions", "actor_label", "VARCHAR(60)"),
+        ("meals", "allergens", "VARCHAR(120)"),
         ("meals", "is_poll_slot", f"BOOLEAN NOT NULL DEFAULT {bool_false}"),
+        ("surplus_alerts", "food_safety_checked", f"BOOLEAN NOT NULL DEFAULT {bool_false}"),
+        ("surplus_alerts", "handover_note", "TEXT"),
+        ("complaints", "resolution_rating", "INTEGER"),
         ("meal_polls", "auto_apply_winner", f"BOOLEAN NOT NULL DEFAULT {bool_true}"),
         ("meal_polls", "applied_to_menu", f"BOOLEAN NOT NULL DEFAULT {bool_false}"),
         ("meal_polls", "closed_early", f"BOOLEAN NOT NULL DEFAULT {bool_false}"),
@@ -185,6 +189,14 @@ def _ensure_compat_columns(target_engine: Engine) -> None:
                     "CHECK (day_tag IN ('normal', 'exam_week', 'festive_special', 'campus_special', 'holiday'))"
                 )
             )
+        if not is_sqlite and "users" in table_names:
+            conn.execute(text("ALTER TABLE users DROP CONSTRAINT IF EXISTS ck_users_role"))
+            conn.execute(
+                text(
+                    "ALTER TABLE users ADD CONSTRAINT ck_users_role "
+                    "CHECK (role IN ('student', 'day_scholar', 'manager', 'dean'))"
+                )
+            )
 
 
 _REQUIRED_COMPAT_COLUMNS: tuple[tuple[str, str], ...] = (
@@ -195,7 +207,11 @@ _REQUIRED_COMPAT_COLUMNS: tuple[tuple[str, str], ...] = (
     ("credit_ledger", "new_balance_paise"),
     ("canteen_transactions", "previous_balance_paise"),
     ("canteen_transactions", "actor_label"),
+    ("meals", "allergens"),
     ("meals", "is_poll_slot"),
+    ("surplus_alerts", "food_safety_checked"),
+    ("surplus_alerts", "handover_note"),
+    ("complaints", "resolution_rating"),
     ("meal_polls", "auto_apply_winner"),
     ("meal_polls", "applied_to_menu"),
     ("meal_polls", "closed_early"),
@@ -234,6 +250,18 @@ _PERF_INDEX_DDL: tuple[tuple[str, str], ...] = (
         "ix_canteen_shared_status_expires",
         'CREATE INDEX IF NOT EXISTS ix_canteen_shared_status_expires ON "canteen_shared_passes" (status, expires_at)',
     ),
+    (
+        "ix_admin_audit_logs_created",
+        'CREATE INDEX IF NOT EXISTS ix_admin_audit_logs_created ON "admin_audit_logs" (created_at)',
+    ),
+    (
+        "ix_meal_ratings_created",
+        'CREATE INDEX IF NOT EXISTS ix_meal_ratings_created ON "meal_ratings" (created_at)',
+    ),
+    (
+        "ix_hygiene_logs_date",
+        'CREATE INDEX IF NOT EXISTS ix_hygiene_logs_date ON "hygiene_logs" (log_date)',
+    ),
 )
 
 
@@ -258,16 +286,28 @@ def _schema_is_current(target_engine: Engine) -> bool:
                         "SELECT table_name, column_name FROM information_schema.columns "
                         "WHERE table_schema = current_schema() AND table_name IN ("
                         "'users', 'credit_ledger', 'canteen_transactions', 'meals', "
-                        "'meal_polls', 'meal_poll_options', 'escalation_settings')"
+                        "'surplus_alerts', 'complaints', 'meal_polls', 'meal_poll_options', "
+                        "'escalation_settings', 'admin_audit_logs', 'meal_ratings', "
+                        "'ingredients', 'inventory_transactions', 'hygiene_logs')"
                     )
                 ).all()
                 present = {(str(t), str(c)) for t, c in rows}
                 if not all(pair in present for pair in _REQUIRED_COMPAT_COLUMNS):
                     return False
+                present_tables = {t for t, _ in present}
+                required_tables = {
+                    "admin_audit_logs",
+                    "meal_ratings",
+                    "ingredients",
+                    "inventory_transactions",
+                    "hygiene_logs",
+                }
+                if not required_tables.issubset(present_tables):
+                    return False
                 idx_rows = conn.execute(
                     text(
                         "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() "
-                        "AND indexname = 'ix_canteen_shared_status_expires'"
+                        "AND indexname = 'ix_hygiene_logs_date'"
                     )
                 ).first()
                 return idx_rows is not None
@@ -281,7 +321,14 @@ def _schema_is_current(target_engine: Engine) -> bool:
             conn.execute(
                 text("SELECT previous_balance_paise, actor_label FROM canteen_transactions LIMIT 0")
             )
-            conn.execute(text("SELECT is_poll_slot FROM meals LIMIT 0"))
+            conn.execute(text("SELECT allergens, is_poll_slot FROM meals LIMIT 0"))
+            conn.execute(text("SELECT food_safety_checked, handover_note FROM surplus_alerts LIMIT 0"))
+            conn.execute(text("SELECT resolution_rating FROM complaints LIMIT 0"))
+            conn.execute(text("SELECT id FROM admin_audit_logs LIMIT 0"))
+            conn.execute(text("SELECT id FROM meal_ratings LIMIT 0"))
+            conn.execute(text("SELECT id FROM ingredients LIMIT 0"))
+            conn.execute(text("SELECT id FROM inventory_transactions LIMIT 0"))
+            conn.execute(text("SELECT id FROM hygiene_logs LIMIT 0"))
             conn.execute(
                 text(
                     "SELECT auto_apply_winner, applied_to_menu, closed_early, poll_kind, is_flex_slot "
@@ -298,7 +345,7 @@ def _schema_is_current(target_engine: Engine) -> bool:
             sqlite_idx = conn.execute(
                 text(
                     "SELECT name FROM sqlite_master WHERE type='index' "
-                    "AND name='ix_canteen_shared_status_expires'"
+                    "AND name='ix_hygiene_logs_date'"
                 )
             ).first()
             return sqlite_idx is not None

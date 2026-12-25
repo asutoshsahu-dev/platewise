@@ -10,6 +10,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from ..database import ensure_utc, get_db_utc_now
+from ..schedules import ist_today
 from ..models import (
     CreditLedger,
     GuestPass,
@@ -165,9 +166,9 @@ def get_net_meal_opt_out_credit_paise(db: Session, user_id: int, meal_id: int) -
 def get_skipped_meals_count_for_month(
     db: Session, user_id: int, now_utc: datetime
 ) -> int:
-    """Count distinct meals currently skipped by the user in the current UTC month."""
-    now_aware = ensure_utc(now_utc)
-    month_start = now_aware.date().replace(day=1)
+    """Count distinct meals currently skipped by the user in the current IST month."""
+    now_ist = ist_today(ensure_utc(now_utc))
+    month_start = now_ist.replace(day=1)
     if month_start.month == 12:
         next_month_start = month_start.replace(year=month_start.year + 1, month=1)
     else:

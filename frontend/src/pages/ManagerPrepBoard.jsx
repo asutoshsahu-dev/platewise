@@ -89,8 +89,8 @@ export function ManagerPrepBoard({ token, user = null }) {
   });
   const [alertTarget, setAlertTarget] = useState('both');
   const [alertPlates, setAlertPlates] = useState('');
-  const [alertContactName, setAlertContactName] = useState('');
-  const [alertContactPhone, setAlertContactPhone] = useState('');
+  const [alertContactName, setAlertContactName] = useState(user?.name || '');
+  const [alertContactPhone, setAlertContactPhone] = useState(user?.phone || '');
   const [alertNote, setAlertNote] = useState('');
   const [sendingAlert, setSendingAlert] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
@@ -609,6 +609,30 @@ export function ManagerPrepBoard({ token, user = null }) {
                       </span>{' '}
                       · {activeTodaySlot.menu_items}
                     </p>
+                    {activeTodaySlot.cooking_formula_note && (
+                      <p className="mt-1.5 text-xs font-medium text-emerald-900/80">
+                        {activeTodaySlot.cooking_formula_note}
+                      </p>
+                    )}
+                    {activeTodaySlot.dietary_counts && (
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+                        {[
+                          { key: 'veg', label: 'Veg', cls: 'border-emerald-200 bg-white/80 text-emerald-800' },
+                          { key: 'non_veg', label: 'Non-Veg', cls: 'border-rose-200 bg-white/80 text-rose-700' },
+                          { key: 'eggetarian', label: 'Egg', cls: 'border-amber-200 bg-white/80 text-amber-800' },
+                          { key: 'jain', label: 'Jain', cls: 'border-emerald-300 bg-white/80 text-emerald-900' },
+                        ]
+                          .filter((d) => Number(activeTodaySlot.dietary_counts[d.key] || 0) > 0)
+                          .map((d) => (
+                            <span
+                              key={d.key}
+                              className={`rounded-full border px-2 py-0.5 font-semibold tabular-nums ${d.cls}`}
+                            >
+                              {d.label}: {activeTodaySlot.dietary_counts[d.key]}
+                            </span>
+                          ))}
+                      </div>
+                    )}
                   </div>
                   <div className="text-left sm:text-right">
                     <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">

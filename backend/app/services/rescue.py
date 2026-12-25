@@ -375,6 +375,8 @@ def create_surplus_alert(
     contact_name: str | None = None,
     contact_phone: str | None = None,
     pickup_note: str | None = None,
+    food_safety_checked: bool = False,
+    handover_note: str | None = None,
     now_utc: datetime | None = None,
 ) -> SurplusAlertView:
     effective_now = ensure_utc(now_utc or datetime.now(timezone.utc))
@@ -390,6 +392,8 @@ def create_surplus_alert(
         contact_name=contact_name.strip() if contact_name and contact_name.strip() else None,
         contact_phone=contact_phone.strip() if contact_phone and contact_phone.strip() else None,
         pickup_note=pickup_note.strip() if pickup_note and pickup_note.strip() else None,
+        food_safety_checked=bool(food_safety_checked),
+        handover_note=handover_note.strip() if handover_note and handover_note.strip() else None,
         status="alerted",
         created_at=effective_now,
         updated_at=effective_now,

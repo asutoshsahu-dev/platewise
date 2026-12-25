@@ -47,6 +47,7 @@ export function ComplaintCard({
   const [responseText, setResponseText] = useState('');
   const [followUpOpen, setFollowUpOpen] = useState(false);
   const [followUpNote, setFollowUpNote] = useState('');
+  const [resolutionRating, setResolutionRating] = useState(0);
   const [copied, setCopied] = useState(false);
   const [localError, setLocalError] = useState('');
 
@@ -227,14 +228,37 @@ export function ComplaintCard({
       {!isManager && !isResolved && (
         <div className="mt-5 space-y-4 border-t border-stone-100 pt-5">
           <div className="rounded-xl border border-stone-200/80 bg-stone-50 p-4">
-            <p className="text-xs font-medium leading-relaxed text-stone-700">
-              Verify the fix before marking Resolved.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-medium leading-relaxed text-stone-700">
+                Verify the fix before marking Resolved.
+              </p>
+              <div className="flex items-center gap-1" aria-label="Optional resolution satisfaction rating">
+                <span className="text-[11px] text-stone-500">Rate fix:</span>
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    aria-label={`Rate fix ${n} out of 5`}
+                    onClick={() => setResolutionRating(n)}
+                    className={`rounded px-1 text-xs font-bold ${
+                      n <= resolutionRating ? 'text-amber-500' : 'text-stone-300 hover:text-amber-400'
+                    }`}
+                  >
+                    ★
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="mt-2.5 flex flex-wrap gap-2">
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => onResolve(complaint.id, { action: 'confirm_resolve' })}
+                onClick={() =>
+                  onResolve(complaint.id, {
+                    action: 'confirm_resolve',
+                    ...(resolutionRating >= 1 ? { resolution_rating: resolutionRating } : {}),
+                  })
+                }
                 className={`inline-flex min-h-[38px] items-center gap-1.5 px-4 text-xs font-semibold ${SEMANTIC_GREEN_BTN_CLS}`}
               >
                 <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -345,9 +369,10 @@ export function ComplaintCard({
                 href={contacts.portal_url}
                 target="_blank"
                 rel="noopener noreferrer"
+                title="External government portal link — not auto-submitted by PlateWise"
                 className={`inline-flex min-h-[38px] items-center gap-1.5 px-3.5 text-xs font-semibold ${SEMANTIC_RED_BTN_CLS}`}
               >
-                food.odisha.gov.in
+                food.odisha.gov.in (External)
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               </a>
             )}

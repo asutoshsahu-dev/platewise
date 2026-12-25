@@ -13,17 +13,21 @@ from ..models import (
     CanteenSharedPass,
     CanteenTransaction,
     Complaint,
+    Ingredient,
     Meal,
     MealCheckin,
     MealPoll,
     MealPollVote,
     MealPreference,
+    MealRating,
+    SurplusAlert,
     User,
+    WasteLog,
 )
-from ..schedules import IST, format_ist_datetime
+from ..schedules import IST, format_ist_datetime, ist_today
 from .complaints import auto_escalate_overdue_complaints
 
-ReportType = Literal["meals_polls", "canteen_ledger", "issues_sla"]
+ReportType = Literal["meals_polls", "canteen_ledger", "issues_sla", "executive_summary"]
 
 # A4 portrait in points (72 pt = 1 inch)
 _PAGE_W = 595.28
@@ -293,6 +297,135 @@ def generate_manager_report_pdf(
     range_label = f"Date Range: {from_date.isoformat()} to {to_date.isoformat()} (IST)"
     gen_label = f"Generated: {format_ist_datetime(effective_now)}"
 
+    if report_type == "executive_summary":
+        auto_escalate_overdue_complaints(db, now_utc=effective_now)
+        builder = _PdfBuilder(
+            "Executive Summary (Dean / Principal)",
+            f"{range_label} | Non-PII Institutional Overview",
+            gen_label,
+        )
+        hostel_cnt = int(
+            db.execute(select(func.count(User.id)).where(User.role == "student")).scalar_one()
+        )
+        ds_cnt = int(
+            db.execute(select(func.count(User.id)).where(User.role == "day_scholar")).scalar_one()
+        )
+        meals_in_range = (
+            db.execute(select(Meal.id).where(Meal.meal_date >= from_date, Meal.meal_date <= to_date))
+            .scalars()
+            .all()
+        )
+        served_cnt = 0
+        skipped_cnt = 0
+        if meals_in_range:
+            served_cnt = int(
+                db.execute(
+                    select(func.count(MealCheckin.id)).where(MealCheckin.meal_id.in_(meals_in_range))
+                ).scalar_one()
+            )
+            skipped_cnt = int(
+                db.execute(
+                    select(func.count(MealPreference.id)).where(
+                        MealPreference.meal_id.in_(meals_in_range),
+                        MealPreference.status == "skipped",
+                    )
+                ).scalar_one()
+            )
+        est_avoided_kg = round(skipped_cnt * 0.35, 1)
+        est_savings_paise = skipped_cnt * 3500  # Illustrative avg ₹35/meal avoided estimate.
+
+        rating_row = db.execute(
+            select(func.count(MealRating.id), func.avg(MealRating.rating)).where(
+                MealRating.created_at >= start_utc, MealRating.created_at < end_utc
+            )
+        ).first()
+        rating_cnt = int(rating_row[0] or 0) if rating_row else 0
+        avg_rating_str = f"{float(rating_row[1]):.2f} / 5" if (rating_row and rating_row[1] is not None) else "No ratings yet"
+
+        waste_rows_exec = db.execute(
+            select(func.coalesce(func.sum(WasteLog.cooked_kg), 0), func.coalesce(func.sum(WasteLog.leftover_kg), 0))
+            .join(Meal, Meal.id == WasteLog.meal_id)
+            .where(Meal.meal_date >= from_date, Meal.meal_date <= to_date)
+        ).first()
+        total_cooked = float(waste_rows_exec[0] or 0) if waste_rows_exec else 0.0
+        total_leftover = float(waste_rows_exec[1] or 0) if waste_rows_exec else 0.0
+        waste_pct_str = f"{(total_leftover / total_cooked) * 100:.1f}%" if total_cooked > 0 else "No logs"
+
+        active_g = int(
+            db.execute(select(func.count(Complaint.id)).where(Complaint.status != "resolved")).scalar_one()
+        )
+        overdue_g = int(
+            db.execute(
+                select(func.count(Complaint.id)).where(
+                    Complaint.status.in_(("escalated_overdue", "escalated_warden", "escalated_fscw"))
+                )
+            ).scalar_one()
+        )
+        resolved_g = int(
+            db.execute(select(func.count(Complaint.id)).where(Complaint.status == "resolved")).scalar_one()
+        )
+        donated_alerts = int(
+            db.execute(
+                select(func.count(SurplusAlert.id)).where(
+                    SurplusAlert.created_at >= start_utc, SurplusAlert.created_at < end_utc
+                )
+            ).scalar_one()
+        )
+        donated_plates = int(
+            db.execute(
+                select(func.coalesce(func.sum(SurplusAlert.available_plates), 0)).where(
+                    SurplusAlert.created_at >= start_utc, SurplusAlert.created_at < end_utc
+                )
+            ).scalar_one()
+        )
+        inv_total = int(db.execute(select(func.count(Ingredient.id))).scalar_one())
+        inv_low = int(
+            db.execute(
+                select(func.count(Ingredient.id)).where(Ingredient.current_stock <= Ingredient.reorder_level)
+            ).scalar_one()
+        )
+        today_ist_d = ist_today(effective_now)
+        inv_expiring = int(
+            db.execute(
+                select(func.count(Ingredient.id)).where(
+                    Ingredient.expiry_date.is_not(None),
+                    Ingredient.expiry_date <= today_ist_d + timedelta(days=3),
+                )
+            ).scalar_one()
+        )
+
+        builder.add_kpis(
+            [
+                ("Students (HS / DS)", f"{hostel_cnt} / {ds_cnt}"),
+                ("Served / Skipped", f"{served_cnt} / {skipped_cnt}"),
+                ("Est. Waste Avoided", f"{est_avoided_kg} kg (est.)"),
+                ("Meal Satisfaction", avg_rating_str),
+            ]
+        )
+        builder.add_section_title("Operational & Sustainability Summary (No Individual PII)")
+        builder.add_table(
+            [("METRIC", 220, 46), ("VALUE", 140, 26), ("BASIS / NOTE", 162, 34)],
+            [
+                ["Scheduled Meals in Period", str(len(meals_in_range)), "IST calendar window"],
+                ["Logged Cooked vs Leftover", f"{total_cooked:.1f} / {total_leftover:.1f} kg", f"Waste share: {waste_pct_str}"],
+                ["Est. Skip Cost Savings (est.)", _fmt_rs(est_savings_paise), "Skipped x Rs. 35 avg (estimate)"],
+                ["Verified Meal Ratings", str(rating_cnt), "Check-in gated only (no fakes)"],
+                ["Active / Overdue Grievances", f"{active_g} / {overdue_g}", f"Resolved total: {resolved_g}"],
+                ["Food Donation Alerts", f"{donated_alerts} alerts", f"{donated_plates} plates offered"],
+                ["Inventory Items / Low Stock", f"{inv_total} / {inv_low}", f"{inv_expiring} expiring in <= 3 days"],
+            ],
+        )
+        builder.add_section_title("Calculation & Governance Notes")
+        builder.add_table(
+            [("TOPIC", 140, 28), ("DISCLOSURE", 382, 82)],
+            [
+                ["Estimated Savings", "Derived as skipped meals x 0.35 kg and Rs. 35 illustrative average; not audited savings."],
+                ["Privacy Guarantee", "Report excludes student names, IDs, emails, phones, room numbers, and medical notes."],
+                ["External Portals", "FS&CW Odisha links are informational; complaints are not auto-filed with govt systems."],
+            ],
+        )
+        return builder.build()
+
     if report_type == "meals_polls":
         builder = _PdfBuilder("Meal Counts & Poll Summary", range_label, gen_label)
         meals = (
@@ -304,39 +437,41 @@ def generate_manager_report_pdf(
             .scalars()
             .all()
         )
-        total_checkins = 0
-        meal_rows: list[list[str]] = []
-        for m in meals:
-            eating = int(
-                db.execute(
-                    select(func.count(MealPreference.id)).where(
-                        MealPreference.meal_id == m.id, MealPreference.status == "eating"
-                    )
-                ).scalar_one()
-            )
-            skipped = int(
-                db.execute(
-                    select(func.count(MealPreference.id)).where(
-                        MealPreference.meal_id == m.id, MealPreference.status == "skipped"
-                    )
-                ).scalar_one()
-            )
-            scanned = int(
-                db.execute(
-                    select(func.count(MealCheckin.id)).where(MealCheckin.meal_id == m.id)
-                ).scalar_one()
-            )
-            total_checkins += scanned
-            meal_rows.append(
-                [
-                    m.meal_date.isoformat(),
-                    m.meal_type.title(),
-                    m.menu_items,
-                    str(eating),
-                    str(skipped),
-                    str(scanned),
-                ]
-            )
+        # Batched GROUP BY queries eliminate per-meal N+1 loops.
+        meal_ids = [m.id for m in meals]
+        eating_map: dict[int, int] = {}
+        skipped_map: dict[int, int] = {}
+        scanned_map: dict[int, int] = {}
+        if meal_ids:
+            pref_agg = db.execute(
+                select(MealPreference.meal_id, MealPreference.status, func.count(MealPreference.id))
+                .where(MealPreference.meal_id.in_(meal_ids))
+                .group_by(MealPreference.meal_id, MealPreference.status)
+            ).all()
+            for mid, st, cnt in pref_agg:
+                if st == "eating":
+                    eating_map[int(mid)] = int(cnt)
+                elif st == "skipped":
+                    skipped_map[int(mid)] = int(cnt)
+            ci_agg = db.execute(
+                select(MealCheckin.meal_id, func.count(MealCheckin.id))
+                .where(MealCheckin.meal_id.in_(meal_ids))
+                .group_by(MealCheckin.meal_id)
+            ).all()
+            scanned_map = {int(mid): int(cnt) for mid, cnt in ci_agg}
+
+        total_checkins = sum(scanned_map.values())
+        meal_rows: list[list[str]] = [
+            [
+                m.meal_date.isoformat(),
+                m.meal_type.title(),
+                m.menu_items,
+                str(eating_map.get(m.id, 0)),
+                str(skipped_map.get(m.id, 0)),
+                str(scanned_map.get(m.id, 0)),
+            ]
+            for m in meals
+        ]
 
         polls = (
             db.execute(
@@ -348,14 +483,19 @@ def generate_manager_report_pdf(
             .scalars()
             .all()
         )
+        poll_ids = [p.id for p in polls]
+        poll_vote_totals: dict[int, int] = {}
+        if poll_ids:
+            pv_rows = db.execute(
+                select(MealPollVote.poll_id, func.count(MealPollVote.id))
+                .where(MealPollVote.poll_id.in_(poll_ids))
+                .group_by(MealPollVote.poll_id)
+            ).all()
+            poll_vote_totals = {int(pid): int(cnt) for pid, cnt in pv_rows}
+
         poll_rows: list[list[str]] = []
         for p in polls:
-            votes = db.execute(
-                select(MealPollVote.option_id, func.count(MealPollVote.id))
-                .where(MealPollVote.poll_id == p.id)
-                .group_by(MealPollVote.option_id)
-            ).all()
-            total_votes = sum(int(c) for _, c in votes)
+            total_votes = poll_vote_totals.get(p.id, 0)
             winner_label = "No winner / Open"
             if p.winning_option_id:
                 match = next((o for o in p.options if o.id == p.winning_option_id), None)

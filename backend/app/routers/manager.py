@@ -10,7 +10,7 @@ from sqlalchemy import desc, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..auth import require_manager
+from ..auth import require_manager, require_manager_or_dean
 from ..database import ensure_utc, get_db, get_utc_now
 from ..models import (
     CreditLedger,
@@ -26,6 +26,7 @@ from ..models import (
 from ..menu_presets import get_preset_slot
 from ..schedules import MEAL_SLOT_ORDER, get_meal_window_utc, ist_today
 from ..schemas import (
+    ActualVsPredictedItem,
     AnalyticsResponse,
     ApplyMenuPresetRequest,
     CheckinVerifyRequest,
@@ -46,6 +47,7 @@ from ..schemas import (
     TodayPrepSlotOut,
     TopSkippedMealItem,
     UnresponsiveStudentOut,
+    WasteByMealTypeItem,
     WasteLogOut,
     WasteLogRequest,
     WasteTrendItem,
@@ -216,6 +218,7 @@ def create_meal(
         guest_price_paise=payload.guest_price_paise,
         day_tag=payload.day_tag,
         dietary_options=payload.dietary_options,
+        allergens=payload.allergens,
         is_poll_slot=bool(payload.is_poll_slot),
     )
     db.add(meal)
@@ -252,6 +255,8 @@ def update_meal(
         meal.day_tag = payload.day_tag
     if "dietary_options" in payload.model_fields_set:
         meal.dietary_options = payload.dietary_options
+    if "allergens" in payload.model_fields_set:
+        meal.allergens = payload.allergens
     if payload.is_poll_slot is not None:
         meal.is_poll_slot = bool(payload.is_poll_slot)
 
@@ -325,6 +330,8 @@ def _serialize_today_prep_slot(slot: TodayPrepSlot) -> TodayPrepSlotOut:
         active_guest_passes=slot.active_guest_passes,
         used_guest_passes=slot.used_guest_passes,
         plates_to_prepare=slot.plates_to_prepare,
+        estimated_plates_incl_default=slot.estimated_plates_incl_default,
+        cooking_formula_note=slot.cooking_formula_note,
         checked_in_count=slot.checked_in_count,
         pending_nudged_recently_count=slot.pending_nudged_recently_count,
         unresponsive_ready_count=slot.unresponsive_ready_count,
@@ -559,6 +566,10 @@ def get_prep_summary(
     plates_to_cook = eating_count + active_guest_passes + used_guest_passes
     confirmed_plates_to_prepare = confirmed_eating_count + active_guest_passes + used_guest_passes
     unclaimed_plates = max(0, plates_to_cook - checked_in_count)
+    formula_note = (
+        f"Confirmed {confirmed_eating_count} + Pending {not_responded_count} (default Eating) "
+        f"+ Guests {active_guest_passes + used_guest_passes} = {plates_to_cook} est. plates."
+    )
     return PrepSummaryResponse(
         meal_id=meal_id,
         total_students=total_students,
@@ -572,6 +583,7 @@ def get_prep_summary(
         used_transfers_count=used_transfers,
         plates_to_cook=plates_to_cook,
         confirmed_plates_to_prepare=confirmed_plates_to_prepare,
+        cooking_formula_note=formula_note,
         checked_in_count=checked_in_count,
         unclaimed_plates=unclaimed_plates,
         seconds_until_end=seconds_until_end,
@@ -790,6 +802,74 @@ def get_analytics(
         for row in top_rows
     ]
 
+    # Waste breakdown aggregated by meal_type.
+    waste_by_slot: dict[str, list[tuple[float, float]]] = {}
+    for w_item in waste_trend:
+        waste_by_slot.setdefault(w_item.meal_type, []).append((w_item.waste_pct, w_item.leftover_kg))
+    waste_by_meal_type = [
+        WasteByMealTypeItem(
+            meal_type=mt,
+            logs_count=len(vals),
+            avg_waste_pct=round(sum(v[0] for v in vals) / len(vals), 1),
+            total_leftover_kg=round(sum(v[1] for v in vals), 2),
+        )
+        for mt in MEAL_SLOT_ORDER
+        if (vals := waste_by_slot.get(mt))
+    ]
+
+    # Actual vs booked/predicted turnout on completed meals inside selected window.
+    total_students = int(
+        db.execute(select(func.count(User.id)).where(User.role == "student")).scalar_one()
+    )
+    past_stmt = (
+        select(Meal)
+        .where(Meal.ends_at < ensure_utc(now_utc))
+        .order_by(Meal.meal_date.desc(), Meal.starts_at.desc())
+        .limit(16)
+    )
+    if cutoff_date is not None:
+        past_stmt = past_stmt.where(Meal.meal_date >= cutoff_date)
+    past_meals = list(reversed(db.execute(past_stmt).scalars().all()))
+    actual_vs_predicted: list[ActualVsPredictedItem] = []
+    if past_meals and total_students > 0:
+        pm_ids = [m.id for m in past_meals]
+        skip_rows = db.execute(
+            select(MealPreference.meal_id, func.count(MealPreference.id))
+            .where(MealPreference.meal_id.in_(pm_ids), MealPreference.status == "skipped")
+            .group_by(MealPreference.meal_id)
+        ).all()
+        skip_map = {int(mid): int(cnt) for mid, cnt in skip_rows}
+        ci_rows = db.execute(
+            select(MealCheckin.meal_id, func.count(MealCheckin.id))
+            .where(
+                MealCheckin.meal_id.in_(pm_ids),
+                MealCheckin.checkin_type.in_(("student", "emergency_walkin", "transfer")),
+            )
+            .group_by(MealCheckin.meal_id)
+        ).all()
+        ci_map = {int(mid): int(cnt) for mid, cnt in ci_rows}
+        for pm in past_meals:
+            booked = max(0, total_students - skip_map.get(pm.id, 0))
+            checked = ci_map.get(pm.id, 0)
+            no_show = max(0, booked - checked)
+            ns_pct = round((no_show / booked) * 100.0, 1) if booked > 0 else 0.0
+            actual_vs_predicted.append(
+                ActualVsPredictedItem(
+                    meal_id=pm.id,
+                    meal_date=pm.meal_date,
+                    meal_type=pm.meal_type,
+                    booked_plates=booked,
+                    checked_in_plates=checked,
+                    no_show_plates=no_show,
+                    no_show_pct=ns_pct,
+                )
+            )
+    avg_no_show_pct = (
+        round(sum(x.no_show_pct for x in actual_vs_predicted) / len(actual_vs_predicted), 1)
+        if actual_vs_predicted
+        else 0.0
+    )
+
     return AnalyticsResponse(
         waste_trend=waste_trend,
         total_rebates_paise=total_rebates_paise,
@@ -797,6 +877,9 @@ def get_analytics(
         total_skipped_meals=total_skipped_meals,
         estimated_food_saved_kg=round(total_skipped_meals * ESTIMATED_KG_PER_SKIPPED_MEAL, 2),
         top_skipped_meals=top_skipped_meals,
+        actual_vs_predicted=actual_vs_predicted,
+        waste_by_meal_type=waste_by_meal_type,
+        avg_no_show_pct=avg_no_show_pct,
     )
 
 
@@ -805,10 +888,15 @@ def export_manager_report_pdf_route(
     report_type: ReportType = Query(default="meals_polls"),
     from_date: date = Query(...),
     to_date: date = Query(...),
-    _manager: User = Depends(require_manager),
+    viewer: User = Depends(require_manager_or_dean),
     db: Session = Depends(get_db),
     now_utc: datetime = Depends(get_utc_now),
 ) -> Response:
+    if viewer.role == "dean" and report_type != "executive_summary":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Dean accounts can only export the non-PII Executive Summary report.",
+        )
     if from_date > to_date:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
