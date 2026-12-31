@@ -265,7 +265,7 @@ def get_ratings_summary(
 
 
 def seed_starter_ingredients(db: Session, *, actor: User, now_utc: datetime | None = None) -> dict[str, int]:
-    """Idempotently add the Odisha starter pantry catalog (0 stock — manager fills verified qty)."""
+    """Idempotently add the Odisha starter pantry catalog (0 stock: manager fills verified qty)."""
     effective_now = ensure_utc(now_utc or datetime.now(timezone.utc))
     existing_names = {n.lower() for n in db.execute(select(Ingredient.name)).scalars().all()}
     added = 0
@@ -549,7 +549,7 @@ def get_executive_overview(
     if redact_comments:
         ratings_agg = {**ratings_agg, "recent_comments": []}
 
-    # Grievances (counts only — zero titles/names/medical notes!)
+    # Grievances (counts only: zero titles/names/medical notes!)
     active_grievances = int(
         db.execute(select(func.count(Complaint.id)).where(Complaint.status != "resolved")).scalar_one()
     )
@@ -627,7 +627,7 @@ def get_executive_overview(
         ).scalar_one()
     )
 
-    # Hostel block comparison (aggregated by block label — safe for single-mess campuses)
+    # Hostel block comparison (aggregated by block label: safe for single-mess campuses)
     students_by_block_rows = db.execute(
         select(User.id, func.coalesce(User.hostel_block, "Unassigned"))
         .where(User.role == "student")
@@ -747,17 +747,18 @@ def _redact_audit_summary(action: str, target_type: str, target_id: str | None, 
     if target_type in ("user", "wallet_topup"):
         label = action.replace("_", " ").capitalize()
         ref = f" #{target_id}" if target_id else ""
-        return f"{label} ({target_type.replace('_', ' ')}{ref}) — personal identifier redacted."
+        return f"{label} ({target_type.replace('_', ' ')}{ref}): personal identifier redacted."
     return summary
 
 
 def list_audit_logs(
-    db: Session, *, limit: int = 50, redact_pii: bool = False
+    db: Session, *, limit: int = 50, offset: int = 0, redact_pii: bool = False
 ) -> list[dict[str, object]]:
     rows = (
         db.execute(
             select(AdminAuditLog)
             .order_by(AdminAuditLog.created_at.desc(), AdminAuditLog.id.desc())
+            .offset(max(0, offset))
             .limit(min(100, max(1, limit)))
         )
         .scalars()

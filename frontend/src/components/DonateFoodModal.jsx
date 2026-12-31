@@ -157,7 +157,7 @@ export function DonateFoodModal({
       const richMsg = [
         `[PlateWise Food Donation] ${formatPlates(count)} available (${foodType})`,
         selectedMeal
-          ? `Meal: ${formatMealType(selectedMeal.meal_type)} (${formatShortDate(selectedMeal.meal_date)}) — ${selectedMeal.menu_items}`
+          ? `Meal: ${formatMealType(selectedMeal.meal_type)} (${formatShortDate(selectedMeal.meal_date)}): ${selectedMeal.menu_items}`
           : '',
         `For: ${audienceNames}`,
         `Pickup Gate: ${pickupSpot.trim() || defaultPickupGate}`,
@@ -313,7 +313,7 @@ export function DonateFoodModal({
                   />
                   {startsLater && (
                     <p className="mt-1.5 text-[11px] font-medium text-amber-800">
-                      Serving begins at {formatIstTime(selectedMeal.starts_at)} — confirm only if extra food is ready.
+                      Serving begins at {formatIstTime(selectedMeal.starts_at)}: confirm only if extra food is ready.
                     </p>
                   )}
                 </div>

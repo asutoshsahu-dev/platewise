@@ -522,7 +522,7 @@ export function AnalyticsPage({ token, onNavigatePolls }) {
                   <p className="mt-0.5 text-xs text-stone-600">
                     {ratingsSummary?.total_ratings
                       ? `Avg ${ratingsSummary.avg_overall}/5 across ${ratingsSummary.total_ratings} anonymous ratings`
-                      : 'No verified ratings submitted yet — unlocks after QR check-in.'}
+                      : 'No verified ratings submitted yet: unlocks after QR check-in.'}
                   </p>
                 </div>
               </div>
@@ -533,7 +533,7 @@ export function AnalyticsPage({ token, onNavigatePolls }) {
                       <div className="min-w-0">
                         <p className="truncate font-semibold text-stone-900">{d.menu_items}</p>
                         <p className="text-[11px] text-stone-500">
-                          {formatMealType(d.meal_type)} · {d.avg_rating}★ ({d.count})
+                          {formatMealType(d.meal_type)} · {d.avg_rating}/5 ({d.count})
                         </p>
                       </div>
                       {onNavigatePolls && (
@@ -551,7 +551,7 @@ export function AnalyticsPage({ token, onNavigatePolls }) {
               ) : (
                 <p className="mt-6 text-center text-xs text-stone-500">
                   {ratingsSummary?.total_ratings
-                    ? 'No low-rated dishes flagged below 3.5★.'
+                    ? 'No low-rated dishes flagged below 3.5/5.'
                     : 'Ratings appear here once students rate checked-in meals.'}
                 </p>
               )}

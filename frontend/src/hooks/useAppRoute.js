@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export const DEFAULT_TAB = {
   student: 'meals',
@@ -68,6 +68,7 @@ function parseRoute(role) {
 }
 
 export function useAppRoute(role, { sessionReady = true, onBlockedRedirect } = {}) {
+  const scrollPositionsRef = useRef(new Map());
   const [route, setRoute] = useState(() =>
     role
       ? parseRoute(role)
@@ -111,15 +112,21 @@ export function useAppRoute(role, { sessionReady = true, onBlockedRedirect } = {
       const nextSection = typeof options.section === 'string' ? options.section : '';
       const qs = nextSection ? `?section=${encodeURIComponent(nextSection)}` : '';
       const url = `/${nextTab}${qs}`;
+      if (route.tab && route.tab !== nextTab) {
+        scrollPositionsRef.current.set(route.tab, window.scrollY || 0);
+      }
       if (options.replace) {
         window.history.replaceState({ tab: nextTab, section: nextSection }, '', url);
       } else if (`${window.location.pathname}${window.location.search}` !== url) {
         window.history.pushState({ tab: nextTab, section: nextSection }, '', url);
       }
       setRoute({ tab: nextTab, section: nextSection, isNotFound: false, canonicalUrl: url, blocked: false });
-      window.scrollTo({ top: 0, behavior: 'auto' });
+      const savedY = scrollPositionsRef.current.get(nextTab) ?? 0;
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ top: savedY, behavior: 'auto' });
+      });
     },
-    [role],
+    [role, route.tab],
   );
 
   const setSectionParam = useCallback(

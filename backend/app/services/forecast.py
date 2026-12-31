@@ -221,11 +221,11 @@ def forecast_upcoming_meals(
             if recommended_buffer_pct > 0:
                 plate_word = "plate" if saved == 1 else "plates"
                 suggestion = (
-                    f"{weekday_name} avg {no_show_pct}% booked no-shows — "
+                    f"{weekday_name} avg {no_show_pct}% booked no-shows: "
                     f"cook {recommended_buffer_pct}% less (~{saved} {plate_word} saved)."
                 )
             else:
-                suggestion = f"{weekday_name} turnout is reliable ({no_show_pct}% no-shows) — no buffer trim needed."
+                suggestion = f"{weekday_name} turnout is reliable ({no_show_pct}% no-shows): no buffer trim needed."
         else:
             no_show_pct = 0.0
             recommended_buffer_pct = 0.0

@@ -10,6 +10,7 @@ import {
   MessageSquarePlus,
   Phone,
   ShieldAlert,
+  Star,
 } from 'lucide-react';
 import {
   GLASS_NEUTRAL_BTN_CLS,
@@ -211,7 +212,7 @@ export function ComplaintCard({
                 <span className="font-medium tabular-nums text-stone-500">
                   {formatTimestamp(entry.created_at)}
                 </span>{' '}
-                — {entry.message}
+                - {entry.message}
               </li>
             ))}
           </ul>
@@ -244,7 +245,10 @@ export function ComplaintCard({
                       n <= resolutionRating ? 'text-amber-500' : 'text-stone-300 hover:text-amber-400'
                     }`}
                   >
-                    ★
+                    <Star
+                      className={`h-3.5 w-3.5 ${n <= resolutionRating ? 'fill-amber-400 text-amber-500' : 'text-stone-300'}`}
+                      aria-hidden="true"
+                    />
                   </button>
                 ))}
               </div>
@@ -369,7 +373,7 @@ export function ComplaintCard({
                 href={contacts.portal_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                title="External government portal link — not auto-submitted by PlateWise"
+                title="External government portal link: not auto-submitted by PlateWise"
                 className={`inline-flex min-h-[38px] items-center gap-1.5 px-3.5 text-xs font-semibold ${SEMANTIC_RED_BTN_CLS}`}
               >
                 food.odisha.gov.in (External)
@@ -380,7 +384,7 @@ export function ComplaintCard({
         </div>
       )}
 
-      {/* Manager Controls: NO "Mark Resolved" — only student can close an issue */}
+      {/* Manager Controls: NO "Mark Resolved": only student can close an issue */}
       {isManager && !isResolved && (
         <div className="mt-4 space-y-2.5 border-t border-stone-100 pt-4">
           <textarea

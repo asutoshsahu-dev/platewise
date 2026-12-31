@@ -451,7 +451,7 @@ def respond_to_complaint(
             user_id=complaint.student_id,
             notif_type="complaint_updated",
             title=f"{status_label}: {complaint.title}",
-            message=f"{complaint.manager_response} — Please review and confirm resolution.",
+            message=f"{complaint.manager_response}: Please review and confirm resolution.",
             related_id=complaint.id,
             now_utc=effective_now,
         )

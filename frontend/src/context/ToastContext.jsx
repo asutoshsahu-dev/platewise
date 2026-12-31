@@ -51,6 +51,19 @@ function ToastItem({ toast, onDismiss }) {
         <p className="min-w-0 flex-1 text-xs font-medium leading-relaxed text-stone-800 sm:text-[13px]">
           {toast.text}
         </p>
+        {toast.action?.label && typeof toast.action.onClick === 'function' && (
+          <button
+            type="button"
+            onClick={() => {
+              const fn = toast.action.onClick;
+              onDismiss(toast.id);
+              fn();
+            }}
+            className="pw-press shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+          >
+            {toast.action.label}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => onDismiss(toast.id)}
@@ -94,15 +107,18 @@ export function ToastProvider({ children }) {
     timersRef.current.set(id, timer);
   }, []);
 
-  const showToast = useCallback(({ tone = 'stone', text, duration = DEFAULT_DURATION_MS }) => {
-    const message = String(text || '').trim();
-    if (!message) return;
-    const id = ++idRef.current;
-    setToasts((prev) => {
-      const next = prev.filter((t) => t.text !== message || t.closing).slice(-2);
-      return [...next, { id, tone, text: message, duration, closing: false }];
-    });
-  }, []);
+  const showToast = useCallback(
+    ({ tone = 'stone', text, duration = DEFAULT_DURATION_MS, action = null }) => {
+      const message = String(text || '').trim();
+      if (!message) return;
+      const id = ++idRef.current;
+      setToasts((prev) => {
+        const next = prev.filter((t) => t.text !== message || t.closing).slice(-2);
+        return [...next, { id, tone, text: message, duration, action, closing: false }];
+      });
+    },
+    [],
+  );
 
   const value = useMemo(
     () => ({ showToast, dismissToast }),

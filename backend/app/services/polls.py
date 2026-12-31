@@ -321,7 +321,7 @@ def create_poll(
             notif_type="poll_opened",
             title=f"Poll: {spec.display_name} ({meal_date.isoformat()})",
             message=(
-                f"{poll.title} — vote between {format_ist_time(effective_open)} and "
+                f"{poll.title}: vote between {format_ist_time(effective_open)} and "
                 f"{format_ist_time(effective_close)}."
             ),
             related_id=poll.id,
@@ -752,7 +752,7 @@ def close_poll_and_apply_winner(
         else:
             if not votes_by_option:
                 raise InvalidStateError(
-                    "No votes recorded yet — select a winning option explicitly to close."
+                    "No votes recorded yet: select a winning option explicitly to close."
                 )
             max_votes = max(votes_by_option.values())
             tied = [opt for opt in poll.options if votes_by_option.get(opt.id, 0) == max_votes]

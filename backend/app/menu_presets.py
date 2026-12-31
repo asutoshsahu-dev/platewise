@@ -66,7 +66,7 @@ REGULAR_WEEKLY_MENU: dict[int, dict[str, PresetSlot]] = {
             "Grilled Paneer Sandwich",
             "Veg",
             is_poll_slot=True,
-            default_poll_title="Wednesday Evening Snacks — Student's Choice",
+            default_poll_title="Wednesday Evening Snacks: Student's Choice",
             default_poll_options=(
                 ("Grilled Paneer Sandwich", "veg"),
                 ("Light Bara & Ghuguni", "veg"),
@@ -149,7 +149,7 @@ REGULAR_WEEKLY_MENU: dict[int, dict[str, PresetSlot]] = {
             "Veg Biryani + Raita",
             "Veg / Non-Veg",
             is_poll_slot=True,
-            default_poll_title="Sunday Special Dinner — Student's Choice",
+            default_poll_title="Sunday Special Dinner: Student's Choice",
             default_poll_options=(
                 ("Veg Biryani + Raita", "veg"),
                 ("Paneer Butter Masala + Phulka", "veg"),
@@ -195,7 +195,7 @@ FESTIVE_SPECIAL_MENU: dict[str, PresetSlot] = {
         "Hyderabadi Veg Biryani + Mirchi ka Salan + Chenna Poda / Kheer (Optional Chicken/Egg Special Counter)",
         "Veg / Non-Veg",
         is_poll_slot=True,
-        default_poll_title="Festive Special Dinner — Student's Choice",
+        default_poll_title="Festive Special Dinner: Student's Choice",
         default_poll_options=(
             ("Hyderabadi Veg Biryani + Mirchi ka Salan + Chenna Poda", "veg"),
             ("Kashmiri Pulao + Paneer Lababdar + Kheer", "veg"),

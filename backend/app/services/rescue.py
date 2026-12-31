@@ -80,7 +80,7 @@ def _format_surplus_share_message(alert: SurplusAlert, meal: Meal) -> str:
     plate_word = "plate" if alert.available_plates == 1 else "plates"
     lines = [
         f"[PlateWise Surplus Alert] {alert.available_plates} unclaimed {plate_word} available",
-        f"Meal: {slot_name} ({meal.meal_date.isoformat()}) — {meal.menu_items}",
+        f"Meal: {slot_name} ({meal.meal_date.isoformat()}): {meal.menu_items}",
         f"Serving ends: {format_ist_datetime(ensure_utc(meal.ends_at))}",
         f"Audience: {target_label}",
     ]
@@ -116,7 +116,7 @@ def create_meal_transfer(
         ends_at = ensure_utc(meal.ends_at)
         if effective_now < cutoff_at:
             raise InvalidStateError(
-                "Cutoff has not passed yet — simply switch to Skipping for a full wallet credit."
+                "Cutoff has not passed yet: simply switch to Skipping for a full wallet credit."
             )
         if not (effective_now < ends_at):
             raise CutoffExpiredError("This meal's serving window has already ended.")
@@ -128,7 +128,7 @@ def create_meal_transfer(
             )
         ).scalar_one_or_none()
         if pref is not None and pref.status == "skipped":
-            raise InvalidStateError("You already opted out of this meal — there is no plate to pass.")
+            raise InvalidStateError("You already opted out of this meal: there is no plate to pass.")
 
         existing_checkin = db.execute(
             select(MealCheckin.id).where(
@@ -316,7 +316,7 @@ def get_student_no_show_stats(
             month_label=month_label,
             no_show_count=0,
             estimated_waste_kg=0.0,
-            nudge_message=f"Great start! 0 missed booked meals in {month_label} — zero extra waste.",
+            nudge_message=f"Great start! 0 missed booked meals in {month_label}: zero extra waste.",
         )
 
     meal_ids = [m.id for m in past_meals]
@@ -363,16 +363,16 @@ def get_student_no_show_stats(
     )
     waste_kg = round(no_shows * ESTIMATED_KG_PER_NO_SHOW, 1)
     if no_shows == 0:
-        msg = f"Awesome! 0 missed booked meals in {month_label} — thank you for reducing food waste."
+        msg = f"Awesome! 0 missed booked meals in {month_label}: thank you for reducing food waste."
     elif no_shows == 1:
         msg = (
             f"This month you missed 1 booked meal (~{waste_kg} kg food waste). "
-            "No fine — just skip before cutoff or pass your QR to a friend next time!"
+            "No fine: just skip before cutoff or pass your QR to a friend next time!"
         )
     else:
         msg = (
             f"This month you missed {no_shows} booked meals (~{waste_kg} kg food waste). "
-            "No fine — skipping early or transferring your QR helps save food!"
+            "No fine: skipping early or transferring your QR helps save food!"
         )
 
     return NoShowStats(

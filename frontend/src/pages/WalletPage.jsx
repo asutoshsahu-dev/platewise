@@ -300,7 +300,7 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
                       Monthly Mess Bill (Auto-Updated)
                     </h2>
                     <p className="mt-0.5 text-xs text-stone-500">
-                      Info summary only — updates on every scan. Regular meals do not deduct from your wallet balance.
+                      Info summary only: updates on every scan. Regular meals do not deduct from your wallet balance.
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -544,7 +544,7 @@ export function WalletPage({ token, user, onBalanceChange, onNotificationsChange
               </div>
             </div>
             <p className="mt-2 text-[11px] text-stone-500">
-              Demo note: Top-up verification uses manual reference review — no live payment gateway is connected.
+              Demo note: Top-up verification uses manual reference review: no live payment gateway is connected.
             </p>
             <div className="mt-3 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xs">
               {wallet.transactions.length === 0 ? (

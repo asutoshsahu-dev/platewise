@@ -148,7 +148,7 @@ export function isWeekendDateStr(dateStr) {
 }
 
 export function formatIstTime(isoString) {
-  if (!isoString) return '—';
+  if (!isoString) return '-';
   return new Date(isoString).toLocaleTimeString('en-IN', {
     timeZone: IST_TIMEZONE,
     hour: 'numeric',
@@ -344,7 +344,7 @@ export function formatTimeWindow(startsAt, endsAt) {
 }
 
 export function formatShortDate(dateStr) {
-  if (!dateStr) return '—';
+  if (!dateStr) return '-';
   const dt = new Date(`${dateStr}T00:00:00+05:30`);
   if (Number.isNaN(dt.getTime())) return String(dateStr);
   return dt.toLocaleDateString('en-IN', {
@@ -369,7 +369,7 @@ export function formatCompactDayLabel(dateStr, nowMs = Date.now()) {
 }
 
 export function formatTimestamp(isoString) {
-  if (!isoString) return '—';
+  if (!isoString) return '-';
   const dt = new Date(isoString);
   const datePart = dt.toLocaleDateString('en-IN', {
     timeZone: IST_TIMEZONE,

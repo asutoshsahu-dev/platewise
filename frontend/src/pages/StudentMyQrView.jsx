@@ -89,7 +89,7 @@ export function StudentMyQrView({ token, user }) {
     setCancellingId(transferId);
     try {
       await api.cancelTransfer(token, transferId);
-      showToast({ tone: 'stone', text: 'Transfer cancelled — your QR is active again.' });
+      showToast({ tone: 'stone', text: 'Transfer cancelled: your QR is active again.' });
       await loadAll();
     } catch (err) {
       setError(err.message || 'Could not cancel transfer.');
@@ -207,7 +207,7 @@ export function StudentMyQrView({ token, user }) {
                 code={selected.pass_code}
                 label={
                   selected.has_checked_in || selected.pass_code_used
-                    ? '4-Digit Code (Used — Retired)'
+                    ? '4-Digit Code (Used: Retired)'
                     : '4-Digit Pass Code (One-Time Use)'
                 }
                 hint={
@@ -236,14 +236,14 @@ export function StudentMyQrView({ token, user }) {
               }`}
             >
               {selected.has_checked_in
-                ? 'Already eaten — attendance recorded & bill updated.'
+                ? 'Already eaten: attendance recorded & bill updated.'
                 : selected.is_ended
-                  ? 'Expired — serving window ended.'
+                  ? 'Expired: serving window ended.'
                   : selected.active_transfer_code
-                    ? `Transferred to ${selected.active_transfer_to_name || 'a friend'} — original QR blocked.`
+                    ? `Transferred to ${selected.active_transfer_to_name || 'a friend'}: original QR blocked.`
                     : selected.status === 'skipped'
-                      ? 'Opted out — counter scan blocked.'
-                      : 'Confirmed eating — ready to scan.'}
+                      ? 'Opted out: counter scan blocked.'
+                      : 'Confirmed eating: ready to scan.'}
             </p>
           </div>
         </section>

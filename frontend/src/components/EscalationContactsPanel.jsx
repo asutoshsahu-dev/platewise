@@ -80,7 +80,7 @@ export function EscalationContactsPanel({ contacts, isManager, onSave, compact =
             ) : (
               <span className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-stone-200/70 bg-stone-900/[0.04] px-3 text-xs text-stone-600">
                 <Phone className="h-3.5 w-3.5 text-stone-400" aria-hidden="true" />
-                Phone — not set
+                Phone: not set
               </span>
             )}
             {contacts.chief_warden_email ? (
@@ -96,7 +96,7 @@ export function EscalationContactsPanel({ contacts, isManager, onSave, compact =
             ) : (
               <span className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-stone-200/70 bg-stone-900/[0.04] px-3 text-xs text-stone-600">
                 <Mail className="h-3.5 w-3.5 text-stone-400" aria-hidden="true" />
-                Email — not set
+                Email: not set
               </span>
             )}
           </div>

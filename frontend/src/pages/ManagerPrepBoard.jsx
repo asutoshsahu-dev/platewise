@@ -1115,7 +1115,7 @@ export function ManagerPrepBoard({ token, user = null }) {
                   </div>
                   <p className="mt-1 text-xs leading-relaxed text-stone-600">
                     {selectedMeal
-                      ? `${formatShortDate(selectedMeal.meal_date)} · ${formatMealType(selectedMeal.meal_type)} — `
+                      ? `${formatShortDate(selectedMeal.meal_date)} · ${formatMealType(selectedMeal.meal_type)}: `
                       : ''}
                     <strong className="tabular-nums text-stone-900">{formatPlates(preparedPlates)}</strong>{' '}
                     prepared
@@ -1292,7 +1292,7 @@ export function ManagerPrepBoard({ token, user = null }) {
                         ·{' '}
                         <span className="font-semibold uppercase text-stone-700">{al.status}</span>{' '}
                         · {formatSurplusTarget(al.target_group)}
-                        {al.pickup_note ? ` — ${al.pickup_note}` : ''}
+                        {al.pickup_note ? ` - ${al.pickup_note}` : ''}
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <button

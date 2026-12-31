@@ -331,7 +331,7 @@ export function ManagerMonthlyBillsPanel({ token }) {
                       <td className="px-3 py-3 text-right text-emerald-700">
                         {b.role === 'student'
                           ? formatRupeesFromPaise(b.skip_credits_paise + b.compensation_credits_paise)
-                          : '—'}
+                          : '-'}
                       </td>
                       <td className="px-3 py-3 text-right">
                         {b.role === 'student'

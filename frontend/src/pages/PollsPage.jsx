@@ -506,7 +506,7 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
         >
           <span className="flex items-center gap-2">
             <Info className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
-            How voting works — IST windows & winner sync
+            How voting works: IST windows & winner sync
           </span>
           <ChevronDown
             className={`h-4 w-4 text-stone-400 transition-transform duration-200 ${howItWorksOpen ? 'rotate-180' : ''}`}
@@ -654,7 +654,7 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                     </span>
                   ) : isTieClosed ? (
                     <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-amber-500/30 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                      Tie — Manager Pick Needed
+                      Tie: Manager Pick Needed
                     </span>
                   ) : isClosedTime ? (
                     <span
@@ -737,7 +737,7 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                 {isSkipping && !isClosedOrFinalized && (
                   <p className="mt-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-2 text-xs font-medium text-rose-800">
                     <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Marked Skipping — switch back to Eating to vote.</span>
+                    <span>Marked Skipping: switch back to Eating to vote.</span>
                   </p>
                 )}
 
@@ -751,11 +751,11 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                 {isTieClosed && (
                   <p className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
                     <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    Tie — Manager Pick Needed ({maxVotes} {maxVotes === 1 ? 'vote' : 'votes'} each)
+                    Tie: Manager Pick Needed ({maxVotes} {maxVotes === 1 ? 'vote' : 'votes'} each)
                   </p>
                 )}
 
-                {/* Options List — redundant Winning Dish banner removed, green option bar is the sole winner highlight */}
+                {/* Options List: redundant Winning Dish banner removed, green option bar is the sole winner highlight */}
                 <div className="mt-3.5 flex-1 space-y-2">
                   {poll.options.map((opt) => {
                     const isMine = poll.my_option_id === opt.id;
@@ -856,7 +856,7 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                             {isClearWinner && (
                               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
                                 <Trophy className="h-3 w-3" aria-hidden="true" />
-                                {isApplied ? 'Applied to Menu ✓' : 'Winning Dish'}
+                                {isApplied ? 'Applied to Menu' : 'Winning Dish'}
                               </span>
                             )}
                             {isTiedTop && (
@@ -895,8 +895,8 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                         ariaLabel="Choose winning dish"
                         placeholder={
                           poll.has_tie
-                            ? 'Tie — select winning dish'
-                            : 'No votes — pick dish (or Option 1 fallback)'
+                            ? 'Tie: select winning dish'
+                            : 'No votes: pick dish (or Option 1 fallback)'
                         }
                         value={tieChoices[poll.id] ?? ''}
                         onChange={(val) => setTieChoices((p) => ({ ...p, [poll.id]: val }))}
@@ -939,7 +939,7 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                         >
                           <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
                           {isApplied
-                            ? 'Applied to Menu ✓'
+                            ? 'Applied to Menu'
                             : busyId === poll.id
                               ? 'Applying…'
                               : 'Apply Winner to Menu'}
@@ -1093,7 +1093,7 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
                   type="text"
                   required
                   minLength={3}
-                  placeholder="Wednesday Evening Snacks — Student's Choice"
+                  placeholder="Wednesday Evening Snacks: Student's Choice"
                   value={form.title}
                   onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
                   className="mt-1 min-h-[42px] w-full rounded-xl border border-stone-200 px-3 text-sm"
@@ -1103,7 +1103,7 @@ export function PollsPage({ token, user, onNavigateMeals, onNotificationsChange 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-medium text-stone-600">
-                    Options (2–6){editingPoll?.total_votes > 0 ? ' — locked after voting begins' : ''}
+                    Options (2–6){editingPoll?.total_votes > 0 ? ': locked after voting begins' : ''}
                   </p>
                   {(!editingPoll || editingPoll.total_votes === 0) && form.options.length < 6 && (
                     <button

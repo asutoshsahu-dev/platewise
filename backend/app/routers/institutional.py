@@ -224,7 +224,7 @@ def rate_meal_route(
         "meal_id": entry.meal_id,
         "rating": entry.rating,
         "created_at": ensure_utc(entry.created_at).isoformat(),
-        "message": "Thank you — anonymous feedback recorded.",
+        "message": "Thank you: anonymous feedback recorded.",
     }
 
 
@@ -527,7 +527,7 @@ def create_hygiene_log_route(
         action="hygiene_log",
         target_type="hygiene_log",
         target_id=entry.id,
-        summary=f"Logged {entry.shift} hygiene inspection ({entry.log_date.isoformat()}) — {log_status}.",
+        summary=f"Logged {entry.shift} hygiene inspection ({entry.log_date.isoformat()}): {log_status}.",
         now_utc=effective_now,
     )
     if log_status == "attention_needed":
@@ -677,16 +677,18 @@ def get_executive_overview_route(
 @router.get("/executive/audit-logs")
 def get_executive_audit_logs_route(
     limit: int = Query(default=40, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
     viewer: User = Depends(require_manager_or_dean),
     db: Session = Depends(get_db),
 ) -> list[dict[str, object]]:
-    return list_audit_logs(db, limit=limit, redact_pii=(viewer.role == "dean"))
+    return list_audit_logs(db, limit=limit, offset=offset, redact_pii=(viewer.role == "dean"))
 
 
 @router.get("/manager/audit-logs")
 def get_manager_audit_logs_route(
     limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
     _manager: User = Depends(require_manager),
     db: Session = Depends(get_db),
 ) -> list[dict[str, object]]:
-    return list_audit_logs(db, limit=limit)
+    return list_audit_logs(db, limit=limit, offset=offset)

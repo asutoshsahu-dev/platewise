@@ -75,7 +75,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
-      logout('Your session expired — please sign in again.');
+      logout('Your session expired: please sign in again.');
     });
     return () => setUnauthorizedHandler(null);
   }, [logout]);
@@ -108,7 +108,7 @@ export function AuthProvider({ children }) {
       .catch((err) => {
         if (cancelled || isAbortError(err)) return;
         if (err?.status === 401) {
-          logout('Your session expired — please sign in again.');
+          logout('Your session expired: please sign in again.');
         }
         // On transient network failure keep session ready instead of force-logging out.
       })

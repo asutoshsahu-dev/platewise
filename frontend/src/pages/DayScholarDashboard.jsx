@@ -136,7 +136,7 @@ export function DayScholarDashboard({
       showToast({ tone: 'emerald', text: `${label} copied.` });
       setTimeout(() => setCopiedKey(''), 1800);
     } catch {
-      showToast({ tone: 'amber', text: 'Could not copy automatically — select text manually.' });
+      showToast({ tone: 'amber', text: 'Could not copy automatically: select text manually.' });
     }
   };
 
@@ -429,7 +429,7 @@ export function DayScholarDashboard({
               <PassCodeBadge
                 code={pass.pass_code}
                 label="One-Time 4-Digit Code"
-                hint="Auto-changes after every scan or Rotate QR — never repeats."
+                hint="Auto-changes after every scan or Rotate QR: never repeats."
                 muted={pass.is_frozen || pass.balance_paise <= 0}
                 className="mt-4"
               />
@@ -499,7 +499,7 @@ export function DayScholarDashboard({
               </span>
             </div>
             <p className="mt-1.5 text-xs leading-relaxed text-stone-600">
-              Pay via UPI and submit your reference — balance updates once approved.
+              Pay via UPI and submit your reference: balance updates once approved.
             </p>
 
             {topupStep === 1 ? (
@@ -619,7 +619,7 @@ export function DayScholarDashboard({
 
                 <div>
                   <label htmlFor="ds-topup-receipt" className="block text-xs font-medium text-stone-600">
-                    Payment Receipt Screenshot (optional — filename only in demo)
+                    Payment Receipt Screenshot (optional: filename only in demo)
                   </label>
                   <label
                     htmlFor="ds-topup-receipt"
@@ -982,7 +982,7 @@ export function DayScholarDashboard({
                           {meta.label}
                         </span>
                         <p className="text-xs text-stone-700">
-                          {tx.note || '—'}
+                          {tx.note || '-'}
                           {tx.share_code && (
                             <span className="ml-1 font-mono text-[11px] text-stone-500">
                               ({tx.share_code})
@@ -1044,7 +1044,7 @@ export function DayScholarDashboard({
                             </span>
                           </td>
                           <td className="px-4 py-3 text-xs text-stone-700">
-                            {tx.note || '—'}
+                            {tx.note || '-'}
                             {tx.share_code && (
                               <span className="ml-1.5 font-mono text-[11px] text-stone-500">
                                 ({tx.share_code})

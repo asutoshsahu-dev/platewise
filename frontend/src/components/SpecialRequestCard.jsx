@@ -152,7 +152,7 @@ export function SpecialRequestCard({
       )}
       {req.not_prepared_reason && (
         <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
-          Not prepared — {req.not_prepared_reason}.{' '}
+          Not prepared: {req.not_prepared_reason}.{' '}
           {req.price_paise != null && (
             <span className="font-bold">
               Refunded {formatRupeesFromPaise(req.price_paise)} to wallet.

@@ -23,86 +23,129 @@ export class ApiError extends Error {
   }
 }
 
+function sleepWithSignal(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('Request aborted', 'AbortError'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (signal) signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException('Request aborted', 'AbortError'));
+    };
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function isTransientStatus(status) {
+  return status === 0 || status === 408 || status === 502 || status === 503 || status === 504;
+}
+
 export async function apiRequest(
   path,
-  { method = 'GET', token, body, signal, timeoutMs = DEFAULT_TIMEOUT_MS } = {},
+  { method = 'GET', token, body, signal, timeoutMs = DEFAULT_TIMEOUT_MS, retries = method === 'GET' ? 2 : 0 } = {},
 ) {
-  const headers = { Accept: 'application/json' };
-  if (body !== undefined) {
-    headers['Content-Type'] = 'application/json';
-  }
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-
-  const controller = new AbortController();
-  let timedOut = false;
-  const timeoutId =
-    timeoutMs > 0
-      ? setTimeout(() => {
-          timedOut = true;
-          controller.abort();
-        }, timeoutMs)
-      : null;
-
-  const validSignal =
-    signal && typeof AbortSignal !== 'undefined' && signal instanceof AbortSignal
-      ? signal
-      : null;
-  const onExternalAbort = () => controller.abort();
-  if (validSignal) {
-    if (validSignal.aborted) {
-      if (timeoutId) clearTimeout(timeoutId);
-      const abortErr = new DOMException('Request aborted', 'AbortError');
-      throw abortErr;
+  const attemptOnce = async () => {
+    const headers = { Accept: 'application/json' };
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json';
     }
-    validSignal.addEventListener('abort', onExternalAbort, { once: true });
-  }
-
-  let response;
-  try {
-    response = await fetch(`${API_BASE}${path}`, {
-      method,
-      headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-      signal: controller.signal,
-    });
-  } catch (err) {
-    if (timedOut) {
-      throw new ApiError('Request timed out. Please check your connection and retry.', 408);
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
     }
-    if (isAbortError(err)) {
-      throw err;
-    }
-    throw new ApiError('Unable to reach PlateWise server. Please try again.', 0);
-  } finally {
-    if (timeoutId) clearTimeout(timeoutId);
-    if (validSignal) validSignal.removeEventListener('abort', onExternalAbort);
-  }
 
-  const text = await response.text();
-  let data = null;
-  if (text) {
+    const controller = new AbortController();
+    let timedOut = false;
+    const timeoutId =
+      timeoutMs > 0
+        ? setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+          }, timeoutMs)
+        : null;
+
+    const validSignal =
+      signal && typeof AbortSignal !== 'undefined' && signal instanceof AbortSignal
+        ? signal
+        : null;
+    const onExternalAbort = () => controller.abort();
+    if (validSignal) {
+      if (validSignal.aborted) {
+        if (timeoutId) clearTimeout(timeoutId);
+        const abortErr = new DOMException('Request aborted', 'AbortError');
+        throw abortErr;
+      }
+      validSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+
+    let response;
     try {
-      data = JSON.parse(text);
-    } catch {
-      data = { detail: text };
+      response = await fetch(`${API_BASE}${path}`, {
+        method,
+        headers,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+        signal: controller.signal,
+      });
+    } catch (err) {
+      if (timedOut) {
+        throw new ApiError('Request timed out. Please check your connection and retry.', 408);
+      }
+      if (isAbortError(err)) {
+        throw err;
+      }
+      throw new ApiError('Unable to reach PlateWise server. Please try again.', 0);
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+      if (validSignal) validSignal.removeEventListener('abort', onExternalAbort);
+    }
+
+    const text = await response.text();
+    let data = null;
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = { detail: text };
+      }
+    }
+
+    if (!response.ok) {
+      if (response.status === 401 && token && onUnauthorizedHandler) {
+        onUnauthorizedHandler();
+      }
+      const rawDetail =
+        (data && typeof data.detail === 'string' && data.detail) ||
+        (data && Array.isArray(data.detail) && data.detail[0]?.msg) ||
+        `Request failed (${response.status})`;
+      const message = rawDetail.replace(/^Value error,\s*/i, '');
+      throw new ApiError(message, response.status, data);
+    }
+
+    return data;
+  };
+
+  let lastErr;
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    try {
+      return await attemptOnce();
+    } catch (err) {
+      lastErr = err;
+      const canRetry =
+        attempt < retries &&
+        method === 'GET' &&
+        !isAbortError(err) &&
+        isTransientStatus(err?.status);
+      if (!canRetry) throw err;
+      const baseMs = 250 * 2 ** attempt;
+      const jitterMs = Math.floor(Math.random() * 100);
+      await sleepWithSignal(baseMs + jitterMs, signal);
     }
   }
-
-  if (!response.ok) {
-    if (response.status === 401 && token && onUnauthorizedHandler) {
-      onUnauthorizedHandler();
-    }
-    const rawDetail =
-      (data && typeof data.detail === 'string' && data.detail) ||
-      (data && Array.isArray(data.detail) && data.detail[0]?.msg) ||
-      `Request failed (${response.status})`;
-    const message = rawDetail.replace(/^Value error,\s*/i, '');
-    throw new ApiError(message, response.status, data);
-  }
-
-  return data;
+  throw lastErr;
 }
 
 export const api = {
@@ -694,7 +737,7 @@ export const api = {
       });
     } catch (err) {
       if (isAbortError(err)) {
-        throw new ApiError('Report export timed out — please try a shorter date range.', 408);
+        throw new ApiError('Report export timed out: please try a shorter date range.', 408);
       }
       throw new ApiError('Unable to export PDF report right now.', 0);
     } finally {

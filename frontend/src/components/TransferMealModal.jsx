@@ -141,7 +141,7 @@ export function TransferMealModal({ token, meal, onTransferred, onClose }) {
           ) : (
             <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
               <p className="rounded-2xl border border-amber-500/25 bg-amber-500/[0.09] px-3 py-2 text-xs text-amber-800 backdrop-blur-sm">
-                Cutoff has passed, so no credit refund is issued — passing your plate ensures freshly
+                Cutoff has passed, so no credit refund is issued: passing your plate ensures freshly
                 cooked food is not wasted.
               </p>
 

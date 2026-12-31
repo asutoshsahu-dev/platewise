@@ -388,7 +388,7 @@ export function SpecialRequestsPage({
                       runAction(
                         id,
                         () => api.paySpecialRequest(token, id),
-                        'Payment received — kitchen notified.',
+                        'Payment received: kitchen notified.',
                       )
                     }
                     onCancel={(id) =>
@@ -414,7 +414,7 @@ export function SpecialRequestsPage({
                         payload.action === 'not_prepared'
                           ? 'Refunded to student wallet.'
                           : payload.action === 'prepared'
-                            ? 'Marked prepared — student notified.'
+                            ? 'Marked prepared: student notified.'
                             : 'Marked as preparing.',
                       )
                     }

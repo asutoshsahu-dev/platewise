@@ -179,7 +179,7 @@ export function StudentDashboard({
     const prevSaved = monthlySavedPaise;
     const prevSkipped = monthlySkippedCount;
 
-    // Optimistic UI update — flip immediately, reconcile or roll back when server responds.
+    // Optimistic UI update: flip immediately, reconcile or roll back when server responds.
     if (target) {
       const creditDelta =
         target.status !== nextStatus
@@ -241,17 +241,30 @@ export function StudentDashboard({
       onNotificationsChange?.();
       if (res.changed) {
         const voteNote = res.removed_poll_votes > 0 ? ' Open dish poll vote removed.' : '';
+        const prevStatus = target?.status;
+        const prevReason = target?.skip_reason || null;
+        const prevNote = target?.skip_note || null;
         showToast({
           tone: res.delta_paise > 0 ? 'emerald' : 'stone',
+          duration: 5500,
           text:
             res.delta_paise > 0
               ? `Meal skipped. ${formatRupeesFromPaise(res.delta_paise, { showSign: true })} credited.${voteNote}`
               : `Back to eating. ${formatRupeesFromPaise(res.delta_paise, { showSign: true })} reversed.`,
+          action:
+            prevStatus && prevStatus !== res.status
+              ? {
+                  label: 'Undo',
+                  onClick: () => {
+                    void handleToggle(mealId, prevStatus, prevReason, prevNote);
+                  },
+                }
+              : null,
         });
       } else if (nextStatus === 'skipped') {
         showToast({ tone: 'emerald', text: 'Skip reason updated.' });
       } else {
-        showToast({ tone: 'emerald', text: 'Confirmed — your plate is reserved.' });
+        showToast({ tone: 'emerald', text: 'Confirmed: your plate is reserved.' });
       }
     } catch (err) {
       setMeals(prevMeals);
@@ -270,7 +283,7 @@ export function StudentDashboard({
     setCancellingTransferId(transferId);
     try {
       await api.cancelTransfer(token, transferId);
-      showToast({ tone: 'stone', text: 'Transfer cancelled — your QR is active again.' });
+      showToast({ tone: 'stone', text: 'Transfer cancelled: your QR is active again.' });
       await loadMeals();
     } catch (err) {
       showToast({ tone: 'rose', text: err.message || 'Could not cancel transfer.' });
@@ -447,13 +460,13 @@ export function StudentDashboard({
         <Collapsible open={guideOpen}>
           <div className="grid grid-cols-1 gap-3 border-t border-stone-100 px-4 py-3.5 text-xs text-stone-600 sm:grid-cols-3">
             <p>
-              <strong className="text-stone-900">1. Choose before cutoff</strong> — Mark Eating or Skipping up to 4 days ahead.
+              <strong className="text-stone-900">1. Choose before cutoff</strong>: Mark Eating or Skipping up to 4 days ahead.
             </p>
             <p>
-              <strong className="text-stone-900">2. Earn credits on skips</strong> — Skipped meals add instant credit to your wallet.
+              <strong className="text-stone-900">2. Earn credits on skips</strong>: Skipped meals add instant credit to your wallet.
             </p>
             <p>
-              <strong className="text-stone-900">3. Transfer if locked</strong> — Missed the cutoff? Transfer your meal pass to a friend before serving ends.
+              <strong className="text-stone-900">3. Transfer if locked</strong>: Missed the cutoff? Transfer your meal pass to a friend before serving ends.
             </p>
           </div>
         </Collapsible>

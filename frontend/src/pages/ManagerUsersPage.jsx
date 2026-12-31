@@ -696,7 +696,7 @@ export function ManagerUsersPage({ token }) {
                     ) : u.hostel_block ? (
                       `${u.hostel_block}${u.room_no ? ` · ${u.room_no}` : ''}`
                     ) : (
-                      '—'
+                      '-'
                     )}
                   </span>
                 </div>
@@ -786,7 +786,7 @@ export function ManagerUsersPage({ token }) {
                       ) : u.hostel_block ? (
                         `${u.hostel_block}${u.room_no ? ` · ${u.room_no}` : ''}`
                       ) : (
-                        '—'
+                        '-'
                       )}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3">

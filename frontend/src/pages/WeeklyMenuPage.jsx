@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, CalendarRange, ChevronDown, RefreshCw, Sparkles, Vote, X } from 'lucide-react';
+import { ArrowRight, BookOpen, CalendarDays, CalendarRange, ChevronDown, RefreshCw, Vote, X } from 'lucide-react';
 import { api, isAbortError } from '../api';
 import { readCacheData, userCacheKey, writeCache } from '../cache';
 import { Collapsible } from '../components/Collapsible';
@@ -215,7 +215,7 @@ function StudentPollBadge({ slot, pollDetail = null, isLive, onNavigatePolls }) 
 }
 
 function SlotCell({ slot, pollDetail = null, isPollOverlay = false, isPollLive = false, onNavigatePolls }) {
-  if (!slot) return <span className="text-xs text-stone-400">—</span>;
+  if (!slot) return <span className="text-xs text-stone-400">-</span>;
   const showPoll = Boolean(slot.is_poll_slot || isPollOverlay || isPollLive);
   return (
     <div className="min-w-0">
@@ -380,7 +380,7 @@ export function WeeklyMenuPage({ token, onNavigatePolls }) {
                 : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
             }`}
           >
-            <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <CalendarDays className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             {todayOverrideMode.label}
           </button>
         )}
@@ -388,14 +388,14 @@ export function WeeklyMenuPage({ token, onNavigatePolls }) {
 
       {modeFilter === 'festive_special' && (
         <p className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900">
-          <Sparkles className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
-          Festive / Campus Special preset preview — applies on announced celebration dates with separate Veg and Non-Veg counters.
+          <CalendarDays className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
+          Festive / Campus Special preset preview: applies on announced celebration dates with separate Veg and Non-Veg counters.
         </p>
       )}
       {modeFilter === 'exam_week' && (
         <p className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-900">
-          <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
-          Exam Week preset preview — light, steady-energy meals with zero heavy deep-fried items.
+          <BookOpen className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+          Exam Week preset preview: light, steady-energy meals with zero heavy deep-fried items.
         </p>
       )}
 

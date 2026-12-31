@@ -41,7 +41,7 @@ def _pdf_escape(text: str) -> str:
     cleaned = (
         str(text or "")
         .replace("₹", "Rs. ")
-        .replace("—", "-")
+        .replace("\u2014", "-")
         .replace("–", "-")
         .replace("·", "|")
         .replace("’", "'")

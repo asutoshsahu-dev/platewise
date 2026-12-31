@@ -442,7 +442,7 @@ export function CounterScanner({ token, initialMealId }) {
             name: res.subject_name || 'Student',
             studentId: res.subject_student_id || '',
             status: 'ok',
-            label: 'Ate ✓',
+            label: 'Ate',
           });
           void loadSessionCounts(mealIdRef.current);
         } else if (res.outcome === 'DUPLICATE_SCAN') {
@@ -471,7 +471,7 @@ export function CounterScanner({ token, initialMealId }) {
           playFeedback('err');
           flashOverlay(
             'err',
-            res.outcome === 'OPTED_OUT_BLOCK' ? 'Opted Out — Blocked' : 'Not Verified',
+            res.outcome === 'OPTED_OUT_BLOCK' ? 'Opted Out: Blocked' : 'Not Verified',
             res.subject_student_id || '',
             res.subject_name || cleanScanMessage(res.message),
           );
@@ -958,7 +958,7 @@ export function CounterScanner({ token, initialMealId }) {
                   <span className="absolute -bottom-0.5 -left-0.5 h-9 w-9 rounded-bl-3xl border-b-4 border-l-4 border-emerald-400" />
                   <span className="absolute -bottom-0.5 -right-0.5 h-9 w-9 rounded-br-3xl border-b-4 border-r-4 border-emerald-400" />
                   <div className="absolute inset-x-4 inset-y-3 overflow-hidden">
-                    <div className="pw-scan-laser h-0.5 w-full rounded-full bg-gradient-to-r from-transparent via-emerald-400 to-transparent shadow-[0_0_12px_rgba(52,211,153,0.95)]" />
+                    <div className="pw-scan-laser h-0.5 w-full rounded-full bg-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.95)]" />
                   </div>
                 </div>
                 <p className="relative z-10 mt-5 rounded-full bg-black/45 px-3.5 py-1 text-xs font-medium text-white/90 backdrop-blur-sm">
@@ -1076,7 +1076,7 @@ export function CounterScanner({ token, initialMealId }) {
                   </p>
                   <p className="mt-0.5 text-xs leading-relaxed">
                     {lastResult.outcome === 'OPTED_OUT_BLOCK' && lastResult.opted_out_at
-                      ? `Opted out at ${formatTimestamp(lastResult.opted_out_at)} — cannot check in.`
+                      ? `Opted out at ${formatTimestamp(lastResult.opted_out_at)}: cannot check in.`
                       : lastResult.outcome === 'DUPLICATE_SCAN' && lastResult.checked_in_at
                         ? `Already scanned at ${new Date(lastResult.checked_in_at).toLocaleTimeString('en-IN', {
                             timeZone: 'Asia/Kolkata',
@@ -1277,7 +1277,7 @@ export function CounterScanner({ token, initialMealId }) {
                   }`}
                 >
                   {lastResult.subject_name ? `${lastResult.subject_name} ` : ''}
-                  {lastResult.subject_student_id ? `(${lastResult.subject_student_id}) — ` : ''}
+                  {lastResult.subject_student_id ? `(${lastResult.subject_student_id}): ` : ''}
                   {cleanScanMessage(lastResult.message)}
                 </p>
               )}

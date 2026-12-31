@@ -7,12 +7,15 @@ import contextlib
 import json
 import logging
 import os
+import threading
 import time
+from collections import defaultdict, deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from sqlalchemy import func, inspect, or_, select, text
 
@@ -174,6 +177,39 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    api_buckets: dict[str, deque[float]] = defaultdict(deque)
+    api_rl_lock = threading.Lock()
+    api_rl_window = 60.0
+    api_rl_max = int(os.getenv("API_RATE_LIMIT_PER_MIN", "180"))
+
+    @app.middleware("http")
+    async def api_burst_rate_limit(request: Request, call_next):
+        path = request.url.path
+        if (
+            api_rl_max > 0
+            and path.startswith("/api/")
+            and path not in ("/api/auth/login", "/api/time")
+            and request.method != "OPTIONS"
+        ):
+            client_ip = (
+                (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+                or (request.client.host if request.client else "unknown")
+            )
+            now_mono = time.monotonic()
+            with api_rl_lock:
+                bucket = api_buckets[client_ip]
+                while bucket and (now_mono - bucket[0]) > api_rl_window:
+                    bucket.popleft()
+                if len(bucket) >= api_rl_max:
+                    retry_after = max(1, int(api_rl_window - (now_mono - bucket[0])))
+                    return JSONResponse(
+                        status_code=429,
+                        content={"detail": f"Too many requests. Retry in {retry_after}s."},
+                        headers={"Retry-After": str(retry_after)},
+                    )
+                bucket.append(now_mono)
+        return await call_next(request)
 
     @app.middleware("http")
     async def structured_request_log(request: Request, call_next):

@@ -24,7 +24,7 @@ export const SEMANTIC_GREEN_CLS =
 export const SEMANTIC_GREEN_BTN_CLS =
   'pw-press rounded-full border border-stone-200/80 bg-white/90 text-stone-700 hover:border-emerald-500/35 hover:bg-emerald-500/15 hover:text-emerald-800 focus-visible:border-emerald-500/40 focus-visible:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-50';
 export const SEMANTIC_GREEN_SUBMIT_CLS =
-  'pw-press rounded-full bg-emerald-600 text-white shadow-xs hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60';
+  'pw-press rounded-full bg-emerald-700 text-white shadow-xs hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60';
 
 export const SEMANTIC_AMBER_CLS =
   'border border-amber-500/25 bg-amber-500/12 text-amber-800';

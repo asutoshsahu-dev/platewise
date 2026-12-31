@@ -319,8 +319,8 @@ export function InventoryPage({ token, user }) {
                             <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-stone-500">
                               {ing.reorder_level} {ing.unit}
                             </td>
-                            <td className="whitespace-nowrap px-4 py-2.5 tabular-nums">{ing.expiry_date || '—'}</td>
-                            <td className="px-4 py-2.5">{ing.supplier_name || '—'}</td>
+                            <td className="whitespace-nowrap px-4 py-2.5 tabular-nums">{ing.expiry_date || '-'}</td>
+                            <td className="px-4 py-2.5">{ing.supplier_name || '-'}</td>
                             <td className="whitespace-nowrap px-4 py-2.5 text-right">
                               {ing.is_expired ? (
                                 <span className="whitespace-nowrap rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700">
@@ -598,7 +598,7 @@ export function InventoryPage({ token, user }) {
                               {item.suggested_purchase_qty > 0 ? `${item.suggested_purchase_qty} ${item.unit}` : 'Sufficient'}
                             </td>
                             <td className="whitespace-nowrap px-4 py-2.5 text-right">
-                              {item.estimated_cost_paise > 0 ? formatRupeesFromPaise(item.estimated_cost_paise) : '—'}
+                              {item.estimated_cost_paise > 0 ? formatRupeesFromPaise(item.estimated_cost_paise) : '-'}
                             </td>
                           </tr>
                         ))}

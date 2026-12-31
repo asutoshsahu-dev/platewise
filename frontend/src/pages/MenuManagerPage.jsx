@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarDays, Plus, RefreshCw, Save, Sparkles, Vote, X } from 'lucide-react';
+import { CalendarDays, Plus, RefreshCw, Save, SlidersHorizontal, Vote, X } from 'lucide-react';
 import { api, isAbortError } from '../api';
 import { readCacheData, userCacheKey, writeCache } from '../cache';
 import { Collapsible } from '../components/Collapsible';
@@ -186,7 +186,7 @@ export function MenuManagerPage({ token }) {
   const openPollLinkModal = (meal) => {
     setPollModalMeal(meal);
     setPollDraft({
-      title: `${formatShortDate(meal.meal_date)} ${formatMealType(meal.meal_type)} — Student's Choice`,
+      title: `${formatShortDate(meal.meal_date)} ${formatMealType(meal.meal_type)}: Student's Choice`,
       autoApply: true,
       windowHours: '24',
       options: [
@@ -324,7 +324,7 @@ export function MenuManagerPage({ token }) {
       <section className="mt-5 rounded-2xl border border-stone-200 bg-white p-4 shadow-xs sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-sm font-bold text-stone-900">
-            <Sparkles className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+            <SlidersHorizontal className="h-4 w-4 text-emerald-700" aria-hidden="true" />
             Menu Mode Preset Switcher
           </h2>
           <span className="text-xs text-stone-500">

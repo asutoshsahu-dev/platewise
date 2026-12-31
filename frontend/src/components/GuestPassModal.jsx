@@ -269,7 +269,7 @@ export function GuestPassModal({ balancePaise, onClose, onSubmitRange }) {
               </div>
               {todayClosed && (
                 <p className="mt-1.5 text-[11px] font-medium text-amber-800">
-                  Today&apos;s {selectedSlot.label} {todayEnded ? 'has already ended' : 'cutoff has passed'} — moved to{' '}
+                  Today&apos;s {selectedSlot.label} {todayEnded ? 'has already ended' : 'cutoff has passed'}: moved to{' '}
                   {formatShortDate(minDate)}.
                 </p>
               )}

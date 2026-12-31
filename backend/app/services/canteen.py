@@ -357,13 +357,13 @@ def redeem_canteen_qr(
             raise InvalidCanteenQRError("INVALID_QR: 4-digit canteen code not found.")
         if code_row.pass_kind in ("meal_pass", "guest_pass", "meal_transfer"):
             raise InvalidCanteenQRError(
-                "This is a Hostel Mess code — switch scanner to Hostel QR mode."
+                "This is a Hostel Mess code: switch scanner to Hostel QR mode."
             )
         if code_row.pass_kind == "canteen_share":
             return _redeem_shared_pass(db, manager_id, four_digit, amount_paise, note, effective_now)
         if not code_row.is_active or code_row.used_at is not None or code_row.user_id is None:
             raise InvalidCanteenQRError(
-                "INVALID_QR: This 4-digit code was already used or rotated — ask the student for their new code."
+                "INVALID_QR: This 4-digit code was already used or rotated: ask the student for their new code."
             )
         try:
             owner = acquire_user_write_lock(db, int(code_row.user_id))
@@ -479,7 +479,7 @@ def _redeem_shared_pass(
                 user_id=owner.id,
                 notif_type="canteen_low_balance",
                 title="Low Canteen Balance",
-                message=f"Only ₹{owner.canteen_balance_paise // 100}.{owner.canteen_balance_paise % 100:02d} left — top up soon.",
+                message=f"Only ₹{owner.canteen_balance_paise // 100}.{owner.canteen_balance_paise % 100:02d} left: top up soon.",
                 related_id=tx.id,
                 now_utc=effective_now,
             )
@@ -553,7 +553,7 @@ def _charge_owner_canteen(
             user_id=owner.id,
             notif_type="canteen_low_balance",
             title="Low Canteen Balance",
-            message=f"Only ₹{owner.canteen_balance_paise // 100}.{owner.canteen_balance_paise % 100:02d} left — top up soon.",
+            message=f"Only ₹{owner.canteen_balance_paise // 100}.{owner.canteen_balance_paise % 100:02d} left: top up soon.",
             related_id=tx.id,
             now_utc=effective_now,
         )

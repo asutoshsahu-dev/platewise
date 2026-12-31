@@ -105,7 +105,7 @@ export default function App() {
   const { user, token, isAuthenticated, sessionReady, updateUser, logout } = useAuth();
   const { showToast } = useToast();
   const handleBlockedRedirect = useCallback(() => {
-    showToast({ tone: 'amber', text: 'Restricted page — redirected to your dashboard.' });
+    showToast({ tone: 'amber', text: 'Restricted page: redirected to your dashboard.' });
   }, [showToast]);
   const { tab: activeTab, section: activeSection, isNotFound, navigate, setSectionParam } =
     useAppRoute(isAuthenticated && user ? user.role : null, {
@@ -271,7 +271,7 @@ export default function App() {
           text:
             nextStatus === 'skipped' && res.delta_paise > 0
               ? `Meal skipped. +₹${(res.delta_paise / 100).toFixed(2)} credited.`
-              : 'Confirmed — your plate is reserved.',
+              : 'Confirmed: your plate is reserved.',
         });
         setMealRefreshKey((k) => k + 1);
         await loadNotifications();

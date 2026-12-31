@@ -185,7 +185,7 @@ def _verify_transfer_scan(
         raise InvalidQRError("INVALID_QR: Transfer pass code not found.")
 
     # Always acquire sender's user row lock before locking MealTransfer so lock order
-    # matches verify_checkin_qr (student QR) and cancel_meal_transfer — preventing
+    # matches verify_checkin_qr (student QR) and cancel_meal_transfer: preventing
     # simultaneous student-QR + transfer-pass double-eat races on PostgreSQL.
     sender = acquire_user_write_lock(db, prelim.from_user_id)
 
@@ -355,7 +355,7 @@ def verify_checkin_qr(
             raise InvalidQRError("INVALID_QR: 4-digit pass code not found.")
         if code_row.pass_kind in ("canteen_pass", "canteen_share"):
             raise InvalidQRError(
-                "INVALID_QR: This is a Day Scholar Canteen code — switch scanner to Canteen Pass mode."
+                "INVALID_QR: This is a Day Scholar Canteen code: switch scanner to Canteen Pass mode."
             )
         if code_row.pass_kind == "guest_pass":
             return _verify_guest_pass_scan(db, meal_id, four_digit, effective_now)
@@ -369,7 +369,7 @@ def verify_checkin_qr(
             return CheckinResult(
                 outcome="DUPLICATE_SCAN",
                 allowed=False,
-                message=f"Already eaten / scanned at {at_str} — 4-digit code cannot be reused.",
+                message=f"Already eaten / scanned at {at_str}: 4-digit code cannot be reused.",
                 checkin_type="student",
                 subject_name=subject.name if subject else None,
                 subject_student_id=subject.student_id if subject else None,
@@ -452,7 +452,7 @@ def verify_checkin_qr(
         return CheckinResult(
             outcome="OPTED_OUT_BLOCK",
             allowed=False,
-            message=f"Opted out at {format_ist_time(opted_out_at)} — cannot check in.",
+            message=f"Opted out at {format_ist_time(opted_out_at)}: cannot check in.",
             subject_name=user.name,
             subject_student_id=user.student_id,
             user_id=token_user_id,
@@ -474,7 +474,7 @@ def verify_checkin_qr(
             outcome="OPTED_OUT_BLOCK",
             allowed=False,
             message=(
-                f"Meal transferred to {rec_name} ({outgoing_transfer.transfer_code}) — "
+                f"Meal transferred to {rec_name} ({outgoing_transfer.transfer_code}): "
                 "scan the transfer pass instead."
             ),
             subject_name=user.name,

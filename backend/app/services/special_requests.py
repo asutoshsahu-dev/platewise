@@ -233,7 +233,7 @@ def pay_special_request(
         req.paid_at = effective_now
         req.updated_at = effective_now
         if req.manager_note and "pay to confirm" in req.manager_note.lower():
-            req.manager_note = "Payment received — queued for kitchen prep."
+            req.manager_note = "Payment received: queued for kitchen prep."
 
         notify_role(
             db,
@@ -337,7 +337,7 @@ def fulfill_special_request(
                 notif_type="special_request_refunded",
                 title=f"Refunded: {req.dish_name}",
                 message=(
-                    f"Sorry, your meal could not be prepared — {cleaned_reason}. "
+                    f"Sorry, your meal could not be prepared: {cleaned_reason}. "
                     f"{_rupees_text(refund_paise)} has been refunded to your wallet."
                 ),
                 related_id=req.id,

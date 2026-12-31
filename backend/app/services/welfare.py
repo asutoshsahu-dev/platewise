@@ -61,7 +61,7 @@ CHARTER_RULES: tuple[dict[str, str], ...] = (
         ),
         "accountability": (
             "All rebates, guest passes, special requests, refunds, and shortage compensations "
-            "are stored immutably in integer paise — never silently edited or deleted."
+            "are stored immutably in integer paise: never silently edited or deleted."
         ),
     },
     {
@@ -118,8 +118,8 @@ FOOD_POISONING_RED_FLAGS: tuple[str, ...] = (
     "Persistent vomiting or inability to keep water or ORS down.",
     "High fever, severe or worsening stomach pain, or blood in stool or vomit.",
     "Signs of severe dehydration: dizziness, fainting, confusion, dry mouth, or very little urination.",
-    "Swelling of lips, face, or throat, hives, or difficulty breathing (possible food allergy — dial 108 immediately).",
-    "Multiple hostel students falling sick after the same meal (possible food-poisoning outbreak — alert the Chief Warden & FS&CW Odisha portal).",
+    "Swelling of lips, face, or throat, hives, or difficulty breathing (possible food allergy: dial 108 immediately).",
+    "Multiple hostel students falling sick after the same meal (possible food-poisoning outbreak: alert the Chief Warden & FS&CW Odisha portal).",
 )
 
 FOOD_ILLNESS_GUIDE_ITEMS: tuple[dict[str, str], ...] = (
@@ -128,7 +128,7 @@ FOOD_ILLNESS_GUIDE_ITEMS: tuple[dict[str, str], ...] = (
         "issue": "Suspected Food Poisoning / Loose Motions",
         "basic_support": "WHO-formula Oral Rehydration Salts (ORS) / electrolyte fluids; consult the campus doctor before taking any medicine.",
         "food_advice": "Take small, frequent sips of ORS or clean boiled/sealed water. Once tolerated, switch to plain khichdi, rice water, or banana.",
-        "caution": "Do not self-medicate with antibiotics or anti-diarrheal drugs without a doctor's advice — they can worsen certain infections.",
+        "caution": "Do not self-medicate with antibiotics or anti-diarrheal drugs without a doctor's advice: they can worsen certain infections.",
     },
     {
         "id": "acidity_heartburn",

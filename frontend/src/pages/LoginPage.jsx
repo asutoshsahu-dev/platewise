@@ -478,7 +478,7 @@ export function LoginPage() {
 
         <div className="max-w-md space-y-6">
           <div>
-            <h2 className="pw-heading text-3xl font-bold leading-tight tracking-tight text-stone-900">
+            <h2 className="pw-heading text-[clamp(1.75rem,3vw,2.25rem)] font-bold leading-tight tracking-tight text-stone-900">
               Smarter mess counts. Transparent credits. Less food wasted.
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-stone-600">

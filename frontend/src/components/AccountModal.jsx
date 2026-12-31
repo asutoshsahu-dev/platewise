@@ -332,8 +332,8 @@ export function AccountModal({ token, user, onUserUpdated, onLogout, onClose }) 
       if (dietChanged && isStudent) {
         const label = getDietLabel(dietPreference);
         const msg = dietPreference
-          ? `Preference updated to ${label} — shared with Kitchen Console`
-          : 'Dietary preference cleared — shared with Kitchen Console';
+          ? `Preference updated to ${label}: shared with Kitchen Console`
+          : 'Dietary preference cleared: shared with Kitchen Console';
         setProfileNotice({ tone: 'emerald', text: msg });
         showToast({ tone: 'emerald', text: msg });
         // If today's current/next meal is past cutoff, inform student it takes effect from next open meal.
@@ -341,7 +341,7 @@ export function AccountModal({ token, user, onUserUpdated, onLogout, onClose }) 
           .getUpcomingMeals(token)
           .then((upcoming) => {
             if (Array.isArray(upcoming) && upcoming.some((m) => m.is_locked && !m.is_ended)) {
-              setNextMealCutoffNote('Saved — applies starting from the next open meal.');
+              setNextMealCutoffNote('Saved: applies starting from the next open meal.');
             }
           })
           .catch(() => {});
@@ -671,7 +671,7 @@ export function AccountModal({ token, user, onUserUpdated, onLogout, onClose }) 
                     </div>
                   )}
                   <p className="border-t border-stone-100 pt-2 text-[11px] text-stone-500">
-                    Synced to your account — filters your in-app alert bell (no student PII included).
+                    Synced to your account: filters your in-app alert bell (no student PII included).
                   </p>
                 </div>
               </>
@@ -913,7 +913,7 @@ export function AccountModal({ token, user, onUserUpdated, onLogout, onClose }) 
           {/* Security Section */}
           <div className="mt-5 rounded-xl border border-stone-200 bg-white p-3.5">
             <h3 className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
-              Security — Change Password
+              Security: Change Password
             </h3>
             <form onSubmit={handleChangePassword} noValidate className="mt-3 space-y-3">
               <PasswordInput

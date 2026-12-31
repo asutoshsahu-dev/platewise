@@ -354,7 +354,7 @@ export function ResetUserPasswordModal({ user, onReset, onClose }) {
           </div>
 
           <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-amber-900">
-            Sets a new login password immediately without needing the old one — works even if the
+            Sets a new login password immediately without needing the old one: works even if the
             student previously updated their password.
           </p>
 

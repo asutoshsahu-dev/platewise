@@ -119,7 +119,7 @@ def _build_confirmation_message(
     )
     return (
         f"Hi {first_name}, please confirm if you're eating {meal_label} {day_phrase} "
-        f"before {cutoff_label} so we cook the right amount — PlateWise Mess."
+        f"before {cutoff_label} so we cook the right amount: PlateWise Mess."
     )
 
 

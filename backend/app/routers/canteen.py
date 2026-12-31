@@ -136,12 +136,18 @@ def _pass_out(view: CanteenPassView) -> CanteenPassOut:
 @router.get("/manager/users", response_model=list[UserOut])
 def list_managed_users(
     role: Literal["all", "student", "day_scholar", "manager", "dean"] = Query(default="all"),
+    limit: int | None = Query(default=None, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
     _manager: User = Depends(require_manager),
     db: Session = Depends(get_db),
 ) -> list[UserOut]:
     stmt = select(User).order_by(User.created_at.desc(), User.id.desc())
     if role != "all":
         stmt = stmt.where(User.role == role)
+    if offset > 0:
+        stmt = stmt.offset(offset)
+    if limit is not None:
+        stmt = stmt.limit(limit)
     users = db.execute(stmt).scalars().all()
     if not users:
         return []

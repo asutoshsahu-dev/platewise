@@ -77,7 +77,7 @@ export function EmergencyDoctorGuide({
                   {contacts.infirmary_location}
                 </p>
               ) : (
-                <p className="mt-0.5 text-xs text-stone-500">Location — not set</p>
+                <p className="mt-0.5 text-xs text-stone-500">Location: not set</p>
               )}
             </div>
             {isManager && (
@@ -106,7 +106,7 @@ export function EmergencyDoctorGuide({
                 ) : (
                   <span className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-stone-200/70 bg-stone-900/[0.04] px-3 text-xs text-stone-600">
                     <Phone className="h-3.5 w-3.5 text-stone-400" aria-hidden="true" />
-                    Phone — not set
+                    Phone: not set
                   </span>
                 )}
                 {contacts?.campus_doctor_email ? (
@@ -122,7 +122,7 @@ export function EmergencyDoctorGuide({
                 ) : (
                   <span className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-stone-200/70 bg-stone-900/[0.04] px-3 text-xs text-stone-600">
                     <Mail className="h-3.5 w-3.5 text-stone-400" aria-hidden="true" />
-                    Email — not set
+                    Email: not set
                   </span>
                 )}
               </div>
@@ -227,7 +227,7 @@ export function EmergencyDoctorGuide({
       <section className="rounded-2xl border border-rose-300 bg-rose-50 p-5 shadow-xs">
         <h2 className="flex items-center gap-2 text-base font-semibold text-rose-900">
           <AlertOctagon className="h-5 w-5 shrink-0 text-rose-700" aria-hidden="true" />
-          Food Poisoning Red Flags — Call 108 / Emergency Doctor Immediately
+          Food Poisoning Red Flags: Call 108 / Emergency Doctor Immediately
         </h2>
         <ul className="mt-2.5 list-disc space-y-1.5 pl-5 text-xs leading-relaxed text-rose-900">
           {guide.red_flags.map((flag) => (
@@ -244,7 +244,7 @@ export function EmergencyDoctorGuide({
               {guide.title}
             </h2>
             <p className="mt-0.5 text-xs text-stone-600">
-              General supportive care &amp; first-aid reference only — not a prescription or
+              General supportive care &amp; first-aid reference only: not a prescription or
               medical diagnosis.
             </p>
           </div>

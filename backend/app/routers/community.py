@@ -291,7 +291,7 @@ def _emit_due_inventory_alerts(db: Session, user: User, effective_now: datetime)
                     user_id=user.id,
                     notif_type="inventory_expiring",
                     title=f"Expiring Soon: {ing.name}",
-                    message=f"Expiry date {ing.expiry_date.isoformat()} — prioritize use or inspect quality.",
+                    message=f"Expiry date {ing.expiry_date.isoformat()}: prioritize use or inspect quality.",
                     is_read=False,
                     related_id=ing.id,
                     created_at=effective_now,
