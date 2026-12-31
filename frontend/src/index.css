@@ -11,17 +11,17 @@
   --pw-primary-hover: #047857;
   --pw-accent: #d97706;
 
-  --pw-success: #10b981;
+  --pw-success: #059669;
   --pw-danger: #e11d48;
-  --pw-warning: #f59e0b;
+  --pw-warning: #d97706;
 
-  /* Crisp, snappy motion curves (Linear / Stripe / Apple HIG feel) */
+  /* Fluid motion tokens (180ms–260ms, GPU-friendly transform & opacity only) */
   --pw-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --pw-ease-exit: cubic-bezier(0.4, 0, 1, 1);
-  --pw-dur-fast: 150ms;
-  --pw-dur-tab: 180ms;
-  --pw-dur-modal: 220ms;
-  --pw-dur-bar: 500ms;
+  --pw-dur-fast: 180ms;
+  --pw-dur-tab: 220ms;
+  --pw-dur-modal: 240ms;
+  --pw-dur-bar: 520ms;
 }
 
 @theme {
@@ -425,18 +425,18 @@ input[type='password']::-ms-clear {
   transform: translate3d(0, 0, 0);
 }
 
-/* Tactile button & control transitions (no layout property transitions) */
+/* Tactile micro-press feedback for pills & primary actions */
 .pw-press {
   transition:
-    transform 150ms var(--pw-ease),
-    opacity 150ms ease-out,
+    transform 160ms var(--pw-ease),
     background-color 180ms ease-out,
     border-color 180ms ease-out,
-    color 180ms ease-out;
+    color 180ms ease-out,
+    box-shadow 180ms ease-out;
 }
 
 .pw-press:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(0.975);
 }
 
 @keyframes pw-sheet-in {
@@ -490,6 +490,7 @@ input[type='password']::-ms-clear {
 
 .pw-scan-laser {
   animation: pw-scan-laser 2.2s ease-in-out infinite;
+  will-change: transform, opacity;
 }
 
 /* === Slim Custom Scrollbars (drawers, popovers, lists) === */

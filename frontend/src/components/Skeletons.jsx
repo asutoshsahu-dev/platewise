@@ -1,197 +1,126 @@
 /**
- * Soft pulsing stone skeleton cards matching real card layouts (zero blank flashes, zero CLS).
+ * Layout-matched skeleton placeholders rendered during initial uncached loads
+ * to prevent layout shifts (CLS) while keeping the approved rounded Emerald/Stone UI.
  */
+
+function Shimmer({ className = '' }) {
+  return (
+    <div
+      className={`animate-pulse rounded-xl bg-stone-200/70 motion-reduce:animate-none ${className}`}
+      aria-hidden="true"
+    />
+  );
+}
+
+function SkeletonRegion({ label, className = 'mt-6', children }) {
+  return (
+    <div className={className} role="status" aria-busy="true" aria-label={label}>
+      <span className="sr-only">{label}</span>
+      {children}
+    </div>
+  );
+}
 
 export function MealCardsSkeleton() {
   return (
-    <div
-      className="mt-6 space-y-5"
-      role="status"
-      aria-busy="true"
-      aria-label="Loading upcoming meals"
-    >
-      <div className="h-10 w-80 max-w-full animate-pulse rounded-full bg-stone-200/60" />
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {[0, 1, 2, 3].map((i) => (
-          <div
-            key={i}
-            className="flex h-52 flex-col justify-between rounded-2xl border border-stone-200/70 bg-white/70 p-5"
-          >
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="h-6 w-24 animate-pulse rounded-full bg-stone-200/60" />
-                <div className="h-6 w-28 animate-pulse rounded-full bg-stone-200/60" />
-              </div>
-              <div className="h-5 w-44 animate-pulse rounded-lg bg-stone-200/60" />
-              <div className="space-y-2">
-                <div className="h-3.5 w-full animate-pulse rounded bg-stone-200/60" />
-                <div className="h-3.5 w-3/4 animate-pulse rounded bg-stone-200/60" />
-              </div>
-            </div>
-            <div className="flex items-center justify-between border-t border-stone-100 pt-3">
-              <div className="h-6 w-32 animate-pulse rounded-full bg-stone-200/60" />
-              <div className="h-9 w-36 animate-pulse rounded-full bg-stone-200/60" />
-            </div>
-          </div>
-        ))}
+    <SkeletonRegion label="Loading upcoming meals..." className="mt-6 space-y-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Shimmer className="h-24 rounded-2xl" />
+        <Shimmer className="h-24 rounded-2xl" />
+        <Shimmer className="h-24 rounded-2xl" />
       </div>
-    </div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <Shimmer className="h-44 rounded-2xl" />
+        <Shimmer className="h-44 rounded-2xl" />
+        <Shimmer className="h-44 rounded-2xl" />
+        <Shimmer className="h-44 rounded-2xl" />
+      </div>
+    </SkeletonRegion>
   );
 }
 
 export function QrCardSkeleton() {
   return (
-    <div
-      className="mt-6 rounded-2xl border border-stone-200/70 bg-white/70 p-6"
-      role="status"
-      aria-busy="true"
-      aria-label="Loading meal QR"
-    >
-      <div className="h-4 w-24 animate-pulse rounded bg-stone-200/60" />
-      <div className="mt-2 h-11 w-full animate-pulse rounded-2xl bg-stone-200/60" />
-      <div className="mt-6 flex flex-col items-center rounded-2xl bg-stone-100/80 p-6">
-        <div className="h-56 w-56 animate-pulse rounded-2xl bg-stone-200/60" />
-        <div className="mt-4 h-4 w-48 animate-pulse rounded bg-stone-200/60" />
-        <div className="mt-2 h-3.5 w-64 max-w-full animate-pulse rounded bg-stone-200/60" />
+    <SkeletonRegion label="Loading meal QR pass..." className="mx-auto mt-6 max-w-md space-y-4">
+      <Shimmer className="h-12 rounded-2xl" />
+      <div className="rounded-3xl border border-stone-200 bg-white p-6 shadow-xs">
+        <Shimmer className="mx-auto h-5 w-36" />
+        <Shimmer className="mx-auto mt-5 aspect-square w-56 rounded-2xl" />
+        <Shimmer className="mx-auto mt-5 h-16 w-full rounded-2xl" />
       </div>
-      <div className="mt-4 h-11 w-full animate-pulse rounded-full bg-stone-200/60" />
-    </div>
+    </SkeletonRegion>
   );
 }
 
 export function WalletSkeleton() {
   return (
-    <div
-      className="mt-6 space-y-5"
-      role="status"
-      aria-busy="true"
-      aria-label="Loading wallet"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-stone-200/70 bg-white/70 p-6">
-        <div className="space-y-2.5">
-          <div className="h-3.5 w-36 animate-pulse rounded bg-stone-200/60" />
-          <div className="h-10 w-44 animate-pulse rounded-xl bg-stone-200/60" />
-          <div className="h-3.5 w-48 animate-pulse rounded bg-stone-200/60" />
-        </div>
-        <div className="flex gap-2">
-          <div className="h-10 w-32 animate-pulse rounded-full bg-stone-200/60" />
-          <div className="h-10 w-36 animate-pulse rounded-full bg-stone-200/60" />
-        </div>
+    <SkeletonRegion label="Loading wallet balance and statements..." className="mt-6 space-y-5">
+      <Shimmer className="h-36 rounded-2xl" />
+      <Shimmer className="h-32 rounded-2xl" />
+      <div className="space-y-2.5">
+        <Shimmer className="h-16 rounded-2xl" />
+        <Shimmer className="h-16 rounded-2xl" />
+        <Shimmer className="h-16 rounded-2xl" />
       </div>
-      <div className="space-y-2.5 rounded-2xl border border-stone-200/70 bg-white/70 p-5">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="flex items-center justify-between py-2">
-            <div className="h-6 w-32 animate-pulse rounded-full bg-stone-200/60" />
-            <div className="h-4 w-24 animate-pulse rounded bg-stone-200/60" />
-            <div className="h-4 w-16 animate-pulse rounded bg-stone-200/60" />
-          </div>
-        ))}
-      </div>
-    </div>
+    </SkeletonRegion>
   );
 }
 
 export function PollsSkeleton() {
   return (
-    <div
-      className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2"
-      role="status"
-      aria-busy="true"
-      aria-label="Loading polls"
-    >
-      {[0, 1].map((i) => (
-        <div
-          key={i}
-          className="space-y-3 rounded-2xl border border-stone-200/70 bg-white/70 p-5"
-        >
-          <div className="flex items-center justify-between">
-            <div className="h-6 w-28 animate-pulse rounded-full bg-stone-200/60" />
-            <div className="h-6 w-24 animate-pulse rounded-full bg-stone-200/60" />
-          </div>
-          <div className="h-5 w-2/3 animate-pulse rounded-lg bg-stone-200/60" />
-          <div className="h-3.5 w-1/2 animate-pulse rounded bg-stone-200/60" />
-          <div className="space-y-2 pt-2">
-            <div className="h-12 w-full animate-pulse rounded-2xl bg-stone-200/60" />
-            <div className="h-12 w-full animate-pulse rounded-2xl bg-stone-200/60" />
-            <div className="h-12 w-full animate-pulse rounded-2xl bg-stone-200/60" />
-          </div>
-        </div>
-      ))}
-    </div>
+    <SkeletonRegion label="Loading dish polls..." className="mt-5 space-y-4">
+      <Shimmer className="h-44 rounded-2xl" />
+      <Shimmer className="h-44 rounded-2xl" />
+    </SkeletonRegion>
   );
 }
 
-export function ListCardsSkeleton({ count = 2, className = 'mt-5' }) {
+export function ListCardsSkeleton({ className = 'mt-5', count = 3 }) {
   return (
-    <div className={`${className} space-y-4`} role="status" aria-busy="true" aria-label="Loading items">
-      {Array.from({ length: count }).map((_, i) => (
-        <div
-          key={i}
-          className="space-y-3 rounded-2xl border border-stone-200/70 bg-white/70 p-5"
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div className="space-y-2">
-              <div className="h-5 w-48 animate-pulse rounded-lg bg-stone-200/60" />
-              <div className="h-3.5 w-36 animate-pulse rounded bg-stone-200/60" />
-            </div>
-            <div className="h-6 w-20 animate-pulse rounded-full bg-stone-200/60" />
-          </div>
-          <div className="h-4 w-5/6 animate-pulse rounded bg-stone-200/60" />
-          <div className="flex justify-end gap-2 pt-2">
-            <div className="h-9 w-24 animate-pulse rounded-full bg-stone-200/60" />
-            <div className="h-9 w-28 animate-pulse rounded-full bg-stone-200/60" />
-          </div>
-        </div>
+    <SkeletonRegion label="Loading records..." className={`${className} space-y-3`}>
+      {Array.from({ length: count }).map((_, idx) => (
+        <Shimmer key={idx} className="h-24 rounded-2xl" />
       ))}
-    </div>
+    </SkeletonRegion>
   );
 }
 
 export function PrepBoardSkeleton() {
   return (
-    <div className="mt-6 space-y-5" role="status" aria-busy="true" aria-label="Loading kitchen prep board">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="h-32 animate-pulse rounded-2xl bg-stone-200/60" />
-        ))}
-      </div>
-      <div className="h-28 animate-pulse rounded-2xl bg-stone-200/60" />
+    <SkeletonRegion label="Loading kitchen prep board..." className="mt-6 space-y-5">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="h-24 animate-pulse rounded-2xl bg-stone-200/60" />
-        ))}
+        <Shimmer className="h-24 rounded-2xl" />
+        <Shimmer className="h-24 rounded-2xl" />
+        <Shimmer className="h-24 rounded-2xl" />
+        <Shimmer className="h-24 rounded-2xl" />
       </div>
-    </div>
+      <Shimmer className="h-56 rounded-2xl" />
+      <Shimmer className="h-44 rounded-2xl" />
+    </SkeletonRegion>
   );
 }
 
 export function AnalyticsSkeleton() {
   return (
-    <div className="mt-6 space-y-6" role="status" aria-busy="true" aria-label="Loading analytics">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="h-28 animate-pulse rounded-2xl bg-stone-200/60" />
-        ))}
+    <SkeletonRegion label="Loading analytics..." className="mt-6 space-y-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Shimmer className="h-28 rounded-2xl" />
+        <Shimmer className="h-28 rounded-2xl" />
+        <Shimmer className="h-28 rounded-2xl sm:col-span-2" />
       </div>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="h-80 animate-pulse rounded-2xl bg-stone-200/60" />
-        <div className="h-80 animate-pulse rounded-2xl bg-stone-200/60" />
+        <Shimmer className="h-72 rounded-2xl" />
+        <Shimmer className="h-72 rounded-2xl" />
       </div>
-    </div>
+    </SkeletonRegion>
   );
 }
 
 export function MenuSkeleton() {
   return (
-    <div className="space-y-4" role="status" aria-busy="true" aria-label="Loading scheduled menu">
-      <div className="rounded-2xl border border-stone-200/70 bg-white/70 p-4">
-        <div className="mb-4 h-6 w-48 animate-pulse rounded-lg bg-stone-200/60" />
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-32 animate-pulse rounded-2xl bg-stone-200/60" />
-          ))}
-        </div>
-      </div>
-    </div>
+    <SkeletonRegion label="Loading menu schedule..." className="mt-0 space-y-3">
+      <Shimmer className="h-12 rounded-2xl" />
+      <Shimmer className="h-64 rounded-2xl" />
+    </SkeletonRegion>
   );
 }

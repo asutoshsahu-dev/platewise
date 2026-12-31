@@ -205,7 +205,7 @@ export function ExecutiveDashboardPage({ token, user, onNavigateTab }) {
             Executive Dashboard
           </h1>
           <p className="mt-1 text-sm text-stone-600">
-            Read-only institutional view for Dean &amp; Principal — no personal student records or medical details exposed.
+            Read-only institutional view for Dean &amp; Principal. No personal student records or medical details exposed.
           </p>
         </div>
 
@@ -339,7 +339,7 @@ export function ExecutiveDashboardPage({ token, user, onNavigateTab }) {
               </h2>
               <p className="mt-0.5 text-xs text-stone-500">
                 {isDean
-                  ? 'Append-only log of operational actions — student identifiers are redacted for executive review.'
+                  ? 'Append-only log of operational actions. Student identifiers are redacted for executive review.'
                   : 'Append-only log of account changes, top-up approvals, inventory edits, and hygiene inspections.'}
               </p>
             </div>
@@ -432,7 +432,7 @@ export function ExecutiveDashboardPage({ token, user, onNavigateTab }) {
             </section>
 
             {/* Operational Health Strip */}
-            <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
                 <p className="flex items-center gap-1.5 text-xs font-bold text-stone-900">
                   <ShieldCheck className="h-4 w-4 text-emerald-700" aria-hidden="true" />
@@ -463,7 +463,7 @@ export function ExecutiveDashboardPage({ token, user, onNavigateTab }) {
                   {k.donation_plates_distributed} marked distributed
                 </p>
               </div>
-              <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
+              <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs sm:col-span-2">
                 <p className="flex items-center gap-1.5 text-xs font-bold text-stone-900">
                   <ClipboardCheck className="h-4 w-4 text-emerald-700" aria-hidden="true" />
                   Kitchen Hygiene &amp; Stock
@@ -489,7 +489,7 @@ export function ExecutiveDashboardPage({ token, user, onNavigateTab }) {
                 <div className="mt-4 h-56">
                   {engagementChart.every((item) => item.count === 0) ? (
                     <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-stone-200 bg-stone-50/70 px-4 text-center text-xs text-stone-500">
-                      No engagement events recorded in this period yet — opt-outs, poll votes, ratings, and complaints will plot here automatically.
+                      No engagement events recorded in this period yet. Opt-outs, poll votes, ratings, and complaints will plot here automatically.
                     </div>
                   ) : (
                     <ResponsiveContainer width="100%" height="100%">
@@ -539,7 +539,7 @@ export function ExecutiveDashboardPage({ token, user, onNavigateTab }) {
                             <td className="px-2 py-2.5 text-right">{b.checkins}</td>
                             <td className="px-2 py-2.5 text-right">{b.skipped}</td>
                             <td className="px-2 py-2.5 text-right">
-                              {b.avg_rating != null ? `${b.avg_rating}★` : '—'}
+                              {b.avg_rating != null ? `${b.avg_rating} / 5` : 'No data'}
                             </td>
                           </tr>
                         ))}

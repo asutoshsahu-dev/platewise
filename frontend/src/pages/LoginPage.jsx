@@ -649,6 +649,16 @@ export function LoginPage() {
           </section>
 
           {SHOW_DEMO_LOGIN && <DemoAccountsPanel onFill={handleFillDemo} />}
+
+          <footer className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-stone-500 lg:justify-start">
+            <a href="/privacy.html" className="underline-offset-2 hover:text-stone-900 hover:underline">
+              Privacy Policy
+            </a>
+            <a href="/terms.html" className="underline-offset-2 hover:text-stone-900 hover:underline">
+              Terms and Conditions
+            </a>
+            <span>Copyright 2026 PlateWise</span>
+          </footer>
         </div>
       </div>
     </main>

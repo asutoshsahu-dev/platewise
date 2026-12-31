@@ -69,7 +69,7 @@ export async function apiRequest(
     });
   } catch (err) {
     if (timedOut) {
-      throw new ApiError('Request timed out — please check your connection and retry.', 408);
+      throw new ApiError('Request timed out. Please check your connection and retry.', 408);
     }
     if (isAbortError(err)) {
       throw err;

@@ -13,7 +13,7 @@ from app.auth import (
     hash_password,
     reset_login_rate_limiter,
 )
-from app.database import create_db_engine, get_db, init_db
+from app.database import create_db_engine, get_db, get_utc_now, init_db
 from app.main import create_app
 from app.models import (
     AdminAuditLog,
@@ -599,6 +599,10 @@ def test_four_digit_non_repeatable_codes_auto_attendance_and_billing(tmp_path: P
 
         now = datetime.now(timezone.utc)
         today = ist_today(now)
+        # Pin server clock inside today's lunch window so this test passes at any hour of day.
+        lunch_mw = get_meal_window_utc(today, "lunch")
+        pinned_now = lunch_mw.starts_at + timedelta(minutes=15)
+        app.dependency_overrides[get_utc_now] = lambda: pinned_now
         prev_month = f"{today.year - 1:04d}-12" if today.month == 1 else f"{today.year:04d}-{today.month - 1:02d}"
         cur_month = f"{today.year:04d}-{today.month:02d}"
 

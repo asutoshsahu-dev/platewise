@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy Policy | PlateWise</title>
+    <meta
+      name="description"
+      content="How PlateWise collects, stores, secures, and limits access to hostel mess, canteen pass, and operational data."
+    />
+    <link rel="canonical" href="https://platewisemess.vercel.app/privacy.html" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <style>
+      :root {
+        --bg: #f4f3ef;
+        --surface: #faf9f6;
+        --border: #d6d3cb;
+        --text: #1c1917;
+        --muted: #57534e;
+        --accent: #047857;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        font-size: 1rem;
+        line-height: 1.65;
+      }
+      header {
+        border-bottom: 1px solid var(--border);
+        background: var(--surface);
+      }
+      .wrap {
+        width: 92%;
+        max-width: 48rem;
+        margin: 0 auto;
+        padding: 1.25rem 0;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.6rem;
+        color: var(--text);
+        text-decoration: none;
+        font-weight: 700;
+        font-size: 1.125rem;
+      }
+      .mark {
+        width: 1.75rem;
+        height: 1.75rem;
+        background: var(--accent);
+        display: inline-block;
+        color: var(--surface);
+        text-align: center;
+        line-height: 1.75rem;
+        font-size: 0.875rem;
+        font-weight: 800;
+      }
+      main {
+        padding: 2rem 0 3rem;
+      }
+      article {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        padding: 2rem;
+      }
+      h1 {
+        margin: 0 0 0.5rem;
+        font-size: 2rem;
+        line-height: 1.2;
+      }
+      h2 {
+        margin: 1.75rem 0 0.5rem;
+        font-size: 1.25rem;
+        border-top: 1px solid var(--border);
+        padding-top: 1.25rem;
+      }
+      p, li { color: var(--muted); }
+      ul { padding-left: 1.25rem; }
+      .meta { font-size: 0.875rem; color: var(--muted); margin-bottom: 1.25rem; }
+      footer {
+        border-top: 1px solid var(--border);
+        padding: 1.5rem 0;
+        font-size: 0.875rem;
+        color: var(--muted);
+      }
+      footer a { color: var(--accent); text-decoration: none; margin-right: 1rem; }
+      footer a:hover { text-decoration: underline; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <a class="brand" href="/">
+          <span class="mark" aria-hidden="true">P</span>
+          <span>PlateWise</span>
+        </a>
+      </div>
+    </header>
+    <main>
+      <div class="wrap">
+        <article>
+          <h1>Privacy Policy</h1>
+          <p class="meta">Effective date: December 31, 2026 | Applies to PlateWise (platewisemess.vercel.app)</p>
+          <p>
+            PlateWise is a hostel mess management, canteen QR pass, and food waste reduction web application.
+            This policy describes what information the platform stores, why it is processed, and how access is restricted.
+          </p>
+
+          <h2>1. Information We Store</h2>
+          <ul>
+            <li><strong>Account Details:</strong> Student or staff ID, full name, email address, role (Hostel Student, Day Scholar, Manager, or Dean), optional phone number, optional hostel block and room number, and optional dietary preference (Veg, Non-Veg, Eggetarian, or Jain).</li>
+            <li><strong>Operational Records:</strong> Meal preferences (eating or skipped), check-in timestamps, unique 4-digit pass code lifecycle records, guest passes, meal transfers, dish poll votes, special meal requests, grievances, meal ratings, kitchen hygiene checklists, pantry inventory logs, and monthly billing summaries.</li>
+            <li><strong>Financial Ledgers:</strong> Append-only wallet credit entries, top-up requests (including user-submitted payment reference numbers), and Day Scholar canteen transaction logs stored in integer paise.</li>
+            <li><strong>Sensitive Data Avoidance:</strong> PlateWise does not request or store religion, government ID numbers, biometric templates, or full bank/card credentials.</li>
+          </ul>
+
+          <h2>2. Browser Storage &amp; Cookies</h2>
+          <p>
+            PlateWise does not load third-party advertising trackers or cross-site analytics cookies. The application stores
+            only essential client-side data in browser <code>localStorage</code>: your authenticated session token and basic
+            profile metadata, plus device-local Dean dashboard period preferences when chosen.
+          </p>
+
+          <h2>3. Role-Based Access &amp; Institutional Privacy</h2>
+          <ul>
+            <li><strong>Hostel Students &amp; Day Scholars:</strong> Access strictly their own passes, wallets, requests, and records.</li>
+            <li><strong>Mess Managers:</strong> Access operational headcounts, QR verification, account provisioning, inventory, hygiene logs, and grievance queues required to run the mess.</li>
+            <li><strong>Dean / Principal (Executive View):</strong> Strictly read-only, aggregated institutional reporting with student names, emails, phone numbers, room numbers, and individual grievance text redacted.</li>
+          </ul>
+
+          <h2>4. Security Measures &amp; Demonstration Notice</h2>
+          <p>
+            Passwords are stored as salted cryptographic hashes (bcrypt in the current deployment). API traffic runs over HTTPS,
+            database access uses parameterized SQLAlchemy queries, financial ledgers reject ORM updates and deletions, and
+            role checks are enforced on the backend. The public demo deployment uses synthetic reference accounts and masked
+            placeholder phone numbers. Do not enter real sensitive personal or payment details in the public demo.
+          </p>
+
+          <h2>5. Data Retention, Deletion &amp; Contact</h2>
+          <p>
+            Authorized Mess Managers can update or delete student accounts, which cascades removal of associated account
+            records subject to immutable audit and ledger integrity rules. For access, correction, or deletion requests on a
+            live campus deployment, contact the Mess Manager or institutional administrator operating your PlateWise instance.
+          </p>
+        </article>
+      </div>
+    </main>
+    <footer>
+      <div class="wrap">
+        <a href="/">Back to PlateWise</a>
+        <a href="/terms.html">Terms and Conditions</a>
+        <span>Copyright 2026 PlateWise</span>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -33,7 +33,7 @@ const WALKTHROUGH_STEPS = [
     title: 'Wallet receives append-only rebate credit',
     icon: Wallet,
     detail:
-      'Switching to Skip atomically appends an opt_out_credit entry in integer paise (₹30 / ₹45 / ₹20 / ₹45). Balance is always SUM(delta_paise) — never silently overwritten.',
+      'Switching to Skip atomically appends an opt_out_credit entry in integer paise (₹30 / ₹45 / ₹20 / ₹45). Balance is always SUM(delta_paise), never silently overwritten.',
   },
   {
     step: 3,
@@ -65,7 +65,7 @@ const WALKTHROUGH_STEPS = [
     title: 'Analytics, Ratings & Inventory update',
     icon: BarChart3,
     detail:
-      'Checked-in students unlock 1–5★ meal ratings. Forecast & Waste Analytics compares booked vs actual turnout, waste by slot, and low-rated dishes; Inventory estimates procurement.',
+      'Checked-in students unlock 1-5 star meal ratings. Forecast & Waste Analytics compares booked vs actual turnout, waste by slot, and low-rated dishes; Inventory estimates procurement.',
   },
   {
     step: 7,
@@ -73,7 +73,7 @@ const WALKTHROUGH_STEPS = [
     title: 'Executive Dashboard reflects non-PII KPIs',
     icon: CheckCircle2,
     detail:
-      'The read-only Executive Dashboard summarizes participation, waste avoided (est.), meal satisfaction, grievances, donations, hygiene logs, and block metrics — with zero personal student records.',
+      'The read-only Executive Dashboard summarizes participation, waste avoided (est.), meal satisfaction, grievances, donations, hygiene logs, and block metrics with zero personal student records.',
   },
 ];
 

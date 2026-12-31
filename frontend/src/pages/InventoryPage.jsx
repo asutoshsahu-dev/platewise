@@ -111,7 +111,7 @@ export function InventoryPage({ token, user }) {
       const res = await api.seedStarterInventory(token);
       showToast({
         tone: 'emerald',
-        text: res.added > 0 ? `Loaded ${res.added} Odisha starter ingredients (stock 0 — enter actuals).` : 'Starter catalog already loaded.',
+        text: res.added > 0 ? `Loaded ${res.added} Odisha starter ingredients (stock 0: enter actuals).` : 'Starter catalog already loaded.',
       });
       await loadAll();
     } catch (err) {

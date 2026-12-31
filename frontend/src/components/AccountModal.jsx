@@ -294,7 +294,7 @@ export function AccountModal({ token, user, onUserUpdated, onLogout, onClose }) 
           setInitialDeanDashPrefs(savedDash);
         }
         const msg = notifChanged
-          ? 'Settings saved — notification preferences synced to your account.'
+          ? 'Settings saved: notification preferences synced to your account.'
           : dashChanged && !profileChanged
             ? 'Dashboard preferences saved on this device.'
             : 'Institutional settings saved successfully.';

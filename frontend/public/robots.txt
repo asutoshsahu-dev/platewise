@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Allow: /privacy.html
+Allow: /terms.html
+Disallow: /api/
+
+Sitemap: https://platewisemess.vercel.app/sitemap.xml

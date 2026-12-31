@@ -24,7 +24,16 @@ export function Navbar({
     <header className="pw-safe-top sticky top-0 z-20 border-b border-stone-200/80 bg-white/95 backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:h-16 sm:px-6 lg:px-8">
         {/* Mobile Brand + Active View Title */}
-        <div className="flex min-w-0 items-center gap-2.5 lg:hidden">
+        <button
+          type="button"
+          onClick={() =>
+            onNavigate?.(
+              isDean ? 'executive' : isManager ? 'prep' : isDayScholar ? 'pass' : 'meals',
+            )
+          }
+          aria-label="Go to PlateWise home"
+          className="flex min-w-0 items-center gap-2.5 text-left lg:hidden"
+        >
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
             <UtensilsCrossed className="h-4 w-4" aria-hidden="true" />
           </div>
@@ -36,7 +45,7 @@ export function Navbar({
               {isDean ? 'Executive' : isManager ? 'Kitchen Console' : isDayScholar ? 'Canteen' : 'Student Mess'}
             </span>
           </div>
-        </div>
+        </button>
 
         {/* Desktop Context Breadcrumb */}
         <div className="hidden min-w-0 items-center gap-2 text-sm lg:flex">

@@ -153,7 +153,7 @@ export function ImpactCalculatorSection() {
 
         {/* Results + Before/After Chart */}
         <div className="space-y-4 lg:col-span-7">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
                 Daily Saved (est.)
@@ -174,7 +174,7 @@ export function ImpactCalculatorSection() {
                 ~{Math.round(results.platesSavedMonth).toLocaleString('en-IN')} plates
               </p>
             </div>
-            <div className="col-span-2 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-xs sm:col-span-1">
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-xs sm:col-span-2">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-800">
                 Annual Projection
               </p>

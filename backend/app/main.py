@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import os
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from sqlalchemy import func, inspect, or_, select, text
@@ -34,6 +36,12 @@ from .services.complaints import auto_escalate_overdue_complaints
 from .services.polls import auto_finalize_expired_polls
 
 logger = logging.getLogger(__name__)
+if not logger.handlers and not logging.getLogger().handlers:
+    _handler = logging.StreamHandler()
+    _handler.setFormatter(logging.Formatter("%(message)s"))
+    logger.addHandler(_handler)
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
 
 
 async def _background_maintenance_loop() -> None:
@@ -70,7 +78,7 @@ def _seed_demo_dean_if_enabled() -> None:
             if exists is not None:
                 return
             now_utc = get_db_utc_now(db)
-            cols = {c["name"] for c in inspect(db.get_bind()).get_columns("users")}
+            cols = {c["name"] for c in inspect(db.connection()).get_columns("users")}
             if "is_demo" in cols:
                 db.execute(
                     text(
@@ -166,6 +174,29 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @app.middleware("http")
+    async def structured_request_log(request: Request, call_next):
+        start = time.perf_counter()
+        status_code = 500
+        try:
+            response = await call_next(request)
+            status_code = response.status_code
+            return response
+        finally:
+            if request.url.path != "/health":
+                duration_ms = round((time.perf_counter() - start) * 1000.0, 2)
+                logger.info(
+                    json.dumps(
+                        {
+                            "event": "http_request",
+                            "method": request.method,
+                            "path": request.url.path,
+                            "status": status_code,
+                            "duration_ms": duration_ms,
+                        }
+                    )
+                )
 
     app.include_router(auth.router)
     app.include_router(canteen.router)

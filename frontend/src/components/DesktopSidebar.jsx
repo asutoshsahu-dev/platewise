@@ -44,7 +44,22 @@ export function DesktopSidebar({
       aria-label="Sidebar navigation"
       className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-stone-200 bg-white lg:flex"
     >
-      <div className="flex h-16 shrink-0 items-center gap-3 border-b border-stone-100 px-5">
+      <button
+        type="button"
+        onClick={() =>
+          onSelectTab?.(
+            user.role === 'dean'
+              ? 'executive'
+              : user.role === 'manager'
+                ? 'prep'
+                : user.role === 'day_scholar'
+                  ? 'pass'
+                  : 'meals',
+          )
+        }
+        aria-label="Go to PlateWise home"
+        className="flex h-16 w-full shrink-0 items-center gap-3 border-b border-stone-100 px-5 text-left"
+      >
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
           <UtensilsCrossed className="h-5 w-5" aria-hidden="true" />
         </div>
@@ -56,7 +71,7 @@ export function DesktopSidebar({
             {roleSubtitle}
           </span>
         </div>
-      </div>
+      </button>
 
       <nav aria-label="Primary navigation" className="flex-1 overflow-y-auto px-3 py-4">
         <div className="space-y-5">

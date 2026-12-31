@@ -21,7 +21,7 @@ export function BeforeAfterSection() {
         </h2>
         <p className="mt-1 text-xs text-stone-600">
           Workflow comparison between manual campus mess operations and PlateWise.{' '}
-          <span className="font-semibold text-amber-800">Illustrative capability comparison — no guaranteed ROI claimed.</span>
+          <span className="font-semibold text-amber-800">Illustrative capability comparison: no guaranteed ROI claimed.</span>
         </p>
       </div>
 

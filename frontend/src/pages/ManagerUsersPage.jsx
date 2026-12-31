@@ -45,6 +45,7 @@ import {
   formatTimestamp,
   rupeesStringToPaise,
 } from '../format';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
@@ -97,6 +98,7 @@ export function ManagerUsersPage({ token }) {
   const [showCsvImport, setShowCsvImport] = useState(false);
   const [roleFilter, setRoleFilter] = useState('all');
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search, 200);
   const [form, setForm] = useState(INITIAL_FORM);
   const [fieldErrors, setFieldErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
@@ -277,7 +279,7 @@ export function ManagerUsersPage({ token }) {
   );
 
   const filteredUsers = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = debouncedSearch.trim().toLowerCase();
     return users.filter((u) => {
       if (roleFilter !== 'all' && u.role !== roleFilter) return false;
       if (!q) return true;
@@ -287,7 +289,7 @@ export function ManagerUsersPage({ token }) {
         (u.student_id || '').toLowerCase().includes(q)
       );
     });
-  }, [users, roleFilter, search]);
+  }, [users, roleFilter, debouncedSearch]);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
@@ -360,7 +362,7 @@ export function ManagerUsersPage({ token }) {
         >
           <div className="min-w-0 space-y-1">
             <p className="font-bold">
-              Account ready — share these login details with {createdCredentials.name}
+              Account ready: share these login details with {createdCredentials.name}
             </p>
             <p className="font-mono text-xs text-emerald-900">
               {ROLE_LABELS[createdCredentials.role] || createdCredentials.role} · ID:{' '}
@@ -419,7 +421,7 @@ export function ManagerUsersPage({ token }) {
           Create Student Account
         </h2>
         <p className="mt-1.5 text-xs leading-relaxed text-stone-500">
-          Invite-only access — self-signup is disabled.
+          Invite-only access. Self-signup is disabled.
         </p>
 
         <div className="mt-4">

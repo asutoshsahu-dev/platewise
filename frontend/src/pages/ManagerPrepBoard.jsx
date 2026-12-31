@@ -52,6 +52,7 @@ import {
   formatTimeWindow,
   groupMealsByDate,
 } from '../format';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useValueChangeFlash } from '../hooks/useValueChangeFlash';
 
 export function ManagerPrepBoard({ token, user = null }) {
@@ -102,6 +103,7 @@ export function ManagerPrepBoard({ token, user = null }) {
   const [loading, setLoading] = useState(() => initialBoard === undefined);
   const [closedNoResponseOpen, setClosedNoResponseOpen] = useState(false);
   const [pendingSearch, setPendingSearch] = useState('');
+  const debouncedPendingSearch = useDebouncedValue(pendingSearch, 200);
   const [showAllPending, setShowAllPending] = useState(false);
   const [showExportPdf, setShowExportPdf] = useState(false);
   const [showDonateModal, setShowDonateModal] = useState(false);
@@ -288,7 +290,7 @@ export function ManagerPrepBoard({ token, user = null }) {
 
       const cooldownNote =
         res.skipped_cooldown_count > 0
-          ? ` (${res.skipped_cooldown_count} skipped — already nudged within 30m)`
+          ? ` (${res.skipped_cooldown_count} skipped: already nudged within 30m)`
           : '';
       const messageText =
         channel === 'call'
@@ -400,7 +402,7 @@ export function ManagerPrepBoard({ token, user = null }) {
     todaySlots.find((s) => s.meal_id === selectedTodayMealId) ?? todaySlots[0] ?? null;
   const platesFlash = useValueChangeFlash(activeTodaySlot?.plates_to_prepare);
   const readyStudents = unresponsive.filter((s) => !s.cooldown_active);
-  const normalizedPendingQuery = pendingSearch.trim().toLowerCase();
+  const normalizedPendingQuery = debouncedPendingSearch.trim().toLowerCase();
   const filteredUnresponsive = normalizedPendingQuery
     ? unresponsive.filter((stu) => {
         const hay = `${stu.name || ''} ${stu.student_id || ''} ${stu.hostel_block || ''} ${stu.room_no || ''} ${stu.phone || ''}`.toLowerCase();

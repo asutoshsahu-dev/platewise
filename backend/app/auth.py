@@ -222,7 +222,7 @@ def get_current_user(
     if token_ver is not None and int(token_ver) != int(getattr(user, "token_version", 1) or 1):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Session revoked — please sign in again.",
+            detail="Session revoked. Please sign in again.",
         )
     return user
 

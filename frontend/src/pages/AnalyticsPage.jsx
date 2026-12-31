@@ -207,7 +207,7 @@ export function AnalyticsPage({ token, onNavigatePolls }) {
         <AnalyticsSkeleton />
       ) : (
         <>
-          <section className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <section className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
               <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-stone-500">
                 <Leaf
@@ -232,7 +232,7 @@ export function AnalyticsPage({ token, onNavigatePolls }) {
               </p>
               <p className="mt-1 text-xs text-stone-600">Net opt-out credits minus reversals</p>
             </div>
-            <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
+            <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:col-span-2">
               <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-stone-500">
                 <TrendingDown
                   className="h-3.5 w-3.5 text-amber-600"
