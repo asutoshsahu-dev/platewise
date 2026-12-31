@@ -325,3 +325,23 @@ The **Basic Food-Related Care & Emergency Doctor Guide** included in PlateWise i
 This project is licensed under the **MIT License** — Copyright © 2026 Asutosh Sahu.
 
 You are free to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of this software under the terms of the full license text in [`LICENSE`](./LICENSE). The software is provided "as is", without warranty of any kind.
+
+---
+
+## Offline Hybrid RAG Docs Tool & Eval Scorecard
+
+<!-- RAG_SCORECARD_START -->
+Indexed **9 real repository docs** (**182 chunks**, `1024`-d hashed TF-IDF + char 4-gram vector space, zero external API calls) evaluated on **40 curated queries** (30 answerable, 10 out-of-scope):
+
+| Mode | Hit@1 | Hit@3 | Hit@5 | MRR@5 | Citation Grounding | Abstention | False Abstain | p50 (ms) | p95 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| BM25 only | 76.7% | 90.0% | 90.0% | 0.828 | 100.0% | 100.0% | 0.0% | 0.98 | 2.08 |
+| 1024-d Vector only | 53.3% | 70.0% | 73.3% | 0.618 | 100.0% | 100.0% | 13.3% | 0.85 | 1.75 |
+| **Hybrid (RRF)** | 76.7% | 90.0% | 96.7% | 0.837 | 100.0% | 100.0% | 0.0% | 0.95 | 1.80 |
+
+Reproduce locally:
+```bash
+python scripts/rag_docs.py "What is the dinner opt-out cutoff time?"
+python scripts/eval_rag.py
+```
+<!-- RAG_SCORECARD_END -->

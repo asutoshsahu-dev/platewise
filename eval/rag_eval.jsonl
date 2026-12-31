@@ -1,0 +1,40 @@
+{"id": "q01", "query": "What is the breakfast opt-out cutoff time in IST?", "answerable": true, "expected_paths": ["README.md", "backend/app/schedules.py"], "expected_terms": ["10:00", "breakfast"]}
+{"id": "q02", "query": "When does lunch serving start and end?", "answerable": true, "expected_paths": ["README.md", "backend/app/schedules.py"], "expected_terms": ["12:30", "lunch"]}
+{"id": "q03", "query": "What time is the dinner cutoff for skipping?", "answerable": true, "expected_paths": ["README.md", "backend/app/schedules.py"], "expected_terms": ["4:30", "dinner"]}
+{"id": "q04", "query": "When do daily dish choice polls open and close?", "answerable": true, "expected_paths": ["README.md", "backend/app/schedules.py"], "expected_terms": ["6:00", "10:00", "poll"]}
+{"id": "q05", "query": "How do 4-digit non-repeatable pass codes work?", "answerable": true, "expected_paths": ["README.md"], "expected_terms": ["4-digit", "retired"]}
+{"id": "q06", "query": "Can Day Scholars access Hostel Mess screens like Meals and Polls?", "answerable": true, "expected_paths": ["README.md", "frontend/public/privacy.html"], "expected_terms": ["day scholar", "403"]}
+{"id": "q07", "query": "How is wallet credit balance calculated in the append-only ledger?", "answerable": true, "expected_paths": ["README.md", "PLATEWISE.md"], "expected_terms": ["delta_paise", "paise"]}
+{"id": "q08", "query": "What happens if a student misses cutoff and wants to pass their plate to a friend?", "answerable": true, "expected_paths": ["README.md"], "expected_terms": ["transfer"]}
+{"id": "q09", "query": "What is the 7-day auto-escalation SLA for unresolved complaints?", "answerable": true, "expected_paths": ["README.md"], "expected_terms": ["7", "escalat"]}
+{"id": "q10", "query": "Who can mark a student complaint as resolved?", "answerable": true, "expected_paths": ["README.md"], "expected_terms": ["student", "resolved"]}
+{"id": "q11", "query": "What is charter rule PW-01 for compliant students?", "answerable": true, "expected_paths": ["backend/app/services/welfare.py", "README.md"], "expected_terms": ["PW-01", "backup"]}
+{"id": "q12", "query": "What is charter rule PW-02 about hygiene and FSSAI?", "answerable": true, "expected_paths": ["backend/app/services/welfare.py"], "expected_terms": ["PW-02", "FSSAI"]}
+{"id": "q13", "query": "What emergency ambulance number should Odisha students dial?", "answerable": true, "expected_paths": ["backend/app/services/welfare.py", "README.md"], "expected_terms": ["108", "ambulance"]}
+{"id": "q14", "query": "What sick-care light diet options are provided for unwell students?", "answerable": true, "expected_paths": ["backend/app/services/welfare.py", "README.md"], "expected_terms": ["khichdi", "ORS"]}
+{"id": "q15", "query": "What is the medical disclaimer for PlateWise and mess kitchen?", "answerable": true, "expected_paths": ["backend/app/services/welfare.py", "frontend/public/terms.html"], "expected_terms": ["medical", "doctor"]}
+{"id": "q16", "query": "Does PlateWise collect religion or biometric templates?", "answerable": true, "expected_paths": ["frontend/public/privacy.html", "README.md"], "expected_terms": ["religion"]}
+{"id": "q17", "query": "What browser storage or cookies does PlateWise use?", "answerable": true, "expected_paths": ["frontend/public/privacy.html"], "expected_terms": ["localStorage"]}
+{"id": "q18", "query": "Can the Dean or Principal see student names, emails, or room numbers?", "answerable": true, "expected_paths": ["frontend/public/privacy.html", "README.md"], "expected_terms": ["redacted", "dean"]}
+{"id": "q19", "query": "Are payments in the hosted demo real live banking settlements?", "answerable": true, "expected_paths": ["frontend/public/terms.html"], "expected_terms": ["simulation", "demo"]}
+{"id": "q20", "query": "Is public self-registration enabled for students?", "answerable": true, "expected_paths": ["README.md", "frontend/public/terms.html"], "expected_terms": ["disabled", "403"]}
+{"id": "q21", "query": "How does the kitchen demand forecaster weight past weeks?", "answerable": true, "expected_paths": ["README.md", "PLATEWISE.md"], "expected_terms": ["0.40", "WMA"]}
+{"id": "q22", "query": "What are the Fresh Emerald and Warm Stone brand colors?", "answerable": true, "expected_paths": ["platewise_design_system.md"], "expected_terms": ["emerald", "stone"]}
+{"id": "q23", "query": "What student ID format templates does PlateWise use?", "answerable": true, "expected_paths": ["README.md"], "expected_terms": ["BCA25", "BCS25"]}
+{"id": "q24", "query": "How does PostgreSQL and SQLite prevent double-spend concurrency races?", "answerable": true, "expected_paths": ["README.md"], "expected_terms": ["FOR UPDATE", "BEGIN IMMEDIATE"]}
+{"id": "q25", "query": "What is served in the exam week menu preset?", "answerable": true, "expected_paths": ["backend/app/menu_presets.py"], "expected_terms": ["exam", "khichdi"]}
+{"id": "q26", "query": "What is included in the festive special menu preset?", "answerable": true, "expected_paths": ["backend/app/menu_presets.py"], "expected_terms": ["festive", "biryani"]}
+{"id": "q27", "query": "How does the government food portal escalation work in Odisha?", "answerable": true, "expected_paths": ["README.md", "backend/app/services/welfare.py"], "expected_terms": ["odisha", "food.odisha.gov.in"]}
+{"id": "q28", "query": "What does the MIT License permit users to do with the software?", "answerable": true, "expected_paths": ["LICENSE"], "expected_terms": ["MIT", "permission"]}
+{"id": "q29", "query": "How does the counter QR scanner handle opted-out students trying to eat?", "answerable": true, "expected_paths": ["README.md", "PLATEWISE.md"], "expected_terms": ["OPTED_OUT_BLOCK"]}
+{"id": "q30", "query": "How does PlateWise handle allergen tags and severe food allergies?", "answerable": true, "expected_paths": ["frontend/public/terms.html", "README.md"], "expected_terms": ["allergen"]}
+{"id": "u01", "query": "How do I deploy the Kubernetes Helm chart on AWS EKS?", "answerable": false}
+{"id": "u02", "query": "Where do I configure the Stripe webhook signing secret?", "answerable": false}
+{"id": "u03", "query": "How do I build the native iOS SwiftUI app in Xcode?", "answerable": false}
+{"id": "u04", "query": "What GraphQL subscription endpoint streams live kitchen audio?", "answerable": false}
+{"id": "u05", "query": "How do I file GST quarterly payroll taxes inside PlateWise?", "answerable": false}
+{"id": "u06", "query": "Which Solidity smart contract handles Ethereum dining NFTs?", "answerable": false}
+{"id": "u07", "query": "How do I tune Kafka consumer partition lag for Cassandra?", "answerable": false}
+{"id": "u08", "query": "What Terraform module provisions Snowflake data warehouse warehouses?", "answerable": false}
+{"id": "u09", "query": "How do I pair a Bluetooth biometric fingerprint turnstile?", "answerable": false}
+{"id": "u10", "query": "Where are the Celery RabbitMQ video transcoding worker settings?", "answerable": false}
