@@ -12,7 +12,7 @@ from sqlalchemy.orm import sessionmaker
 from app.auth import hash_password
 from app.database import create_db_engine, get_db, get_utc_now, init_db
 from app.main import create_app
-from app.models import CanteenTransaction, Complaint, Meal, User
+from app.models import CanteenTransaction, Meal, User
 
 
 def _make_env(tmp_path: Path):

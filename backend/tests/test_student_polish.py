@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -11,7 +11,7 @@ from sqlalchemy.orm import sessionmaker
 from app.auth import create_access_token, hash_password
 from app.database import create_db_engine, get_db, get_utc_now, init_db
 from app.main import app
-from app.models import CreditLedger, Meal, Notification, User
+from app.models import CreditLedger, Meal, User
 from app.schedules import get_meal_window_utc
 
 

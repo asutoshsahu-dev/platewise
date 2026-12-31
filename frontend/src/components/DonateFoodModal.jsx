@@ -9,7 +9,6 @@ import {
   GlassSelect,
   SEMANTIC_GREEN_BTN_CLS,
   SEMANTIC_GREEN_SUBMIT_CLS,
-  SEMANTIC_RED_BTN_CLS,
 } from './GlassControls';
 import { ModalShell } from './ModalShell';
 
@@ -69,7 +68,6 @@ export function DonateFoodModal({
   const [contactName, setContactName] = useState(user?.name || '');
   const [contactPhone, setContactPhone] = useState(user?.phone || '');
   const [foodSafetyChecked, setFoodSafetyChecked] = useState(false);
-  const [handoverNote, setHandoverNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [createdAlert, setCreatedAlert] = useState(null);
@@ -152,7 +150,7 @@ export function DonateFoodModal({
         contact_phone: contactPhone.trim() || null,
         pickup_note: combinedNote,
         food_safety_checked: Boolean(foodSafetyChecked),
-        handover_note: handoverNote.trim() || null,
+        handover_note: null,
       });
       const richMsg = [
         `[PlateWise Food Donation] ${formatPlates(count)} available (${foodType})`,

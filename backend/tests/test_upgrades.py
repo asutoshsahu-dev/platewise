@@ -8,7 +8,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from app.auth import hash_password
-from app.database import Base, create_db_engine, get_db, get_utc_now, init_db
+from app.database import create_db_engine, get_db, get_utc_now, init_db
 from app.main import create_app
 from app.models import Meal, MealPoll, MealPollOption, User
 from sqlalchemy.orm import sessionmaker

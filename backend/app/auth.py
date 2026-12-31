@@ -18,7 +18,6 @@ import bcrypt
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .database import get_db
@@ -126,14 +125,6 @@ def _hmac_short_tag(message: str, length: int = 6) -> str:
     return "".join(chars)
 
 
-def create_meal_pass_code(user_id: int, meal_id: int) -> str:
-    """Compact, unforgeable short code for a student's meal QR & manual fallback."""
-    uid = int(user_id)
-    mid = int(meal_id)
-    tag = _hmac_short_tag(f"platewise:meal_pass:{uid}:{mid}")
-    return f"PM-{uid}-{tag}"
-
-
 def verify_meal_pass_code(code: str, meal_id: int) -> int | None:
     """Verify a PM-<uid>-<tag> pass code for a meal and return user_id if valid."""
     normalized = _normalize_code_text(code)
@@ -144,14 +135,6 @@ def verify_meal_pass_code(code: str, meal_id: int) -> int | None:
     tag = match.group(2)
     expected = _hmac_short_tag(f"platewise:meal_pass:{uid}:{int(meal_id)}")
     return uid if hmac.compare_digest(tag, expected) else None
-
-
-def create_canteen_pass_code(user: User) -> str:
-    """Compact rotating short code bound to the Day Scholar's current canteen_qr_version."""
-    uid = int(user.id)
-    qv = int(user.canteen_qr_version or 1)
-    tag = _hmac_short_tag(f"platewise:canteen_pass:{uid}:{qv}")
-    return f"CP-{uid}-{tag}"
 
 
 def parse_canteen_pass_code(code: str) -> tuple[int, str] | None:

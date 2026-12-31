@@ -20,7 +20,7 @@ from ..auth import (
     require_student,
 )
 from ..database import ensure_utc, get_db, get_utc_now
-from ..models import HygieneLog, Ingredient, InventoryTransaction, Meal, MealRating, User
+from ..models import HygieneLog, Ingredient, InventoryTransaction, MealRating, User
 from ..menu_presets import REGULAR_WEEKLY_MENU
 from ..schedules import ist_today
 from ..services.audit import record_audit_log

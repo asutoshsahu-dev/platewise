@@ -787,7 +787,7 @@ def reapply_poll_winner_to_menu(
     now_utc: datetime | None = None,
 ) -> tuple[MealPoll, Meal, str]:
     """Explicitly apply a closed poll's winning dish to its matching Menu Schedule meal slot."""
-    effective_now = ensure_utc(now_utc or datetime.now(timezone.utc))
+    _ = now_utc
     poll = (
         db.execute(
             select(MealPoll)

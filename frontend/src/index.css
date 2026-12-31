@@ -2,26 +2,13 @@
 
 :root {
   --pw-bg: #fafaf9;
-  --pw-surface: #ffffff;
-  --pw-border: #e7e5e4;
   --pw-text: #1c1917;
-  --pw-text-muted: #57534e;
-
   --pw-primary: #059669;
-  --pw-primary-hover: #047857;
-  --pw-accent: #d97706;
-
-  --pw-success: #059669;
-  --pw-danger: #e11d48;
-  --pw-warning: #d97706;
 
   /* Fluid motion tokens (180ms–260ms, GPU-friendly transform & opacity only) */
   --pw-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --pw-ease-exit: cubic-bezier(0.4, 0, 1, 1);
-  --pw-dur-fast: 180ms;
   --pw-dur-tab: 220ms;
-  --pw-dur-modal: 240ms;
-  --pw-dur-bar: 520ms;
 }
 
 @theme {
@@ -81,15 +68,6 @@ input[type='password']::-ms-clear {
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes pw-fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
   }
 }
 
@@ -246,65 +224,10 @@ input[type='password']::-ms-clear {
   }
 }
 
-@keyframes pw-scan-verified {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 6px, 0) scale(0.97);
-  }
-  45% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1.01);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-}
-
-@keyframes pw-scan-duplicate {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 6px, 0) scale(0.97);
-  }
-  45% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1.012);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-}
-
-@keyframes pw-scan-blocked {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 6px, 0) scale(0.98);
-  }
-  25% {
-    opacity: 1;
-    transform: translate3d(-5px, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(4px, 0, 0) scale(1);
-  }
-  75% {
-    transform: translate3d(-2px, 0, 0) scale(1);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-}
-
 /* === Reusable Utility Classes === */
 
 .animate-fade-in-up {
   animation: pw-fade-in-up var(--pw-dur-tab) var(--pw-ease) both;
-}
-
-.pw-fade-in {
-  animation: pw-fade-in var(--pw-dur-fast) ease-out both;
 }
 
 .pw-popover-in {
@@ -378,18 +301,6 @@ input[type='password']::-ms-clear {
 
 .pw-flash-down {
   animation: pw-flash-rose 720ms var(--pw-ease) both;
-}
-
-.pw-scan-verified {
-  animation: pw-scan-verified 260ms var(--pw-ease) both;
-}
-
-.pw-scan-duplicate {
-  animation: pw-scan-duplicate 260ms var(--pw-ease) both;
-}
-
-.pw-scan-blocked {
-  animation: pw-scan-blocked 300ms var(--pw-ease) both;
 }
 
 /* Smooth GPU-only progress bars (use translateX(-100%..0%) inside overflow-hidden) */

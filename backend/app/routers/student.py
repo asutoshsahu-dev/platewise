@@ -44,7 +44,7 @@ from ..schemas import (
     format_paise_rupees,
 )
 from ..menu_presets import get_preset_slot
-from ..schedules import get_meal_window_utc, ist_today
+from ..schedules import get_meal_window_utc
 from ..services.ledger import (
     CutoffExpiredError,
     ForbiddenError,
@@ -61,7 +61,6 @@ from ..services.ledger import (
     get_user_balance_paise,
     set_meal_preference,
 )
-import secrets
 from ..services.polls import auto_finalize_expired_polls
 from ..services.rescue import get_student_no_show_stats
 

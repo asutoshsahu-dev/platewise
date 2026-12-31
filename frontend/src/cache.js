@@ -60,14 +60,6 @@ export function writeCache(key, data) {
   return data;
 }
 
-export function updateCache(key, updater) {
-  const entry = store.get(key);
-  if (!entry) return undefined;
-  const next = typeof updater === 'function' ? updater(entry.data) : updater;
-  bumpVersion(key);
-  return writeCache(key, next);
-}
-
 export function invalidateCache(substring = '') {
   if (!substring) {
     store.clear();

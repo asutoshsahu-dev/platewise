@@ -6,7 +6,7 @@
 
 > **Final Release (v2.1 — December 25, 2026) · Live at [platewisemess.vercel.app](https://platewisemess.vercel.app)** — Hostel/PG Meal Opt-Out Ledger, Unique 4-Digit Anti-Ghosting QR Scanner, Day Scholar Canteen QR Pass, Auto-Updated Monthly Billing, Kitchen Demand Forecaster, 7-Day Pantry Inventory, Food Safety Hygiene Logs, Daily Menu Polls, Grievance Escalation & Non-PII Dean Executive Dashboard.
 
-**Full Documentation:** [`PLATEWISE_COMPLETE_PROJECT_DOCUMENTATION.md`](./PLATEWISE_COMPLETE_PROJECT_DOCUMENTATION.md) · [`PLATEWISE_DEAN_REVIEW.md`](./PLATEWISE_DEAN_REVIEW.md) · [`platewise_design_system.md`](./platewise_design_system.md)
+**Design System:** [`platewise_design_system.md`](./platewise_design_system.md)
 
 ### Final Release Highlights (v2.1)
 - **4-Digit Non-Repeatable Pass Codes (`issued_pass_codes`):** Unique CSPRNG 4-digit numeric codes (`0000`–`9999`) for Hostel Meal passes, Guest passes, Meal Transfers, Day Scholar Canteen passes, and Shared passes; retired immediately after scan/revoke/rotation (Day Scholar code auto-rotates after every scan).

@@ -20,7 +20,6 @@ from .pass_codes import (
 )
 from ..database import ensure_utc
 from ..models import (
-    CreditLedger,
     GuestPass,
     Meal,
     MealCheckin,

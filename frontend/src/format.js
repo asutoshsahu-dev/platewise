@@ -70,13 +70,6 @@ export function formatDietLabel(tag) {
   return DIET_OPTION_LABELS[tag] || formatHumanEnum(tag);
 }
 
-export const MEAL_SLOT_RATES_PAISE = {
-  breakfast: 3000,
-  lunch: 4500,
-  snacks: 2000,
-  dinner: 4500,
-};
-
 export function formatIstDateTimeTooltip(isoString) {
   if (!isoString) return '';
   const dt = new Date(isoString);
@@ -159,12 +152,6 @@ export function formatIstTime(isoString) {
 
 export function formatIstTimeWindow(startsAt, endsAt) {
   return `${formatIstTime(startsAt)} – ${formatIstTime(endsAt)} IST`;
-}
-
-export function formatDurationHours(hours) {
-  const n = Number(hours || 0);
-  const txt = Number.isInteger(n) ? String(n) : n.toFixed(1);
-  return `${txt} ${n === 1 ? 'hr' : 'hrs'}`;
 }
 
 export function formatPollCountdown(opensAtIso, closesAtIso, nowMs) {
@@ -445,10 +432,6 @@ export const DIET_PREFERENCE_OPTIONS = [
   { value: 'eggetarian', label: 'Eggetarian' },
   { value: 'jain', label: 'Jain (No onion / garlic)' },
 ];
-
-export const DIET_PREFERENCE_LABELS = Object.fromEntries(
-  DIET_PREFERENCE_OPTIONS.filter((item) => item.value).map((item) => [item.value, item.label]),
-);
 
 export const SKIP_REASON_OPTIONS = [
   { value: 'going_home', label: 'Going home' },

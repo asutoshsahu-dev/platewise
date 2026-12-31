@@ -22,7 +22,6 @@ from .ledger import (
     NotFoundError,
     acquire_user_write_lock,
     append_credit_ledger,
-    format_actor_label,
 )
 from .notifications import notify_role, notify_user
 

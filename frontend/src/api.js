@@ -229,17 +229,6 @@ export const api = {
       () => apiRequest('/api/guest-passes', { token, timeoutMs: opts.timeoutMs }),
       { ttlMs: STALE_TIMES.OPS, force: Boolean(opts.force) },
     ),
-  createGuestPass: (token, mealId, guestName) =>
-    apiRequest('/api/guest-passes', {
-      method: 'POST',
-      token,
-      body: { meal_id: mealId, guest_name: guestName },
-    }).then((res) => {
-      invalidateCache('api:guest-passes');
-      invalidateCache('api:wallet');
-      invalidateCache('wallet-page-bundle');
-      return res;
-    }),
   createGuestPassRange: (token, payload) =>
     apiRequest('/api/guest-passes/range', {
       method: 'POST',
@@ -651,16 +640,6 @@ export const api = {
       () => apiRequest('/api/canteen/pass', { token, timeoutMs: opts.timeoutMs }),
       { ttlMs: STALE_TIMES.OPS, force: Boolean(opts.force) },
     ),
-  topupCanteen: (token, amountPaise, note = null) =>
-    apiRequest('/api/canteen/topup', {
-      method: 'POST',
-      token,
-      body: { amount_paise: amountPaise, ...(note ? { note } : {}) },
-    }).then((res) => {
-      invalidateCache('api:canteen:pass');
-      invalidateCache('day-scholar-bundle');
-      return res;
-    }),
   freezeCanteenPass: (token, frozen) =>
     apiRequest('/api/canteen/freeze', {
       method: 'POST',
@@ -689,7 +668,6 @@ export const api = {
       invalidateCache('day-scholar-bundle');
       return res;
     }),
-  getCanteenTransactions: (token) => apiRequest('/api/canteen/transactions', { token }),
   redeemCanteenQr: (token, payload) =>
     apiRequest('/api/manager/canteen/redeem', { method: 'POST', token, body: payload }).then((res) => {
       invalidateCache('api:canteen:pass');
@@ -849,8 +827,6 @@ export const api = {
     apiRequest('/api/manager/inventory/seed-starter', { method: 'POST', token }),
   createIngredient: (token, payload) =>
     apiRequest('/api/manager/inventory', { method: 'POST', token, body: payload }),
-  updateIngredient: (token, id, payload) =>
-    apiRequest(`/api/manager/inventory/${id}`, { method: 'PATCH', token, body: payload }),
   recordInventoryTx: (token, id, payload) =>
     apiRequest(`/api/manager/inventory/${id}/tx`, { method: 'POST', token, body: payload }),
   getInventoryTransactions: (token, limit = 40, opts = {}) =>

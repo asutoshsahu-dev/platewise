@@ -1,7 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, Info, X } from 'lucide-react';
+import { Check, ChevronDown, X } from 'lucide-react';
 import { useAnimatedPresence } from '../hooks/useAnimatedPresence';
-import { ModalShell } from './ModalShell';
 
 /**
  * Shared rounded-transparent ("glass") UI primitives following DESIGN.md
@@ -10,36 +9,24 @@ import { ModalShell } from './ModalShell';
 
 export const GLASS_CONTAINER_CLS =
   'rounded-full bg-stone-900/[0.04] border border-stone-200/70 p-1';
-export const GLASS_ACTIVE_CLS =
-  'rounded-full bg-emerald-500/15 text-emerald-800 border border-emerald-500/25 shadow-xs';
-export const GLASS_INACTIVE_CLS =
-  'rounded-full border border-transparent text-stone-600 hover:bg-white/80 hover:text-stone-900';
 
 export const GLASS_NEUTRAL_BTN_CLS =
   'pw-press rounded-full border border-stone-200/80 bg-white/90 text-stone-700 hover:border-stone-300 hover:bg-white hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-50';
 
 // Fresh Emerald & Warm Stone semantic tokens (calm neutral stone at rest; semantic color on hover)
-export const SEMANTIC_GREEN_CLS =
-  'border border-emerald-500/25 bg-emerald-500/15 text-emerald-800';
 export const SEMANTIC_GREEN_BTN_CLS =
   'pw-press rounded-full border border-stone-200/80 bg-white/90 text-stone-700 hover:border-emerald-500/35 hover:bg-emerald-500/15 hover:text-emerald-800 focus-visible:border-emerald-500/40 focus-visible:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-50';
 export const SEMANTIC_GREEN_SUBMIT_CLS =
   'pw-press rounded-full bg-emerald-700 text-white shadow-xs hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60';
 
-export const SEMANTIC_AMBER_CLS =
-  'border border-amber-500/25 bg-amber-500/12 text-amber-800';
 export const SEMANTIC_AMBER_BTN_CLS =
   'pw-press rounded-full border border-stone-200/80 bg-white/90 text-stone-700 hover:border-amber-500/40 hover:bg-amber-500/15 hover:text-amber-800 focus-visible:border-amber-500/40 focus-visible:text-amber-800 disabled:cursor-not-allowed disabled:opacity-50';
 
-export const SEMANTIC_RED_CLS =
-  'border border-rose-500/25 bg-rose-500/12 text-rose-700';
 export const SEMANTIC_RED_BTN_CLS =
   'pw-press rounded-full border border-stone-200/80 bg-white/90 text-stone-700 hover:border-rose-500/35 hover:bg-rose-500/12 hover:text-rose-700 focus-visible:border-rose-500/40 focus-visible:text-rose-700 disabled:cursor-not-allowed disabled:opacity-50';
 export const SEMANTIC_RED_SUBMIT_CLS =
   'pw-press rounded-full border border-stone-200/80 bg-white/90 text-stone-700 hover:border-rose-600 hover:bg-rose-600 hover:text-white focus-visible:border-rose-600 focus-visible:text-rose-700 disabled:cursor-not-allowed disabled:opacity-60';
 
-export const SEMANTIC_NEUTRAL_CLS =
-  'border border-stone-200/70 bg-stone-900/[0.04] text-stone-600';
 export const SEMANTIC_EXPIRED_CLS =
   'border border-stone-200/80 bg-stone-900/[0.05] text-stone-400';
 export const SEMANTIC_EXPIRED_BTN_CLS =
@@ -404,52 +391,5 @@ export function GlassSelect({
         </ul>
       )}
     </div>
-  );
-}
-
-export function InfoModal({ label, title, subtitle = null, children, maxWidth = 'max-w-2xl' }) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap px-3.5 text-xs font-semibold ${GLASS_NEUTRAL_BTN_CLS}`}
-      >
-        <Info className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
-        {label}
-      </button>
-
-      {open && (
-        <ModalShell
-          onClose={() => setOpen(false)}
-          ariaLabel={title}
-          maxWidth={maxWidth}
-          panelClassName="max-h-[88vh] overflow-y-auto rounded-3xl border border-stone-200/80 bg-white/95 p-6 shadow-xl backdrop-blur-xl"
-        >
-          {({ requestClose, closeBtnRef }) => (
-            <>
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h2 className="pw-heading text-lg font-bold text-stone-900">{title}</h2>
-                  {subtitle && <p className="mt-0.5 text-xs text-stone-600">{subtitle}</p>}
-                </div>
-                <button
-                  ref={closeBtnRef}
-                  type="button"
-                  aria-label="Close modal"
-                  onClick={requestClose}
-                  className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center ${SEMANTIC_RED_BTN_CLS}`}
-                >
-                  <X className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </div>
-              <div className="mt-4">{children}</div>
-            </>
-          )}
-        </ModalShell>
-      )}
-    </>
   );
 }

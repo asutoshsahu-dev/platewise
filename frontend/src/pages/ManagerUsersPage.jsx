@@ -29,7 +29,6 @@ import {
   GlassSegmented,
   SEMANTIC_GREEN_BTN_CLS,
   SEMANTIC_GREEN_SUBMIT_CLS,
-  SEMANTIC_RED_BTN_CLS,
 } from '../components/GlassControls';
 import {
   DeleteUserModal,
@@ -42,7 +41,6 @@ import { useToast } from '../context/ToastContext';
 import {
   ROLE_LABELS,
   formatRupeesFromPaise,
-  formatTimestamp,
   rupeesStringToPaise,
 } from '../format';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
